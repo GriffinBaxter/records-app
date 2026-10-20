@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "completed": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/game" }
+    },
+    "in_progress": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/game" }
+    }
+  },
+  "required": ["completed", "in_progress"],
+  "$defs": {
+    "game": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "platforms": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "acquisitions": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "started": { "type": "string" },
+        "startedApproximate": { "type": "boolean" },
+        "completed": { "type": "string" },
+        "completedApproximate": { "type": "boolean" },
+        "rating": { "type": "number" }
+      },
+      "required": ["name", "platforms", "acquisitions"],
+      "additionalProperties": false
+    }
+  }
+}

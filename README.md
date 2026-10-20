@@ -1,1 +1,5 @@
-Run `npx prettier --write .` to format repo.
+# Records
+
+Run `npm run format` to format repo.
+
+Run `npm run validate` to validate records.

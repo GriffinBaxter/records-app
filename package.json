@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "scripts": {
+    "validate": "ajv validate --spec=draft2020 -s Games/games-ranked.schema.json -d Games/games-ranked.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "ajv-cli": "^5.0.0",
+    "prettier": "^3.5.0"
+  },
+  "overrides": {
+    "ajv-cli": {
+      "fast-json-patch": "^3.1.1",
+      "js-yaml": "^4.1.0"
+    }
+  }
+}
