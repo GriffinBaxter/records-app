@@ -25,6 +25,9 @@
   --text-soft: #465047;
   --badge-lightness: 90%;
   --badge-ink-lightness: 24%;
+  --status-row-opacity: 10%;
+  --status-row-hover-opacity: 14%;
+  --status-hover-opacity: 16%;
   --mono: "Cascadia Mono", Consolas, monospace;
 }
 
@@ -46,6 +49,9 @@
   --text-soft: #d0d0d0;
   --badge-lightness: 29%;
   --badge-ink-lightness: 88%;
+  --status-row-opacity: 10%;
+  --status-row-hover-opacity: 16%;
+  --status-hover-opacity: 18%;
 }
 
 :root[data-theme="light"] {
@@ -538,27 +544,30 @@ p {
 }
 
 .game-card.status-in-progress {
-  --status-hover: #e8f0f8;
-  --status-row: #f0f5fa;
-  --status-row-hover: #e1edf8;
+  --status-color: 78 131 186;
 }
 
 .game-card.status-completed {
-  --status-hover: #e8f2eb;
-  --status-row: #f0f6f1;
-  --status-row-hover: #e0eee3;
+  --status-color: 67 132 90;
 }
 
 .game-card.status-abandoned {
-  --status-hover: #f8efdf;
-  --status-row: #fbf5e9;
-  --status-row-hover: #f4e8d2;
+  --status-color: 184 121 46;
 }
 
 .game-card.status-backlog {
-  --status-hover: #efecf8;
-  --status-row: #f5f3fb;
-  --status-row-hover: #e9e4f5;
+  --status-color: 116 97 170;
+}
+
+.game-card.status-in-progress,
+.game-card.status-completed,
+.game-card.status-abandoned,
+.game-card.status-backlog {
+  --status-hover: rgb(var(--status-color) / var(--status-hover-opacity));
+  --status-row: rgb(var(--status-color) / var(--status-row-opacity));
+  --status-row-hover: rgb(
+    var(--status-color) / var(--status-row-hover-opacity)
+  );
 }
 
 .game-card:hover {
@@ -1563,30 +1572,6 @@ p {
 :root[data-theme="dark"] .catalog-key,
 :root[data-theme="dark"] .catalog-usage {
   color: var(--text-soft);
-}
-
-:root[data-theme="dark"] .game-card.status-in-progress {
-  --status-hover: #1e3040;
-  --status-row: #1a2731;
-  --status-row-hover: #203749;
-}
-
-:root[data-theme="dark"] .game-card.status-completed {
-  --status-hover: #24392a;
-  --status-row: #1d2e22;
-  --status-row-hover: #294331;
-}
-
-:root[data-theme="dark"] .game-card.status-abandoned {
-  --status-hover: #382b19;
-  --status-row: #2b2318;
-  --status-row-hover: #40301a;
-}
-
-:root[data-theme="dark"] .game-card.status-backlog {
-  --status-hover: #2d2540;
-  --status-row: #241f32;
-  --status-row-hover: #352a4b;
 }
 
 :root[data-theme="dark"] .action-edit {
