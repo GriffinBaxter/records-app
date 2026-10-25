@@ -42,6 +42,37 @@ function dateOrder(
   );
 }
 
+function sameJsonValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameJsonValue(value, right[index]))
+    );
+  }
+  if (
+    typeof left !== "object" ||
+    left === null ||
+    typeof right !== "object" ||
+    right === null
+  ) {
+    return false;
+  }
+  const leftEntries = Object.entries(left);
+  const rightEntries = new Map(Object.entries(right));
+  return (
+    leftEntries.length === rightEntries.size &&
+    leftEntries.every(
+      ([key, value]) =>
+        rightEntries.has(key) && sameJsonValue(value, rightEntries.get(key)),
+    )
+  );
+}
+
 function badgeStyle(
   index: number,
   category: "platform" | "acquisition",
@@ -315,11 +346,7 @@ function App() {
 
   const hasUnsavedChanges = useMemo(
     () =>
-      Boolean(
-        records &&
-        draftRecords &&
-        JSON.stringify(records) !== JSON.stringify(draftRecords),
-      ),
+      Boolean(records && draftRecords && !sameJsonValue(records, draftRecords)),
     [records, draftRecords],
   );
 

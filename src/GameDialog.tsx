@@ -3,7 +3,97 @@ import { isValidDateValue } from "../shared/dates";
 import type { Game, GameStatus, OptionsCatalog } from "../shared/types";
 
 const DATE_PLACEHOLDER = "2025, 2025-05-12, or 2025/2026";
-const DATE_HINT = "Year, full date, or range.";
+
+interface DateEntryFieldProps {
+  label: string;
+  value: string;
+  approximate: boolean;
+  onChange: (value: string) => void;
+  onApproximateChange: (approximate: boolean) => void;
+}
+
+function isFullDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && isValidDateValue(value);
+}
+
+function localToday(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function DateEntryField({
+  label,
+  value,
+  approximate,
+  onChange,
+  onApproximateChange,
+}: DateEntryFieldProps) {
+  const [mode, setMode] = useState<"calendar" | "custom">(() =>
+    !value || isFullDate(value) ? "calendar" : "custom",
+  );
+
+  function switchToCalendar() {
+    if (value && !isFullDate(value)) {
+      if (
+        !window.confirm(
+          `Switching to calendar mode will clear “${value}” and set the date to today. Continue?`,
+        )
+      ) {
+        return;
+      }
+      onChange(localToday());
+    }
+    setMode("calendar");
+  }
+
+  return (
+    <div className="date-entry">
+      <label className="field">
+        <span>{label}</span>
+        {mode === "calendar" ? (
+          <input
+            aria-label={label}
+            onChange={(event) => onChange(event.target.value)}
+            type="date"
+            value={value}
+          />
+        ) : (
+          <input
+            aria-label={label}
+            onBlur={(event) => {
+              if (isFullDate(event.currentTarget.value)) {
+                setMode("calendar");
+              }
+            }}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={DATE_PLACEHOLDER}
+            type="text"
+            value={value}
+          />
+        )}
+      </label>
+      <button
+        className="date-mode-toggle"
+        onClick={
+          mode === "calendar" ? () => setMode("custom") : switchToCalendar
+        }
+        type="button"
+      >
+        {mode === "calendar" ? "Enter a year or range" : "Use calendar"}
+      </button>
+      <label className="check-label">
+        <input
+          checked={approximate}
+          onChange={(event) => onApproximateChange(event.target.checked)}
+          type="checkbox"
+        />
+        {label} date is approximate
+      </label>
+    </div>
+  );
+}
 
 interface GameDialogProps {
   game?: Game;
@@ -256,75 +346,30 @@ export function GameDialog({
           <div
             className={`field-row date-fields ${status === "in_progress" ? "single-date-field" : ""}`}
           >
-            <label className="field">
-              <span>Started playing</span>
-              <input
-                onChange={(event) => setStarted(event.target.value)}
-                placeholder={DATE_PLACEHOLDER}
-                value={started}
-              />
-              <small>{DATE_HINT}</small>
-            </label>
+            <DateEntryField
+              approximate={startedApproximate}
+              label="Started"
+              onApproximateChange={setStartedApproximate}
+              onChange={setStarted}
+              value={started}
+            />
             {status === "completed" && (
-              <label className="field">
-                <span>Completed</span>
-                <input
-                  onChange={(event) => setCompleted(event.target.value)}
-                  placeholder={DATE_PLACEHOLDER}
-                  value={completed}
-                />
-                <small>{DATE_HINT}</small>
-              </label>
+              <DateEntryField
+                approximate={completedApproximate}
+                label="Completed"
+                onApproximateChange={setCompletedApproximate}
+                onChange={setCompleted}
+                value={completed}
+              />
             )}
             {status === "abandoned" && (
-              <label className="field">
-                <span>Last played</span>
-                <input
-                  onChange={(event) => setLastPlayed(event.target.value)}
-                  placeholder={DATE_PLACEHOLDER}
-                  value={lastPlayed}
-                />
-                <small>{DATE_HINT}</small>
-              </label>
-            )}
-          </div>
-
-          <div
-            className={`field-row flag-row ${status === "in_progress" ? "single-date-field" : ""}`}
-          >
-            <label className="check-label">
-              <input
-                checked={startedApproximate}
-                onChange={(event) =>
-                  setStartedApproximate(event.target.checked)
-                }
-                type="checkbox"
+              <DateEntryField
+                approximate={lastPlayedApproximate}
+                label="Last played"
+                onApproximateChange={setLastPlayedApproximate}
+                onChange={setLastPlayed}
+                value={lastPlayed}
               />
-              Started date is approximate
-            </label>
-            {status === "completed" && (
-              <label className="check-label">
-                <input
-                  checked={completedApproximate}
-                  onChange={(event) =>
-                    setCompletedApproximate(event.target.checked)
-                  }
-                  type="checkbox"
-                />
-                Completed date is approximate
-              </label>
-            )}
-            {status === "abandoned" && (
-              <label className="check-label">
-                <input
-                  checked={lastPlayedApproximate}
-                  onChange={(event) =>
-                    setLastPlayedApproximate(event.target.checked)
-                  }
-                  type="checkbox"
-                />
-                Last played date is approximate
-              </label>
             )}
           </div>
 
