@@ -2,6 +2,7 @@ import express from "express";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { GameData, OptionsCatalog } from "../shared/types.js";
+import { createDataArchive } from "./data-export.js";
 import { readGames, readOptions, writeGames, writeOptions } from "./storage.js";
 import {
   isOptionsCatalog,
@@ -97,6 +98,30 @@ app.put("/api/options", async (request, response, next) => {
 
     await writeOptions(request.body);
     response.json({ options: request.body });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/export/data.zip", async (request, response, next) => {
+  try {
+    const options = await readOptions();
+    const result = validateGameData(request.body, options);
+    if (!result.data) {
+      response.status(400).json({
+        error: "Game data could not be saved for export.",
+        details: result.errors,
+      });
+      return;
+    }
+
+    const archive = await createDataArchive(result.data, options);
+    await writeGames(result.data);
+    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    response
+      .type("application/zip")
+      .attachment(`records-data-${timestamp}.zip`)
+      .send(archive);
   } catch (error) {
     next(error);
   }

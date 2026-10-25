@@ -29,20 +29,7 @@ test("checked-in game data validates and preserves the migrated library", () => 
   const result = validateGameData(sourceGames, options);
   assert.deepEqual(result.errors, []);
   assert.ok(result.data);
-  assert.equal(result.data.games.length, 114);
-  assert.equal(
-    result.data.games.filter((game) =>
-      game.playthroughs.some((run) => run.status === "completed"),
-    ).length,
-    108,
-  );
-  assert.equal(
-    result.data.games.filter((game) =>
-      game.playthroughs.some((run) => run.status === "in_progress"),
-    ).length,
-    6,
-  );
-  assert.deepEqual(result.data.games[0].playthroughs[0].status, "completed");
+  assert.deepEqual(result.data, sourceGames);
 });
 
 test("game data validates and preserves an abandoned playthrough", () => {

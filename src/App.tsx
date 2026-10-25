@@ -10,7 +10,12 @@ import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
 import type { GameDialogResult } from "./GameDialog";
 import { TitleDialog } from "./TitleDialog";
-import { loadRecords, saveOptions, saveRecords } from "./api";
+import {
+  downloadDataArchive,
+  loadRecords,
+  saveOptions,
+  saveRecords,
+} from "./api";
 import type {
   Game,
   BacklogDetails,
@@ -717,6 +722,7 @@ function App() {
   const [options, setOptions] = useState<OptionsCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
@@ -1091,6 +1097,38 @@ function App() {
     }
   }
 
+  async function handleDownloadData() {
+    if (!draftRecords) {
+      return;
+    }
+    const recordsToExport = draftRecords;
+    setExporting(true);
+    setError("");
+    try {
+      const { blob, filename } = await downloadDataArchive(recordsToExport);
+      setRecords(recordsToExport);
+      setDraftRecords((current) =>
+        sameJsonValue(current, recordsToExport) ? recordsToExport : current,
+      );
+
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      setNotice(`Downloaded ${filename}.`);
+    } catch (downloadError) {
+      setError(
+        downloadError instanceof Error
+          ? downloadError.message
+          : "The data ZIP could not be downloaded.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function handleSaveOptions(nextOptions: OptionsCatalog) {
     const response = await saveOptions(nextOptions);
     setOptions(response.options);
@@ -1284,52 +1322,64 @@ function App() {
 
   return (
     <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="Records home">
-          <span className="brand-mark">R</span>
-          <span>
-            RECORDS<span className="brand-period">.</span>
-          </span>
-        </a>
-        <div className="topbar-actions">
-          <label className="theme-control">
-            <span className="visually-hidden">Color theme</span>
-            <span aria-hidden="true" className="theme-label">
-              Theme
+      <header className="app-header">
+        <div className="topbar">
+          <a className="brand" href="/" aria-label="Records home">
+            <span className="brand-mark">R</span>
+            <span>
+              RECORDS<span className="brand-period">.</span>
             </span>
-            <select
-              aria-label="Color theme"
-              onChange={(event) => {
-                const preference = event.target.value;
-                if (
-                  preference === "auto" ||
-                  preference === "light" ||
-                  preference === "dark"
-                ) {
-                  setThemePreference(preference);
-                }
-              }}
-              value={themePreference}
+          </a>
+          <div className="topbar-actions">
+            <label className="theme-control">
+              <span className="visually-hidden">Color theme</span>
+              <span aria-hidden="true" className="theme-label">
+                Theme
+              </span>
+              <select
+                aria-label="Color theme"
+                onChange={(event) => {
+                  const preference = event.target.value;
+                  if (
+                    preference === "auto" ||
+                    preference === "light" ||
+                    preference === "dark"
+                  ) {
+                    setThemePreference(preference);
+                  }
+                }}
+                value={themePreference}
+              >
+                <option value="auto">Auto</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+            <button
+              className="button button-quiet"
+              onClick={() => setShowCatalogDialog(true)}
+              type="button"
             >
-              <option value="auto">Auto</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
+              <span className="desktop-only">Manage options</span>
+              <span className="mobile-only">Options</span>
+            </button>
+            <button
+              className="button button-primary"
+              onClick={openAddTitle}
+              type="button"
+            >
+              <span className="button-plus">+</span> Add game
+            </button>
+          </div>
+        </div>
+        <div className="header-download-row">
           <button
             className="button button-quiet"
-            onClick={() => setShowCatalogDialog(true)}
+            disabled={!draftRecords || saving || exporting}
+            onClick={handleDownloadData}
             type="button"
           >
-            <span className="desktop-only">Manage options</span>
-            <span className="mobile-only">Options</span>
-          </button>
-          <button
-            className="button button-primary"
-            onClick={openAddTitle}
-            type="button"
-          >
-            <span className="button-plus">+</span> Add game
+            {exporting ? "Preparing ZIP…" : "Download data ZIP"}
           </button>
         </div>
       </header>

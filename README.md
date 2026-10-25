@@ -23,6 +23,26 @@ For a production-style local run, use `npm run build` followed by `npm start`.
 The server listens on `127.0.0.1:3001` by default. Set `HOST` and `PORT` to
 change the bind address and port when needed.
 
+## Host on Unraid
+
+Clone this repository to a persistent folder on Unraid, then use Docker Compose
+Manager to add a project/stack from the repository's `docker-compose.yml`.
+Build and start the stack in the plugin. The app is available on port `4179`,
+for example `http://<unraid-server-address>:4179` on your local network.
+
+The container serves the built dashboard and API together. Its host port `4179`
+maps to port `3001` inside the container; the `Games` folder is mounted
+separately so changes made in the dashboard persist across container rebuilds.
+
+The **Download data ZIP** button saves pending game edits, then downloads
+timestamped full snapshots of both JSON files under their `Games/` paths.
+Extract the ZIP into your PC checkout and review `git diff` before committing;
+reconcile any independent PC edits to those files first because the archive
+contains complete replacements, not a Git merge.
+
+To update the app after pulling newer repository code onto Unraid, rebuild and
+recreate the project in Docker Compose Manager.
+
 ## Checks
 
 Run `npm test` for validation and storage tests, `npm run validate` to validate

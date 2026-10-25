@@ -101,6 +101,12 @@ select:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
+.header-download-row {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 10px;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;

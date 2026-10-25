@@ -1,0 +1,14 @@
+services:
+  records:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: records
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+    ports:
+      - "4179:3001"
+    volumes:
+      - ./Games:/app/Games

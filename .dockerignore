@@ -1,0 +1,7 @@
+.git
+Games
+node_modules
+dist
+dist-server
+.env
+*.log
