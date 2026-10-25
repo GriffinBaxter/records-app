@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import test from "node:test";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { serializeJson, writeJsonAtomically } from "./storage.js";
+
+test("JSON serialization preserves the checked-in files' formatting", async () => {
+  for (const filename of ["games-ranked.json", "game-options.json"]) {
+    const source = await readFile(
+      resolve(process.cwd(), "Games", filename),
+      "utf8",
+    );
+    assert.equal(`${serializeJson(JSON.parse(source))}\n`, source);
+  }
+});
+
+test("atomic JSON writes replace an existing file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "records-storage-"));
+  const target = join(directory, "records.json");
+
+  try {
+    await writeFile(target, '{"before":true}\n', { flag: "wx" });
+    await writeJsonAtomically(target, { after: true });
+
+    assert.equal(await readFile(target, "utf8"), '{\n  "after": true\n}\n');
+  } finally {
+    await unlink(target);
+    await rmdir(directory);
+  }
+});

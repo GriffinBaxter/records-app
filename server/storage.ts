@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+import { readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import type { GameData, OptionsCatalog } from "../shared/types.js";
+import { isOptionsCatalog } from "./validation.js";
+
+const gamesPath = resolve(process.cwd(), "Games", "games-ranked.json");
+const optionsPath = resolve(process.cwd(), "Games", "game-options.json");
+
+async function readJson(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8")) as unknown;
+}
+
+export function serializeJson(value: unknown, depth = 0): string {
+  if (value === null || typeof value !== "object") {
+    const serialized = JSON.stringify(value);
+    if (serialized === undefined) {
+      throw new TypeError("Value is not JSON serializable.");
+    }
+    return serialized;
+  }
+
+  const indentation = "  ".repeat(depth);
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return "[]";
+    }
+    if (value.every((item) => item === null || typeof item !== "object")) {
+      return `[${value.map((item) => serializeJson(item, depth + 1)).join(", ")}]`;
+    }
+    const serializedItems = value.map((item) => {
+      if (
+        item &&
+        typeof item === "object" &&
+        !Array.isArray(item) &&
+        Object.values(item).every(
+          (property) => property === null || typeof property !== "object",
+        )
+      ) {
+        const entries = Object.entries(item);
+        return entries.length === 0
+          ? "{}"
+          : `{ ${entries
+              .map(
+                ([key, property]) =>
+                  `${JSON.stringify(key)}: ${serializeJson(property, depth + 1)}`,
+              )
+              .join(", ")} }`;
+      }
+      return serializeJson(item, depth + 1);
+    });
+    return `[\n${value
+      .map((_, index) => `${"  ".repeat(depth + 1)}${serializedItems[index]}`)
+      .join(",\n")}\n${indentation}]`;
+  }
+
+  const entries = Object.entries(value);
+  if (entries.length === 0) {
+    return "{}";
+  }
+  return `{\n${entries
+    .map(
+      ([key, item]) =>
+        `${"  ".repeat(depth + 1)}${JSON.stringify(key)}: ${serializeJson(item, depth + 1)}`,
+    )
+    .join(",\n")}\n${indentation}}`;
+}
+
+export async function readGames(): Promise<unknown> {
+  return readJson(gamesPath);
+}
+
+export async function readOptions(): Promise<OptionsCatalog> {
+  const value = await readJson(optionsPath);
+  if (!isOptionsCatalog(value)) {
+    throw new Error(
+      "Games/game-options.json contains an invalid options catalog.",
+    );
+  }
+  return value;
+}
+
+export async function writeJsonAtomically(
+  path: string,
+  value: unknown,
+): Promise<void> {
+  const temporaryPath = `${path}.${randomUUID()}.tmp`;
+  await writeFile(temporaryPath, `${serializeJson(value)}\n`, {
+    encoding: "utf8",
+    flag: "wx",
+  });
+
+  try {
+    await rename(temporaryPath, path);
+  } catch (error) {
+    await unlink(temporaryPath);
+    throw error;
+  }
+}
+
+export async function writeGames(value: GameData): Promise<void> {
+  await writeJsonAtomically(gamesPath, value);
+}
+
+export async function writeOptions(value: OptionsCatalog): Promise<void> {
+  await writeJsonAtomically(optionsPath, value);
+}
