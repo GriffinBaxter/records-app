@@ -390,17 +390,19 @@ function GameCard({
       )}
       <div className="game-card-content">
         <div className="game-title-row">
-          <h3>{game.name}</h3>
-          {game.rating !== undefined && (
-            <span
-              className="rating-badge"
-              aria-label={`Rating ${game.rating} out of 10`}
-              style={ratingStyle(game.rating)}
-            >
-              {game.rating}
-              <span>/10</span>
-            </span>
-          )}
+          <div className="game-heading">
+            <h3>{game.name}</h3>
+            {game.rating !== undefined && (
+              <span
+                className="rating-badge"
+                aria-label={`Rating ${game.rating} out of 10`}
+                style={ratingStyle(game.rating)}
+              >
+                {game.rating}
+                <span>/10</span>
+              </span>
+            )}
+          </div>
           <div className="title-actions">
             <button
               className="text-button action-edit"
