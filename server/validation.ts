@@ -1,7 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { GameData, OptionsCatalog } from "../shared/types.js";
+import type { Game, GameData, OptionsCatalog } from "../shared/types.js";
 import { isValidDateValue } from "../shared/dates.js";
 
 const ajv = new Ajv2020({ allErrors: true });
@@ -104,9 +104,15 @@ export function validateGameData(
 
   for (const status of ["completed", "in_progress", "abandoned"] as const) {
     value[status].forEach((game, index) => {
-      for (const field of ["started", "completed"] as const) {
+      const dateFields: readonly (keyof Game)[] =
+        status === "completed"
+          ? ["started", "completed"]
+          : status === "abandoned"
+            ? ["started", "lastPlayed"]
+            : ["started"];
+      for (const field of dateFields) {
         const date = game[field];
-        if (date !== undefined && !isValidDateValue(date)) {
+        if (typeof date === "string" && !isValidDateValue(date)) {
           errors.push(
             `${status}[${index}].${field} must be a valid year, date, or date range.`,
           );

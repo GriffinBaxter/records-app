@@ -29,8 +29,17 @@ export function GameDialog({
   const [completedApproximate, setCompletedApproximate] = useState(
     game?.completedApproximate ?? false,
   );
+  const [lastPlayed, setLastPlayed] = useState(game?.lastPlayed ?? "");
+  const [lastPlayedApproximate, setLastPlayedApproximate] = useState(
+    game?.lastPlayedApproximate ?? false,
+  );
   const [rating, setRating] = useState(game?.rating?.toString() ?? "");
   const [error, setError] = useState("");
+  const [pendingClear, setPendingClear] = useState<{
+    game: Game;
+    status: GameStatus;
+    fields: string[];
+  } | null>(null);
 
   function toggleValue(
     values: string[],
@@ -49,7 +58,8 @@ export function GameDialog({
     const cleanName = name.trim();
     const cleanStarted = started.trim();
     const cleanCompleted = completed.trim();
-    const numericRating = rating === "" ? undefined : Number(rating);
+    const cleanLastPlayed = lastPlayed.trim();
+    const numericRating = rating.trim() === "" ? undefined : Number(rating);
 
     if (!cleanName) {
       setError("Enter a game name.");
@@ -61,13 +71,28 @@ export function GameDialog({
       );
       return;
     }
-    if (cleanCompleted && !isValidDateValue(cleanCompleted)) {
+    if (
+      status === "completed" &&
+      cleanCompleted &&
+      !isValidDateValue(cleanCompleted)
+    ) {
       setError(
         "Completed must be a year, a full date, or a slash-separated range.",
       );
       return;
     }
     if (
+      status === "abandoned" &&
+      cleanLastPlayed &&
+      !isValidDateValue(cleanLastPlayed)
+    ) {
+      setError(
+        "Last played must be a year, a full date, or a slash-separated range.",
+      );
+      return;
+    }
+    if (
+      status === "completed" &&
       numericRating !== undefined &&
       (!Number.isInteger(numericRating) ||
         numericRating < 1 ||
@@ -85,13 +110,43 @@ export function GameDialog({
       ...(startedApproximate && cleanStarted
         ? { startedApproximate: true }
         : {}),
-      ...(cleanCompleted ? { completed: cleanCompleted } : {}),
-      ...(completedApproximate && cleanCompleted
+      ...(status === "completed" && cleanCompleted
+        ? { completed: cleanCompleted }
+        : {}),
+      ...(status === "completed" && completedApproximate && cleanCompleted
         ? { completedApproximate: true }
         : {}),
-      ...(numericRating !== undefined ? { rating: numericRating } : {}),
+      ...(status === "abandoned" && cleanLastPlayed
+        ? { lastPlayed: cleanLastPlayed }
+        : {}),
+      ...(status === "abandoned" && lastPlayedApproximate && cleanLastPlayed
+        ? { lastPlayedApproximate: true }
+        : {}),
+      ...(status === "completed" && numericRating !== undefined
+        ? { rating: numericRating }
+        : {}),
     };
+
+    const fieldsToClear = [
+      ...(status !== "completed" && cleanCompleted ? ["Completed date"] : []),
+      ...(status !== "abandoned" && cleanLastPlayed
+        ? ["Last played date"]
+        : []),
+      ...(status !== "completed" && rating.trim() ? ["Rating"] : []),
+    ];
+    if (fieldsToClear.length > 0) {
+      setPendingClear({ game: nextGame, status, fields: fieldsToClear });
+      return;
+    }
+
     onSave(nextGame, status);
+  }
+
+  function confirmSaveAfterClear() {
+    if (!pendingClear) {
+      return;
+    }
+    onSave(pendingClear.game, pendingClear.status);
   }
 
   return (
@@ -195,7 +250,9 @@ export function GameDialog({
             )}
           </fieldset>
 
-          <div className="field-row">
+          <div
+            className={`field-row date-fields ${status === "in_progress" ? "single-date-field" : ""}`}
+          >
             <label className="field">
               <span>Started playing</span>
               <input
@@ -205,20 +262,33 @@ export function GameDialog({
               />
               <small>Year, date, or range (YYYY/YYYY)</small>
             </label>
-            <label className="field">
-              <span>
-                {status === "abandoned" ? "Last played" : "Completed"}
-              </span>
-              <input
-                onChange={(event) => setCompleted(event.target.value)}
-                placeholder="2025-05-12/2025-05-14"
-                value={completed}
-              />
-              <small>Year, date, or range</small>
-            </label>
+            {status === "completed" && (
+              <label className="field">
+                <span>Completed</span>
+                <input
+                  onChange={(event) => setCompleted(event.target.value)}
+                  placeholder="2025-05-12/2025-05-14"
+                  value={completed}
+                />
+                <small>Year, date, or range</small>
+              </label>
+            )}
+            {status === "abandoned" && (
+              <label className="field">
+                <span>Last played</span>
+                <input
+                  onChange={(event) => setLastPlayed(event.target.value)}
+                  placeholder="2025-05-12/2025-05-14"
+                  value={lastPlayed}
+                />
+                <small>Year, date, or range</small>
+              </label>
+            )}
           </div>
 
-          <div className="field-row flag-row">
+          <div
+            className={`field-row flag-row ${status === "in_progress" ? "single-date-field" : ""}`}
+          >
             <label className="check-label">
               <input
                 checked={startedApproximate}
@@ -229,34 +299,48 @@ export function GameDialog({
               />
               Started date is approximate
             </label>
-            <label className="check-label">
-              <input
-                checked={completedApproximate}
-                onChange={(event) =>
-                  setCompletedApproximate(event.target.checked)
-                }
-                type="checkbox"
-              />
-              {status === "abandoned"
-                ? "Last played date is approximate"
-                : "Completed date is approximate"}
-            </label>
+            {status === "completed" && (
+              <label className="check-label">
+                <input
+                  checked={completedApproximate}
+                  onChange={(event) =>
+                    setCompletedApproximate(event.target.checked)
+                  }
+                  type="checkbox"
+                />
+                Completed date is approximate
+              </label>
+            )}
+            {status === "abandoned" && (
+              <label className="check-label">
+                <input
+                  checked={lastPlayedApproximate}
+                  onChange={(event) =>
+                    setLastPlayedApproximate(event.target.checked)
+                  }
+                  type="checkbox"
+                />
+                Last played date is approximate
+              </label>
+            )}
           </div>
 
-          <label className="field rating-input">
-            <span>
-              Rating <small>Optional · 1–10</small>
-            </span>
-            <input
-              max="10"
-              min="1"
-              onChange={(event) => setRating(event.target.value)}
-              placeholder="—"
-              step="1"
-              type="number"
-              value={rating}
-            />
-          </label>
+          {status === "completed" && (
+            <label className="field rating-input">
+              <span>
+                Rating <small>Optional · 1–10</small>
+              </span>
+              <input
+                max="10"
+                min="1"
+                onChange={(event) => setRating(event.target.value)}
+                placeholder="—"
+                step="1"
+                type="number"
+                value={rating}
+              />
+            </label>
+          )}
 
           {error && (
             <p className="form-error" role="alert">
@@ -277,6 +361,55 @@ export function GameDialog({
           </div>
         </form>
       </section>
+      {pendingClear && (
+        <div className="modal-backdrop confirmation-backdrop">
+          <section
+            aria-describedby="data-loss-description"
+            aria-labelledby="data-loss-title"
+            aria-modal="true"
+            className="modal data-loss-dialog"
+            role="alertdialog"
+          >
+            <div className="modal-heading">
+              <div>
+                <h2 id="data-loss-title">Confirm status change</h2>
+              </div>
+            </div>
+            <p id="data-loss-description">
+              Moving this game to{" "}
+              {pendingClear.status === "in_progress"
+                ? "In progress"
+                : pendingClear.status === "completed"
+                  ? "Completed"
+                  : "Abandoned"}{" "}
+              will clear:
+            </p>
+            <ul>
+              {pendingClear.fields.map((field) => (
+                <li key={field}>{field}</li>
+              ))}
+            </ul>
+            <p>These values won’t be converted to a different date type.</p>
+            <div className="modal-actions">
+              <button
+                autoFocus
+                className="button button-quiet"
+                onClick={() => setPendingClear(null)}
+                type="button"
+              >
+                Keep editing
+              </button>
+              <button
+                className="button button-primary"
+                onClick={confirmSaveAfterClear}
+                type="button"
+              >
+                Clear and continue
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

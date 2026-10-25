@@ -86,6 +86,10 @@ function GameCard({
   const { game, index, status } = location;
   const startedLabel = dateLabel(game.started, game.startedApproximate);
   const completedLabel = dateLabel(game.completed, game.completedApproximate);
+  const lastPlayedLabel = dateLabel(
+    game.lastPlayed,
+    game.lastPlayedApproximate,
+  );
   const canReorder = status === "completed" && !filtersActive;
   const platforms = game.platforms.map(
     (key) =>
@@ -192,7 +196,7 @@ function GameCard({
             ))}
           </div>
         )}
-        {(startedLabel || completedLabel) && (
+        {(startedLabel || completedLabel || lastPlayedLabel) && (
           <div className="game-dates">
             {startedLabel && (
               <span>
@@ -201,10 +205,13 @@ function GameCard({
             )}
             {completedLabel && (
               <span>
-                <span className="date-caption">
-                  {status === "abandoned" ? "Last played" : "Completed"}
-                </span>{" "}
-                {completedLabel}
+                <span className="date-caption">Completed</span> {completedLabel}
+              </span>
+            )}
+            {lastPlayedLabel && (
+              <span>
+                <span className="date-caption">Last played</span>{" "}
+                {lastPlayedLabel}
               </span>
             )}
           </div>
@@ -467,8 +474,8 @@ function App() {
       });
     } else if (status === "abandoned") {
       locations = [...locations].sort((left, right) => {
-        const leftLastPlayed = dateOrder(left.game.completed, "end");
-        const rightLastPlayed = dateOrder(right.game.completed, "end");
+        const leftLastPlayed = dateOrder(left.game.lastPlayed, "end");
+        const rightLastPlayed = dateOrder(right.game.lastPlayed, "end");
         if (leftLastPlayed === null) {
           return rightLastPlayed === null ? left.index - right.index : 1;
         }

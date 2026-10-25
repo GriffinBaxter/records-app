@@ -29,13 +29,18 @@ test("game data validates and preserves abandoned records", () => {
   assert.ok(source);
   const data = structuredClone(source);
   const [game] = data.in_progress.splice(0, 1);
-  data.abandoned.push({ ...game, completed: "2026-01-20" });
+  data.abandoned.push({
+    ...game,
+    lastPlayed: "2026-01-20",
+    lastPlayedApproximate: true,
+  });
 
   const result = validateGameData(data, options);
   assert.deepEqual(result.errors, []);
   assert.deepEqual(result.data?.abandoned[0], {
     ...game,
-    completed: "2026-01-20",
+    lastPlayed: "2026-01-20",
+    lastPlayedApproximate: true,
   });
 });
 
@@ -90,4 +95,74 @@ test("game validation checks registered options for abandoned games", () => {
   assert.ok(
     result.errors.some((error) => error.includes("unregistered-platform")),
   );
+});
+
+test("game validation rejects dates and ratings that do not match a status", () => {
+  const source = validateGameData(games, options).data;
+  assert.ok(source);
+
+  const inProgressWithCompletion = structuredClone(source);
+  inProgressWithCompletion.in_progress[0].completed = "2025";
+  assert.ok(
+    validateGameData(inProgressWithCompletion, options).errors.length > 0,
+  );
+
+  const inProgressWithRating = structuredClone(source);
+  inProgressWithRating.in_progress[0].rating = 7;
+  assert.ok(validateGameData(inProgressWithRating, options).errors.length > 0);
+
+  const abandonedWithCompletion = structuredClone(source);
+  abandonedWithCompletion.abandoned.push({
+    name: "Invalid abandoned game",
+    platforms: [],
+    acquisitions: [],
+    completed: "2025",
+  });
+  assert.ok(
+    validateGameData(abandonedWithCompletion, options).errors.length > 0,
+  );
+
+  const abandonedWithRating = structuredClone(source);
+  abandonedWithRating.abandoned.push({
+    name: "Rated abandoned game",
+    platforms: [],
+    acquisitions: [],
+    rating: 7,
+  });
+  assert.ok(validateGameData(abandonedWithRating, options).errors.length > 0);
+
+  const completedWithLastPlayed = structuredClone(source);
+  completedWithLastPlayed.completed[0].lastPlayed = "2025";
+  assert.ok(
+    validateGameData(completedWithLastPlayed, options).errors.length > 0,
+  );
+});
+
+test("approximate flags require their corresponding date values", () => {
+  const source = validateGameData(games, options).data;
+  assert.ok(source);
+  const data = structuredClone(source);
+  data.abandoned.push({
+    name: "Approximate date without value",
+    platforms: [],
+    acquisitions: [],
+    lastPlayedApproximate: true,
+  });
+
+  assert.ok(validateGameData(data, options).errors.length > 0);
+});
+
+test("last-played dates receive the same calendar validation as other dates", () => {
+  const source = validateGameData(games, options).data;
+  assert.ok(source);
+  const data = structuredClone(source);
+  data.abandoned.push({
+    name: "Invalid last-played date",
+    platforms: [],
+    acquisitions: [],
+    lastPlayed: "2025-13-01",
+  });
+
+  const result = validateGameData(data, options);
+  assert.ok(result.errors.some((error) => error.includes("lastPlayed")));
 });

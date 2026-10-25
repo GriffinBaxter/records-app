@@ -849,6 +849,31 @@ p {
   width: min(680px, 100%);
 }
 
+.confirmation-backdrop {
+  z-index: 20;
+  background: rgba(28, 36, 29, 0.52);
+}
+
+.data-loss-dialog {
+  width: min(450px, 100%);
+}
+
+.data-loss-dialog p {
+  margin: 0 0 12px;
+  color: #465247;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.data-loss-dialog ul {
+  margin: 0 0 14px;
+  padding-left: 22px;
+  color: #29352c;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
 .modal-heading {
   display: flex;
   align-items: flex-start;
@@ -989,6 +1014,10 @@ p {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.field-row.single-date-field {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .flag-row {

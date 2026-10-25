@@ -5,23 +5,28 @@
     "$schema": { "type": "string" },
     "completed": {
       "type": "array",
-      "items": { "$ref": "#/$defs/game" }
+      "items": { "$ref": "#/$defs/completedGame" }
     },
     "in_progress": {
       "type": "array",
-      "items": { "$ref": "#/$defs/game" }
+      "items": { "$ref": "#/$defs/inProgressGame" }
     },
     "abandoned": {
       "type": "array",
-      "items": { "$ref": "#/$defs/game" }
+      "items": { "$ref": "#/$defs/abandonedGame" }
     }
   },
   "required": ["completed", "in_progress", "abandoned"],
+  "additionalProperties": false,
   "$defs": {
-    "game": {
+    "dateValue": {
+      "type": "string",
+      "pattern": "^(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?:/(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}))?$"
+    },
+    "gameCommon": {
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
+        "name": { "type": "string", "minLength": 1 },
         "platforms": {
           "type": "array",
           "items": { "type": "string" }
@@ -30,24 +35,66 @@
           "type": "array",
           "items": { "type": "string" }
         },
-        "started": {
-          "type": "string",
-          "pattern": "^(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?:/(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}))?$"
-        },
-        "startedApproximate": { "type": "boolean" },
-        "completed": {
-          "type": "string",
-          "pattern": "^(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?:/(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}))?$"
-        },
-        "completedApproximate": { "type": "boolean" },
-        "rating": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10
-        }
+        "started": { "$ref": "#/$defs/dateValue" },
+        "startedApproximate": { "type": "boolean" }
       },
       "required": ["name", "platforms", "acquisitions"],
-      "additionalProperties": false
+      "allOf": [
+        {
+          "if": { "required": ["startedApproximate"] },
+          "then": { "required": ["started"] }
+        }
+      ]
+    },
+    "completedGame": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/gameCommon" },
+        {
+          "type": "object",
+          "properties": {
+            "completed": { "$ref": "#/$defs/dateValue" },
+            "completedApproximate": { "type": "boolean" },
+            "rating": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          },
+          "allOf": [
+            {
+              "if": { "required": ["completedApproximate"] },
+              "then": { "required": ["completed"] }
+            }
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "inProgressGame": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/gameCommon" }],
+      "unevaluatedProperties": false
+    },
+    "abandonedGame": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/gameCommon" },
+        {
+          "type": "object",
+          "properties": {
+            "lastPlayed": { "$ref": "#/$defs/dateValue" },
+            "lastPlayedApproximate": { "type": "boolean" }
+          },
+          "allOf": [
+            {
+              "if": { "required": ["lastPlayedApproximate"] },
+              "then": { "required": ["lastPlayed"] }
+            }
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
     }
   }
 }

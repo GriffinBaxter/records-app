@@ -8,6 +8,8 @@ export interface Game {
   startedApproximate?: boolean;
   completed?: string;
   completedApproximate?: boolean;
+  lastPlayed?: string;
+  lastPlayedApproximate?: boolean;
   rating?: number;
 }
 
