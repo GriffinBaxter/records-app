@@ -2,6 +2,9 @@ import { useState, type FormEvent } from "react";
 import { isValidDateValue } from "../shared/dates";
 import type { Game, GameStatus, OptionsCatalog } from "../shared/types";
 
+const DATE_PLACEHOLDER = "2025, 2025-05-12, or 2025/2026";
+const DATE_HINT = "Year, full date, or range.";
+
 interface GameDialogProps {
   game?: Game;
   initialStatus: GameStatus;
@@ -257,20 +260,20 @@ export function GameDialog({
               <span>Started playing</span>
               <input
                 onChange={(event) => setStarted(event.target.value)}
-                placeholder="2025 or 2025-05-12"
+                placeholder={DATE_PLACEHOLDER}
                 value={started}
               />
-              <small>Year, date, or range (YYYY/YYYY)</small>
+              <small>{DATE_HINT}</small>
             </label>
             {status === "completed" && (
               <label className="field">
                 <span>Completed</span>
                 <input
                   onChange={(event) => setCompleted(event.target.value)}
-                  placeholder="2025-05-12/2025-05-14"
+                  placeholder={DATE_PLACEHOLDER}
                   value={completed}
                 />
-                <small>Year, date, or range</small>
+                <small>{DATE_HINT}</small>
               </label>
             )}
             {status === "abandoned" && (
@@ -278,10 +281,10 @@ export function GameDialog({
                 <span>Last played</span>
                 <input
                   onChange={(event) => setLastPlayed(event.target.value)}
-                  placeholder="2025-05-12/2025-05-14"
+                  placeholder={DATE_PLACEHOLDER}
                   value={lastPlayed}
                 />
-                <small>Year, date, or range</small>
+                <small>{DATE_HINT}</small>
               </label>
             )}
           </div>

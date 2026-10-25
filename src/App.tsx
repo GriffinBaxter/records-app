@@ -22,7 +22,7 @@ function dateLabel(
   if (!value) {
     return null;
   }
-  return `${value}${approximate ? " · approx." : ""}`;
+  return `${value}${approximate ? "?" : ""}`;
 }
 
 function dateOrder(
