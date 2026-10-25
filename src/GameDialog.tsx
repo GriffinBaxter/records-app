@@ -143,6 +143,7 @@ export function GameDialog({
             >
               <option value="in_progress">In Progress</option>
               <option value="completed">Completed</option>
+              <option value="abandoned">Abandoned</option>
             </select>
           </label>
 
@@ -205,7 +206,9 @@ export function GameDialog({
               <small>Year, date, or range (YYYY/YYYY)</small>
             </label>
             <label className="field">
-              <span>Completed</span>
+              <span>
+                {status === "abandoned" ? "Last played" : "Completed"}
+              </span>
               <input
                 onChange={(event) => setCompleted(event.target.value)}
                 placeholder="2025-05-12/2025-05-14"
@@ -234,7 +237,9 @@ export function GameDialog({
                 }
                 type="checkbox"
               />
-              Completed date is approximate
+              {status === "abandoned"
+                ? "Last played date is approximate"
+                : "Completed date is approximate"}
             </label>
           </div>
 
@@ -267,7 +272,7 @@ export function GameDialog({
               Cancel
             </button>
             <button className="button button-primary" type="submit">
-              {game ? "Save game" : "Add game"}
+              {game ? "Save changes" : "Add game"}
             </button>
           </div>
         </form>

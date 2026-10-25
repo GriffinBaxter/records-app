@@ -1,4 +1,4 @@
-export type GameStatus = "completed" | "in_progress";
+export type GameStatus = "completed" | "in_progress" | "abandoned";
 
 export interface Game {
   name: string;
@@ -15,6 +15,7 @@ export interface GameData {
   $schema?: string;
   completed: Game[];
   in_progress: Game[];
+  abandoned: Game[];
 }
 
 export interface CatalogEntry {

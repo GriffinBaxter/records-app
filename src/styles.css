@@ -247,9 +247,34 @@ p {
 }
 
 .search-icon {
-  font-size: 22px;
-  line-height: 1;
-  transform: rotate(-20deg);
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  color: #5d695e;
+}
+
+.search-icon::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border: 1.7px solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+
+.search-icon::after {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 7px;
+  height: 1.7px;
+  background: currentColor;
+  content: "";
+  transform: rotate(48deg);
+  transform-origin: right center;
 }
 
 .search-field input {
@@ -283,7 +308,8 @@ p {
 }
 
 .results-count {
-  align-self: center;
+  align-self: end;
+  margin-bottom: 14px;
   color: #4e5a4f;
   font-size: 13px;
   white-space: nowrap;
@@ -318,6 +344,17 @@ p {
   gap: 18px;
 }
 
+.library-left-column {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.completed-section {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .library-section {
   min-width: 0;
   padding: 0 0 14px;
@@ -342,12 +379,59 @@ p {
 }
 
 .section-heading h2 span {
-  margin-left: 4px;
-  color: #8a9289;
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 400;
-  vertical-align: 2px;
+  margin-left: 0;
+  vertical-align: baseline;
+}
+
+.section-status-dot {
+  width: 11px;
+  height: 11px;
+  display: inline-block;
+  margin-right: 8px !important;
+  border-radius: 50%;
+  vertical-align: 1px !important;
+}
+
+.section-count {
+  min-width: 28px;
+  height: 24px;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px !important;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  vertical-align: middle !important;
+}
+
+.section-status-dot.status-in-progress {
+  background: #4e83ba;
+}
+
+.section-status-dot.status-completed {
+  background: #43845a;
+}
+
+.section-status-dot.status-abandoned {
+  background: #b8792e;
+}
+
+.section-count.status-in-progress {
+  background: #e8f0f8;
+  color: #28547f;
+}
+
+.section-count.status-completed {
+  background: #e8f2eb;
+  color: #2d603c;
+}
+
+.section-count.status-abandoned {
+  background: #f8efdf;
+  color: #744b19;
 }
 
 .rank-order-label {
@@ -545,25 +629,47 @@ p {
 }
 
 .action-edit {
-  border-color: #cdd9ec;
-  background: #edf2fa;
-  color: #294d7a;
+  border-color: #d6dcd6;
+  background: #f0f2ef;
+  color: #465047;
 }
 
 .action-edit:hover {
-  border-color: #aabedc;
-  background: #dfe9f7;
+  border-color: #c2cbc2;
+  background: #e5e9e4;
 }
 
-.action-move {
+.action-progress {
+  border-color: #cbd8e8;
+  background: #edf3fa;
+  color: #2c5683;
+}
+
+.action-progress:hover {
+  border-color: #aec2dc;
+  background: #dfeaf6;
+}
+
+.action-complete {
   border-color: #c8decf;
   background: #e8f3eb;
   color: #285b38;
 }
 
-.action-move:hover {
+.action-complete:hover {
   border-color: #a8cbb2;
   background: #dceee1;
+}
+
+.action-abandon {
+  border-color: #e6d2b2;
+  background: #faf1e2;
+  color: #79501d;
+}
+
+.action-abandon:hover {
+  border-color: #d7b986;
+  background: #f5e7ce;
 }
 
 .action-delete {
@@ -583,24 +689,13 @@ p {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   padding: 22px 12px;
   text-align: center;
 }
 
-.empty-symbol {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  margin-bottom: 8px;
-  border-radius: 50%;
-  background: #eef3ee;
-  color: #5f7f68;
-  font-size: 15px;
-}
-
 .empty-state h3 {
-  margin: 0 0 5px;
+  margin: 0;
   font-size: 15px;
 }
 
@@ -1068,6 +1163,26 @@ p {
 
   .library-columns {
     grid-template-columns: 1fr;
+    grid-template-areas:
+      "progress"
+      "completed"
+      "abandoned";
+  }
+
+  .library-left-column {
+    display: contents;
+  }
+
+  .in-progress-section {
+    grid-area: progress;
+  }
+
+  .completed-section {
+    grid-area: completed;
+  }
+
+  .abandoned-section {
+    grid-area: abandoned;
   }
 
   .library-toolbar {
@@ -1085,6 +1200,10 @@ p {
 
   .completed-section {
     order: 2;
+  }
+
+  .abandoned-section {
+    order: 3;
   }
 
   .game-card {
@@ -1255,13 +1374,15 @@ p {
   }
 
   .ranked-game .game-actions {
-    grid-column: 2;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    gap: 3px;
   }
 
   .text-button {
     min-height: 34px;
-    padding: 0 9px;
-    font-size: 12px;
+    padding: 0 6px;
+    font-size: 11px;
   }
 
   .tag {

@@ -21,6 +21,22 @@ test("checked-in game data uses registered values and validates against the sche
   const result = validateGameData(games, options);
   assert.deepEqual(result.errors, []);
   assert.ok(result.data);
+  assert.deepEqual(result.data.abandoned, []);
+});
+
+test("game data validates and preserves abandoned records", () => {
+  const source = validateGameData(games, options).data;
+  assert.ok(source);
+  const data = structuredClone(source);
+  const [game] = data.in_progress.splice(0, 1);
+  data.abandoned.push({ ...game, completed: "2026-01-20" });
+
+  const result = validateGameData(data, options);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.data?.abandoned[0], {
+    ...game,
+    completed: "2026-01-20",
+  });
 });
 
 test("date values accept years, full dates, and ranges but reject impossible dates", () => {
@@ -57,5 +73,21 @@ test("game validation rejects unregistered platform and acquisition keys", () =>
   );
   assert.ok(
     result.errors.some((error) => error.includes("unregistered-store")),
+  );
+});
+
+test("game validation checks registered options for abandoned games", () => {
+  const source = validateGameData(games, options).data;
+  assert.ok(source);
+  const data = structuredClone(source);
+  data.abandoned.push({
+    name: "Abandoned game",
+    platforms: ["unregistered-platform"],
+    acquisitions: [],
+  });
+
+  const result = validateGameData(data, options);
+  assert.ok(
+    result.errors.some((error) => error.includes("unregistered-platform")),
   );
 });

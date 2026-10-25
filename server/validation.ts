@@ -102,7 +102,7 @@ export function validateGameData(
     acquisitions: new Set(options.acquisitions.map((entry) => entry.key)),
   };
 
-  for (const status of ["completed", "in_progress"] as const) {
+  for (const status of ["completed", "in_progress", "abandoned"] as const) {
     value[status].forEach((game, index) => {
       for (const field of ["started", "completed"] as const) {
         const date = game[field];

@@ -25,8 +25,13 @@ function dateLabel(
   return `${value}${approximate ? " · approx." : ""}`;
 }
 
-function startedOrder(value: string | undefined): number | null {
-  const match = value?.match(/^(\d{4})(?:-(\d{2})-(\d{2}))?/);
+function dateOrder(
+  value: string | undefined,
+  rangeEndpoint: "start" | "end" = "start",
+): number | null {
+  const parts = value?.split("/");
+  const date = parts?.[rangeEndpoint === "start" ? 0 : parts.length - 1];
+  const match = date?.match(/^(\d{4})(?:-(\d{2})-(\d{2}))?/);
   if (!match) {
     return null;
   }
@@ -64,7 +69,7 @@ interface GameCardProps {
   filtersActive: boolean;
   onEdit: (location: GameLocation) => void;
   onDelete: (location: GameLocation) => void;
-  onMove: (location: GameLocation) => void;
+  onMove: (location: GameLocation, targetStatus: GameStatus) => void;
   onReorder: (source: number, target: number) => void;
 }
 
@@ -196,7 +201,10 @@ function GameCard({
             )}
             {completedLabel && (
               <span>
-                <span className="date-caption">Completed</span> {completedLabel}
+                <span className="date-caption">
+                  {status === "abandoned" ? "Last played" : "Completed"}
+                </span>{" "}
+                {completedLabel}
               </span>
             )}
           </div>
@@ -210,13 +218,33 @@ function GameCard({
         >
           Edit
         </button>
-        <button
-          className="text-button action-move"
-          onClick={() => onMove(location)}
-          type="button"
-        >
-          {status === "completed" ? "In progress" : "Complete"}
-        </button>
+        {status !== "in_progress" && (
+          <button
+            className="text-button action-progress"
+            onClick={() => onMove(location, "in_progress")}
+            type="button"
+          >
+            In progress
+          </button>
+        )}
+        {status !== "completed" && (
+          <button
+            className="text-button action-complete"
+            onClick={() => onMove(location, "completed")}
+            type="button"
+          >
+            Complete
+          </button>
+        )}
+        {status !== "abandoned" && (
+          <button
+            className="text-button action-abandon"
+            onClick={() => onMove(location, "abandoned")}
+            type="button"
+          >
+            Abandon
+          </button>
+        )}
         <button
           aria-label={`Delete ${game.name}`}
           className="text-button action-delete"
@@ -245,6 +273,8 @@ function App() {
   const [editingLocation, setEditingLocation] = useState<GameLocation | null>(
     null,
   );
+  const [dialogInitialStatus, setDialogInitialStatus] =
+    useState<GameStatus>("in_progress");
   const [showCatalogDialog, setShowCatalogDialog] = useState(false);
 
   useEffect(() => {
@@ -295,6 +325,7 @@ function App() {
         ...current,
         completed: [...current.completed],
         in_progress: [...current.in_progress],
+        abandoned: [...current.abandoned],
       };
       if (editingLocation) {
         const source = next[editingLocation.status];
@@ -310,29 +341,10 @@ function App() {
     setEditingLocation(null);
     setShowGameDialog(false);
     setError("");
-    setNotice("Game updated. Save to JSON when you’re ready to write it.");
-  }
-
-  function moveGame(location: GameLocation) {
-    const targetStatus =
-      location.status === "completed" ? "in_progress" : "completed";
-    setDraftRecords((current) => {
-      if (!current) {
-        return current;
-      }
-      const next: GameData = {
-        ...current,
-        completed: [...current.completed],
-        in_progress: [...current.in_progress],
-      };
-      next[location.status].splice(location.index, 1);
-      next[targetStatus].push(location.game);
-      return next;
-    });
     setNotice(
-      targetStatus === "completed"
-        ? "Added to the bottom of your ranking. Save to JSON to keep this change."
-        : "Moved out of the completed ranking. Save to JSON to keep this change.",
+      editingLocation && editingLocation.status !== targetStatus
+        ? `Moved to ${targetStatus === "in_progress" ? "In progress" : targetStatus === "completed" ? "Completed" : "Abandoned"}. Save to JSON when you’re ready to write it.`
+        : "Game updated. Save to JSON when you’re ready to write it.",
     );
   }
 
@@ -408,11 +420,19 @@ function App() {
 
   function openEdit(location: GameLocation) {
     setEditingLocation(location);
+    setDialogInitialStatus(location.status);
+    setShowGameDialog(true);
+  }
+
+  function openMove(location: GameLocation, targetStatus: GameStatus) {
+    setEditingLocation(location);
+    setDialogInitialStatus(targetStatus);
     setShowGameDialog(true);
   }
 
   function openAdd() {
     setEditingLocation(null);
+    setDialogInitialStatus("in_progress");
     setShowGameDialog(true);
   }
 
@@ -435,8 +455,8 @@ function App() {
 
     if (status === "in_progress") {
       locations = [...locations].sort((left, right) => {
-        const leftStarted = startedOrder(left.game.started);
-        const rightStarted = startedOrder(right.game.started);
+        const leftStarted = dateOrder(left.game.started);
+        const rightStarted = dateOrder(right.game.started);
         if (leftStarted === null) {
           return rightStarted === null ? left.index - right.index : 1;
         }
@@ -444,6 +464,18 @@ function App() {
           return -1;
         }
         return leftStarted - rightStarted || left.index - right.index;
+      });
+    } else if (status === "abandoned") {
+      locations = [...locations].sort((left, right) => {
+        const leftLastPlayed = dateOrder(left.game.completed, "end");
+        const rightLastPlayed = dateOrder(right.game.completed, "end");
+        if (leftLastPlayed === null) {
+          return rightLastPlayed === null ? left.index - right.index : 1;
+        }
+        if (rightLastPlayed === null) {
+          return -1;
+        }
+        return rightLastPlayed - leftLastPlayed || left.index - right.index;
       });
     }
     return locations;
@@ -476,6 +508,7 @@ function App() {
 
   const inProgress = findLocations("in_progress");
   const completed = findLocations("completed");
+  const abandoned = findLocations("abandoned");
   const hasActiveFilters = Boolean(
     query.trim() || platformFilter || acquisitionFilter,
   );
@@ -517,19 +550,21 @@ function App() {
         </div>
         <div className="intro-summary" aria-label="Library totals">
           <strong>
-            {draftRecords.completed.length + draftRecords.in_progress.length}
+            {draftRecords.completed.length +
+              draftRecords.in_progress.length +
+              draftRecords.abandoned.length}
           </strong>{" "}
           games <span />
           <strong>{draftRecords.completed.length}</strong> completed <span />
-          <strong>{draftRecords.in_progress.length}</strong> in progress
+          <strong>{draftRecords.in_progress.length}</strong> in progress{" "}
+          <span />
+          <strong>{draftRecords.abandoned.length}</strong> abandoned
         </div>
       </section>
 
       <div className="library-toolbar">
         <label className="search-field">
-          <span aria-hidden="true" className="search-icon">
-            ⌕
-          </span>
+          <span aria-hidden="true" className="search-icon"></span>
           <input
             aria-label="Search games"
             onChange={(event) => setQuery(event.target.value)}
@@ -579,7 +614,7 @@ function App() {
         </label>
         <span aria-live="polite" className="results-count">
           {hasActiveFilters
-            ? `${inProgress.length + completed.length} matching`
+            ? `${inProgress.length + completed.length + abandoned.length} matching`
             : "Showing all games"}
         </span>
       </div>
@@ -591,48 +626,105 @@ function App() {
       )}
 
       <div className="library-columns">
-        <section
-          aria-labelledby="in-progress-title"
-          className="library-section in-progress-section"
-        >
-          <div className="section-heading">
-            <div>
-              <h2 id="in-progress-title">
-                In progress <span>{inProgress.length}</span>
-              </h2>
+        <div className="library-left-column">
+          <section
+            aria-labelledby="in-progress-title"
+            className="library-section in-progress-section"
+          >
+            <div className="section-heading">
+              <div>
+                <h2 id="in-progress-title">
+                  <span
+                    aria-hidden="true"
+                    className="section-status-dot status-in-progress"
+                  />
+                  In progress{" "}
+                  <span className="section-count status-in-progress">
+                    {inProgress.length}
+                  </span>
+                </h2>
+              </div>
+              <span className="rank-order-label">Oldest start first</span>
             </div>
-            <span className="rank-order-label">Oldest start first</span>
-          </div>
-          {inProgress.length > 0 ? (
-            <div className="game-list">
-              {inProgress.map((location) => (
-                <GameCard
-                  filtersActive={hasActiveFilters}
-                  key={`in_progress-${location.index}`}
-                  listLength={inProgress.length}
-                  location={location}
-                  onDelete={deleteGame}
-                  onEdit={openEdit}
-                  onMove={moveGame}
-                  onReorder={reorderCompleted}
-                  options={options}
-                />
-              ))}
+            {inProgress.length > 0 ? (
+              <div className="game-list">
+                {inProgress.map((location) => (
+                  <GameCard
+                    filtersActive={hasActiveFilters}
+                    key={`in_progress-${location.index}`}
+                    listLength={inProgress.length}
+                    location={location}
+                    onDelete={deleteGame}
+                    onEdit={openEdit}
+                    onMove={openMove}
+                    onReorder={reorderCompleted}
+                    options={options}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <h3>
+                  {hasActiveFilters ? "No matches here" : "Nothing in progress"}
+                </h3>
+                <p>
+                  {hasActiveFilters
+                    ? "Try another filter or search."
+                    : "Add a game when you start playing."}
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="abandoned-title"
+            className="library-section abandoned-section"
+          >
+            <div className="section-heading">
+              <div>
+                <h2 id="abandoned-title">
+                  <span
+                    aria-hidden="true"
+                    className="section-status-dot status-abandoned"
+                  />
+                  Abandoned{" "}
+                  <span className="section-count status-abandoned">
+                    {abandoned.length}
+                  </span>
+                </h2>
+              </div>
+              <span className="rank-order-label">Newest last played first</span>
             </div>
-          ) : (
-            <div className="empty-state">
-              <span className="empty-symbol">↗</span>
-              <h3>
-                {hasActiveFilters ? "No matches here" : "Nothing in progress"}
-              </h3>
-              <p>
-                {hasActiveFilters
-                  ? "Try another filter or search."
-                  : "Add a game when you start playing."}
-              </p>
-            </div>
-          )}
-        </section>
+            {abandoned.length > 0 ? (
+              <div className="game-list">
+                {abandoned.map((location) => (
+                  <GameCard
+                    filtersActive={hasActiveFilters}
+                    key={`abandoned-${location.index}`}
+                    listLength={abandoned.length}
+                    location={location}
+                    onDelete={deleteGame}
+                    onEdit={openEdit}
+                    onMove={openMove}
+                    onReorder={reorderCompleted}
+                    options={options}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <h3>
+                  {hasActiveFilters ? "No matches here" : "Nothing abandoned"}
+                </h3>
+                <p>
+                  {hasActiveFilters
+                    ? "Try another filter or search."
+                    : "Games you stop playing can be recorded here."}
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
 
         <section
           aria-labelledby="completed-title"
@@ -641,16 +733,18 @@ function App() {
           <div className="section-heading">
             <div>
               <h2 id="completed-title">
-                Completed <span>{completed.length}</span>
+                <span
+                  aria-hidden="true"
+                  className="section-status-dot status-completed"
+                />
+                Completed{" "}
+                <span className="section-count status-completed">
+                  {completed.length}
+                </span>
               </h2>
             </div>
-            <span className="rank-order-label">Drag to rank · #1 favorite</span>
+            <span className="rank-order-label">Drag to rank</span>
           </div>
-          {!hasActiveFilters && completed.length > 0 && (
-            <p className="ranking-hint">
-              Drag a row or use its arrows to change the saved order.
-            </p>
-          )}
           {hasActiveFilters && completed.length > 0 && (
             <p className="ranking-hint">
               Clear search or filters to drag games and change their rank.
@@ -666,7 +760,7 @@ function App() {
                   location={location}
                   onDelete={deleteGame}
                   onEdit={openEdit}
-                  onMove={moveGame}
+                  onMove={openMove}
                   onReorder={reorderCompleted}
                   options={options}
                 />
@@ -674,7 +768,6 @@ function App() {
             </div>
           ) : (
             <div className="empty-state">
-              <span className="empty-symbol">✳</span>
               <h3>
                 {hasActiveFilters
                   ? "No matches here"
@@ -732,7 +825,7 @@ function App() {
       {showGameDialog && (
         <GameDialog
           game={editingLocation?.game}
-          initialStatus={editingLocation?.status ?? "in_progress"}
+          initialStatus={dialogInitialStatus}
           key={
             editingLocation
               ? `${editingLocation.status}-${editingLocation.index}`

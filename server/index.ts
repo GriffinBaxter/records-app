@@ -70,11 +70,13 @@ app.put("/api/options", async (request, response, next) => {
       platforms: new Set(
         records.completed
           .concat(records.in_progress)
+          .concat(records.abandoned)
           .flatMap((game) => game.platforms),
       ),
       acquisitions: new Set(
         records.completed
           .concat(records.in_progress)
+          .concat(records.abandoned)
           .flatMap((game) => game.acquisitions),
       ),
     };

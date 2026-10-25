@@ -35,9 +35,11 @@ export function CatalogDialog({
   const [saving, setSaving] = useState(false);
 
   function usageCount(catalogGroup: CatalogGroup, key: string): number {
-    return [...records.completed, ...records.in_progress].filter((game) =>
-      game[catalogGroup].includes(key),
-    ).length;
+    return [
+      ...records.completed,
+      ...records.in_progress,
+      ...records.abandoned,
+    ].filter((game) => game[catalogGroup].includes(key)).length;
   }
 
   function updateLabel(catalogGroup: CatalogGroup, key: string, label: string) {
