@@ -1,7 +1,7 @@
 export type GameStatus = "completed" | "in_progress" | "abandoned";
 
-export interface Game {
-  name: string;
+export interface Playthrough {
+  status: GameStatus;
   platforms: string[];
   acquisitions: string[];
   started?: string;
@@ -10,14 +10,18 @@ export interface Game {
   completedApproximate?: boolean;
   lastPlayed?: string;
   lastPlayedApproximate?: boolean;
+  notes?: string;
+}
+
+export interface Game {
+  name: string;
   rating?: number;
+  playthroughs: Playthrough[];
 }
 
 export interface GameData {
   $schema?: string;
-  completed: Game[];
-  in_progress: Game[];
-  abandoned: Game[];
+  games: Game[];
 }
 
 export interface CatalogEntry {

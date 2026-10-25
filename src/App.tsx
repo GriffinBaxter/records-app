@@ -1,19 +1,40 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
+import { TitleDialog } from "./TitleDialog";
 import { loadRecords, saveOptions, saveRecords } from "./api";
 import type {
   Game,
   GameStatus,
   GameData,
   OptionsCatalog,
+  Playthrough,
 } from "../shared/types";
+
+interface PlaythroughLocation {
+  playthrough: Playthrough;
+  index: number;
+  runNumber: number;
+}
 
 interface GameLocation {
   game: Game;
   index: number;
+  rank: number;
   status: GameStatus;
+  playthroughs: PlaythroughLocation[];
 }
+
+type DialogState =
+  | { kind: "new-title" }
+  | { kind: "title"; titleName: string }
+  | { kind: "add-playthrough"; titleName: string }
+  | {
+      kind: "edit-playthrough";
+      titleName: string;
+      playthroughIndex: number;
+      initialStatus: GameStatus;
+    };
 
 function dateLabel(
   value: string | undefined,
@@ -40,6 +61,50 @@ function dateOrder(
     Number(match[2] ?? 0) * 100 +
     Number(match[3] ?? 0)
   );
+}
+
+function groupGames(games: Game[]): Game[] {
+  return [
+    ...games.filter((game) =>
+      game.playthroughs.some(
+        (playthrough) => playthrough.status === "completed",
+      ),
+    ),
+    ...games.filter(
+      (game) =>
+        !game.playthroughs.some(
+          (playthrough) => playthrough.status === "completed",
+        ) &&
+        game.playthroughs.some(
+          (playthrough) => playthrough.status === "in_progress",
+        ),
+    ),
+    ...games.filter((game) =>
+      game.playthroughs.every(
+        (playthrough) => playthrough.status === "abandoned",
+      ),
+    ),
+  ];
+}
+
+function defaultPlaythrough(game: Game): Playthrough {
+  const dated = game.playthroughs
+    .map((playthrough, index) => ({
+      playthrough,
+      index,
+      date: dateOrder(playthrough.started),
+    }))
+    .filter((entry) => entry.date !== null)
+    .sort(
+      (left, right) =>
+        (left.date ?? 0) - (right.date ?? 0) || left.index - right.index,
+    );
+  const source = dated.at(-1)?.playthrough ?? game.playthroughs.at(-1);
+  return {
+    status: "in_progress",
+    platforms: source ? [...source.platforms] : [],
+    acquisitions: source ? [...source.acquisitions] : [],
+  };
 }
 
 function sameJsonValue(left: unknown, right: unknown): boolean {
@@ -98,9 +163,25 @@ interface GameCardProps {
   listLength: number;
   options: OptionsCatalog;
   filtersActive: boolean;
-  onEdit: (location: GameLocation) => void;
-  onDelete: (location: GameLocation) => void;
-  onMove: (location: GameLocation, targetStatus: GameStatus) => void;
+  onEditTitle: (game: Game) => void;
+  onEditPlaythrough: (
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+  ) => void;
+  onDeletePlaythrough: (
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+    runNumber: number,
+  ) => void;
+  onMove: (
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+    targetStatus: GameStatus,
+  ) => void;
+  onAddPlaythrough: (game: Game) => void;
   onReorder: (source: number, target: number) => void;
 }
 
@@ -109,27 +190,15 @@ function GameCard({
   listLength,
   options,
   filtersActive,
-  onEdit,
-  onDelete,
+  onEditTitle,
+  onEditPlaythrough,
+  onDeletePlaythrough,
   onMove,
+  onAddPlaythrough,
   onReorder,
 }: GameCardProps) {
-  const { game, index, status } = location;
-  const startedLabel = dateLabel(game.started, game.startedApproximate);
-  const completedLabel = dateLabel(game.completed, game.completedApproximate);
-  const lastPlayedLabel = dateLabel(
-    game.lastPlayed,
-    game.lastPlayedApproximate,
-  );
+  const { game, rank, status, playthroughs } = location;
   const canReorder = status === "completed" && !filtersActive;
-  const platforms = game.platforms.map(
-    (key) =>
-      options.platforms.find((option) => option.key === key)?.label ?? key,
-  );
-  const acquisitions = game.acquisitions.map(
-    (key) =>
-      options.acquisitions.find((option) => option.key === key)?.label ?? key,
-  );
 
   return (
     <article
@@ -145,28 +214,28 @@ function GameCard({
           event.preventDefault();
           const source = Number(event.dataTransfer.getData("text/plain"));
           if (Number.isInteger(source)) {
-            onReorder(source, index);
+            onReorder(source, rank);
           }
         }
       }}
       onDragStart={(event) => {
         if (canReorder) {
           event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData("text/plain", String(index));
+          event.dataTransfer.setData("text/plain", String(rank));
         }
       }}
     >
       {status === "completed" && (
         <div className="rank-controls">
-          <span className="rank-number" aria-label={`Rank ${index + 1}`}>
-            {String(index + 1).padStart(2, "0")}
+          <span className="rank-number" aria-label={`Rank ${rank + 1}`}>
+            {String(rank + 1).padStart(2, "0")}
           </span>
           <div className="rank-arrows">
             <button
               aria-label={`Move ${game.name} up`}
               className="rank-arrow"
-              disabled={index === 0 || !canReorder}
-              onClick={() => onReorder(index, index - 1)}
+              disabled={rank === 0 || !canReorder}
+              onClick={() => onReorder(rank, rank - 1)}
               type="button"
             >
               ↑
@@ -174,8 +243,8 @@ function GameCard({
             <button
               aria-label={`Move ${game.name} down`}
               className="rank-arrow"
-              disabled={index === listLength - 1 || !canReorder}
-              onClick={() => onReorder(index, index + 1)}
+              disabled={rank === listLength - 1 || !canReorder}
+              onClick={() => onReorder(rank, rank + 1)}
               type="button"
             >
               ↓
@@ -183,7 +252,7 @@ function GameCard({
           </div>
         </div>
       )}
-      <div className="game-card-main">
+      <div className="game-card-content">
         <div className="game-title-row">
           <h3>{game.name}</h3>
           {game.rating !== undefined && (
@@ -196,101 +265,160 @@ function GameCard({
               <span>/10</span>
             </span>
           )}
+          <div className="title-actions">
+            <button
+              className="text-button action-edit"
+              onClick={() => onEditTitle(game)}
+              type="button"
+            >
+              Edit game
+            </button>
+            {status !== "abandoned" && (
+              <button
+                className="text-button action-add"
+                onClick={() => onAddPlaythrough(game)}
+                type="button"
+              >
+                Add playthrough
+              </button>
+            )}
+          </div>
         </div>
-        {(platforms.length > 0 || acquisitions.length > 0) && (
-          <div className="tag-row">
-            {game.platforms.map((key, index) => (
-              <span
-                className="tag tag-platform"
-                key={`platform-${key}-${index}`}
-                style={badgeStyle(
-                  options.platforms.findIndex((option) => option.key === key),
-                  "platform",
-                )}
-              >
-                {platforms[index]}
-              </span>
-            ))}
-            {game.acquisitions.map((key, index) => (
-              <span
-                className="tag"
-                key={`acquisition-${key}-${index}`}
-                style={badgeStyle(
-                  options.acquisitions.findIndex(
-                    (option) => option.key === key,
-                  ),
-                  "acquisition",
-                )}
-              >
-                {acquisitions[index]}
-              </span>
-            ))}
-          </div>
-        )}
-        {(startedLabel || completedLabel || lastPlayedLabel) && (
-          <div className="game-dates">
-            {startedLabel && (
-              <span>
-                <span className="date-caption">Started</span> {startedLabel}
-              </span>
-            )}
-            {completedLabel && (
-              <span>
-                <span className="date-caption">Completed</span> {completedLabel}
-              </span>
-            )}
-            {lastPlayedLabel && (
-              <span>
-                <span className="date-caption">Last played</span>{" "}
-                {lastPlayedLabel}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="game-actions">
-        <button
-          className="text-button action-edit"
-          onClick={() => onEdit(location)}
-          type="button"
-        >
-          Edit
-        </button>
-        {status !== "in_progress" && (
-          <button
-            className="text-button action-progress"
-            onClick={() => onMove(location, "in_progress")}
-            type="button"
-          >
-            In progress
-          </button>
-        )}
-        {status !== "completed" && (
-          <button
-            className="text-button action-complete"
-            onClick={() => onMove(location, "completed")}
-            type="button"
-          >
-            Complete
-          </button>
-        )}
-        {status !== "abandoned" && (
-          <button
-            className="text-button action-abandon"
-            onClick={() => onMove(location, "abandoned")}
-            type="button"
-          >
-            Abandon
-          </button>
-        )}
-        <button
-          aria-label={`Delete ${game.name}`}
-          className="text-button action-delete"
-          onClick={() => onDelete(location)}
-          type="button"
-        >
-          Delete
-        </button>
+        <div className="playthrough-list">
+          {playthroughs.map(({ playthrough, index, runNumber }) => {
+            const platforms = playthrough.platforms.map(
+              (key) =>
+                options.platforms.find((option) => option.key === key)?.label ??
+                key,
+            );
+            const acquisitions = playthrough.acquisitions.map(
+              (key) =>
+                options.acquisitions.find((option) => option.key === key)
+                  ?.label ?? key,
+            );
+            const startedLabel = dateLabel(
+              playthrough.started,
+              playthrough.startedApproximate,
+            );
+            const completedLabel = dateLabel(
+              playthrough.completed,
+              playthrough.completedApproximate,
+            );
+            const lastPlayedLabel = dateLabel(
+              playthrough.lastPlayed,
+              playthrough.lastPlayedApproximate,
+            );
+            return (
+              <div className="playthrough-row" key={`${status}-${index}`}>
+                <div className="playthrough-details">
+                  <strong className="playthrough-label">
+                    Playthrough {runNumber}
+                  </strong>
+                  {(platforms.length > 0 || acquisitions.length > 0) && (
+                    <div className="tag-row">
+                      {playthrough.platforms.map((key, tagIndex) => (
+                        <span
+                          className="tag tag-platform"
+                          key={`platform-${key}-${tagIndex}`}
+                          style={badgeStyle(
+                            options.platforms.findIndex(
+                              (option) => option.key === key,
+                            ),
+                            "platform",
+                          )}
+                        >
+                          {platforms[tagIndex]}
+                        </span>
+                      ))}
+                      {playthrough.acquisitions.map((key, tagIndex) => (
+                        <span
+                          className="tag"
+                          key={`acquisition-${key}-${tagIndex}`}
+                          style={badgeStyle(
+                            options.acquisitions.findIndex(
+                              (option) => option.key === key,
+                            ),
+                            "acquisition",
+                          )}
+                        >
+                          {acquisitions[tagIndex]}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {(startedLabel || completedLabel || lastPlayedLabel) && (
+                    <div className="game-dates">
+                      {startedLabel && (
+                        <span>
+                          <span className="date-caption">Started</span>{" "}
+                          {startedLabel}
+                        </span>
+                      )}
+                      {completedLabel && (
+                        <span>
+                          <span className="date-caption">Completed</span>{" "}
+                          {completedLabel}
+                        </span>
+                      )}
+                      {lastPlayedLabel && (
+                        <span>
+                          <span className="date-caption">Last played</span>{" "}
+                          {lastPlayedLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {playthrough.notes && (
+                    <p className="completion-notes">{playthrough.notes}</p>
+                  )}
+                </div>
+                <div className="game-actions">
+                  <button
+                    className="text-button action-edit"
+                    onClick={() => onEditPlaythrough(game, index, status)}
+                    type="button"
+                  >
+                    Edit run
+                  </button>
+                  {(["in_progress", "completed", "abandoned"] as const)
+                    .filter((targetStatus) => targetStatus !== status)
+                    .map((targetStatus) => (
+                      <button
+                        className={`text-button ${
+                          targetStatus === "in_progress"
+                            ? "action-progress"
+                            : targetStatus === "completed"
+                              ? "action-complete"
+                              : "action-abandon"
+                        }`}
+                        key={targetStatus}
+                        onClick={() =>
+                          onMove(game, index, status, targetStatus)
+                        }
+                        type="button"
+                      >
+                        {targetStatus === "in_progress"
+                          ? "In progress"
+                          : targetStatus === "completed"
+                            ? "Complete"
+                            : "Abandon"}
+                      </button>
+                    ))}
+                  <button
+                    aria-label={`Delete ${game.name} playthrough ${runNumber}`}
+                    className="text-button action-delete"
+                    onClick={() =>
+                      onDeletePlaythrough(game, index, status, runNumber)
+                    }
+                    type="button"
+                  >
+                    Delete run
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </article>
   );
@@ -307,12 +435,7 @@ function App() {
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("");
   const [acquisitionFilter, setAcquisitionFilter] = useState("");
-  const [showGameDialog, setShowGameDialog] = useState(false);
-  const [editingLocation, setEditingLocation] = useState<GameLocation | null>(
-    null,
-  );
-  const [dialogInitialStatus, setDialogInitialStatus] =
-    useState<GameStatus>("in_progress");
+  const [dialog, setDialog] = useState<DialogState | null>(null);
   const [showCatalogDialog, setShowCatalogDialog] = useState(false);
 
   useEffect(() => {
@@ -349,76 +472,229 @@ function App() {
       Boolean(records && draftRecords && !sameJsonValue(records, draftRecords)),
     [records, draftRecords],
   );
+  const completedTitles =
+    draftRecords?.games.filter((game) =>
+      game.playthroughs.some(
+        (playthrough) => playthrough.status === "completed",
+      ),
+    ) ?? [];
 
-  function saveGame(game: Game, targetStatus: GameStatus) {
-    setDraftRecords((current) => {
-      if (!current) {
-        return current;
-      }
-      const next: GameData = {
-        ...current,
-        completed: [...current.completed],
-        in_progress: [...current.in_progress],
-        abandoned: [...current.abandoned],
-      };
-      if (editingLocation) {
-        const source = next[editingLocation.status];
-        source.splice(editingLocation.index, 1);
-        if (editingLocation.status === targetStatus) {
-          source.splice(editingLocation.index, 0, game);
-          return next;
-        }
-      }
-      next[targetStatus].push(game);
-      return next;
-    });
-    setEditingLocation(null);
-    setShowGameDialog(false);
-    setError("");
-    setNotice(
-      editingLocation && editingLocation.status !== targetStatus
-        ? `Moved to ${targetStatus === "in_progress" ? "In progress" : targetStatus === "completed" ? "Completed" : "Abandoned"}. Save to JSON when you’re ready to write it.`
-        : "Game updated. Save to JSON when you’re ready to write it.",
+  function saveTitle(
+    titleName: string,
+    name: string,
+    rating?: number,
+  ): boolean {
+    if (!draftRecords) {
+      return false;
+    }
+    const duplicate = draftRecords.games.some(
+      (game) =>
+        game.name.toLowerCase() === name.toLowerCase() &&
+        game.name !== titleName,
     );
+    if (duplicate) {
+      setError(`A game named “${name}” already exists.`);
+      return false;
+    }
+    const games = draftRecords.games.map((game) => {
+      if (game.name !== titleName) {
+        return game;
+      }
+      const updated: Game = { ...game, name };
+      delete updated.rating;
+      if (rating !== undefined) {
+        updated.rating = rating;
+      }
+      return updated;
+    });
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
+    setDialog(null);
+    setError("");
+    setNotice("Game updated. Save to JSON when you’re ready to write it.");
+    return true;
   }
 
-  function deleteGame(location: GameLocation) {
-    if (!window.confirm(`Delete “${location.game.name}” from your records?`)) {
+  function savePlaythrough(result: {
+    name?: string;
+    playthrough: Playthrough;
+    rating?: number;
+    fieldsToClear: string[];
+  }): boolean {
+    if (!draftRecords || !dialog || dialog.kind === "title") {
+      return false;
+    }
+    if (dialog.kind === "new-title") {
+      const name = result.name?.trim() ?? "";
+      if (!name) {
+        setError("Enter a game name.");
+        return false;
+      }
+      if (
+        draftRecords.games.some(
+          (game) => game.name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        setError(`A game named “${name}” already exists.`);
+        return false;
+      }
+      const game: Game = {
+        name,
+        playthroughs: [result.playthrough],
+        ...(result.rating !== undefined ? { rating: result.rating } : {}),
+      };
+      setDraftRecords({
+        ...draftRecords,
+        games: groupGames([...draftRecords.games, game]),
+      });
+      setDialog(null);
+      setError("");
+      setNotice("Game added. Save to JSON when you’re ready to write it.");
+      return true;
+    }
+
+    const gameIndex = draftRecords.games.findIndex(
+      (game) => game.name === dialog.titleName,
+    );
+    if (gameIndex < 0) {
+      setError("That game could not be found in the current draft.");
+      return false;
+    }
+    const currentGame = draftRecords.games[gameIndex];
+    const playthroughs = [...currentGame.playthroughs];
+    let keptIndex: number;
+    if (dialog.kind === "edit-playthrough") {
+      keptIndex = dialog.playthroughIndex;
+      if (keptIndex < 0 || keptIndex >= playthroughs.length) {
+        setError("That playthrough could not be found in the current draft.");
+        return false;
+      }
+      playthroughs[keptIndex] = result.playthrough;
+    } else {
+      playthroughs.push(result.playthrough);
+      keptIndex = playthroughs.length - 1;
+    }
+
+    const deletedRuns =
+      result.playthrough.status === "abandoned" && playthroughs.length > 1
+        ? playthroughs.filter((_, index) => index !== keptIndex)
+        : [];
+    const nextPlaythroughs =
+      deletedRuns.length > 0 ? [result.playthrough] : playthroughs;
+    const clearsRating =
+      currentGame.rating !== undefined &&
+      !nextPlaythroughs.some(
+        (playthrough) => playthrough.status === "completed",
+      );
+    const fields = [
+      ...result.fieldsToClear,
+      ...deletedRuns.map(
+        (playthrough) =>
+          `Other ${playthrough.status.replace("_", " ")} playthrough${
+            playthrough.started ? ` started ${playthrough.started}` : ""
+          }`,
+      ),
+      ...(clearsRating ? ["Overall rating"] : []),
+    ];
+    if (
+      fields.length > 0 &&
+      !window.confirm(
+        `Saving this change will remove:\n\n${fields.map((field) => `• ${field}`).join("\n")}\n\nContinue?`,
+      )
+    ) {
+      return false;
+    }
+
+    const nextGame: Game = {
+      ...currentGame,
+      playthroughs: nextPlaythroughs,
+      ...(clearsRating ? { rating: undefined } : {}),
+    };
+    const games = [...draftRecords.games];
+    games[gameIndex] = nextGame;
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
+    setDialog(null);
+    setError("");
+    setNotice(
+      deletedRuns.length > 0
+        ? "Abandoned playthrough saved in the draft. Save to JSON when you’re ready to write it."
+        : "Playthrough updated. Save to JSON when you’re ready to write it.",
+    );
+    return true;
+  }
+
+  function deletePlaythrough(
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+    runNumber: number,
+  ) {
+    if (!draftRecords) {
       return;
     }
-    setDraftRecords((current) => {
-      if (!current) {
-        return current;
-      }
-      return {
-        ...current,
-        [location.status]: current[location.status].filter(
-          (_, index) => index !== location.index,
-        ),
-      };
-    });
+    const nextPlaythroughs = game.playthroughs.filter(
+      (_, index) => index !== playthroughIndex,
+    );
+    const removesRating =
+      game.rating !== undefined &&
+      status === "completed" &&
+      !nextPlaythroughs.some(
+        (playthrough) => playthrough.status === "completed",
+      );
+    const removesTitle = nextPlaythroughs.length === 0;
+    const warning = [
+      `Delete playthrough ${runNumber} of “${game.name}”?`,
+      ...(removesTitle
+        ? [
+            "This is the title’s last playthrough; the title will also be removed.",
+          ]
+        : []),
+      ...(removesRating
+        ? [
+            "This is its last completed run; the overall rating will be removed.",
+          ]
+        : []),
+    ].join("\n\n");
+    if (!window.confirm(warning)) {
+      return;
+    }
+    const games = removesTitle
+      ? draftRecords.games.filter((entry) => entry.name !== game.name)
+      : draftRecords.games.map((entry) =>
+          entry.name === game.name
+            ? {
+                ...entry,
+                playthroughs: nextPlaythroughs,
+                ...(removesRating ? { rating: undefined } : {}),
+              }
+            : entry,
+        );
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
     setNotice(
-      "Game removed from the draft. Save to JSON to confirm the deletion.",
+      "Playthrough removed from the draft. Save to JSON to confirm the deletion.",
     );
   }
 
   function reorderCompleted(sourceIndex: number, targetIndex: number) {
-    setDraftRecords((current) => {
-      if (
-        !current ||
-        sourceIndex < 0 ||
-        targetIndex < 0 ||
-        sourceIndex >= current.completed.length ||
-        targetIndex >= current.completed.length ||
-        sourceIndex === targetIndex
-      ) {
-        return current;
-      }
-      const completed = [...current.completed];
-      const [moved] = completed.splice(sourceIndex, 1);
-      completed.splice(targetIndex, 0, moved);
-      return { ...current, completed };
-    });
+    if (
+      !draftRecords ||
+      sourceIndex < 0 ||
+      targetIndex < 0 ||
+      sourceIndex >= completedTitles.length ||
+      targetIndex >= completedTitles.length ||
+      sourceIndex === targetIndex
+    ) {
+      return;
+    }
+    const games = [...draftRecords.games];
+    const sourceName = completedTitles[sourceIndex].name;
+    const targetName = completedTitles[targetIndex].name;
+    const sourcePosition = games.findIndex((game) => game.name === sourceName);
+    const targetPosition = games.findIndex((game) => game.name === targetName);
+    [games[sourcePosition], games[targetPosition]] = [
+      games[targetPosition],
+      games[sourcePosition],
+    ];
+    setDraftRecords({ ...draftRecords, games });
     setNotice(
       "Ranking updated in this draft. Save to JSON to keep the new order.",
     );
@@ -452,67 +728,116 @@ function App() {
     setNotice("Saved catalog to Games/game-options.json.");
   }
 
-  function openEdit(location: GameLocation) {
-    setEditingLocation(location);
-    setDialogInitialStatus(location.status);
-    setShowGameDialog(true);
+  function openEditTitle(game: Game) {
+    setDialog({ kind: "title", titleName: game.name });
   }
 
-  function openMove(location: GameLocation, targetStatus: GameStatus) {
-    setEditingLocation(location);
-    setDialogInitialStatus(targetStatus);
-    setShowGameDialog(true);
+  function openEditPlaythrough(
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+    targetStatus = status,
+  ) {
+    setDialog({
+      kind: "edit-playthrough",
+      titleName: game.name,
+      playthroughIndex,
+      initialStatus: targetStatus,
+    });
   }
 
-  function openAdd() {
-    setEditingLocation(null);
-    setDialogInitialStatus("in_progress");
-    setShowGameDialog(true);
+  function openAddTitle() {
+    setDialog({ kind: "new-title" });
   }
 
   function findLocations(status: GameStatus): GameLocation[] {
-    if (!draftRecords || !options) {
+    if (!draftRecords) {
       return [];
     }
-    let locations = draftRecords[status]
-      .map((game, index) => ({ game, index, status }))
-      .filter(({ game }) => {
+    const locations = draftRecords.games
+      .map((game, index) => {
+        const sortedRuns = game.playthroughs
+          .map((playthrough, runIndex) => ({ playthrough, index: runIndex }))
+          .sort((left, right) => {
+            const leftDate = dateOrder(left.playthrough.started);
+            const rightDate = dateOrder(right.playthrough.started);
+            if (leftDate === null) {
+              return rightDate === null ? left.index - right.index : 1;
+            }
+            if (rightDate === null) {
+              return -1;
+            }
+            return leftDate - rightDate || left.index - right.index;
+          })
+          .map((run, runOrder) => ({ ...run, runNumber: runOrder + 1 }));
+        const filteredRuns = sortedRuns.filter(({ playthrough }) => {
+          return (
+            playthrough.status === status &&
+            (!platformFilter ||
+              playthrough.platforms.includes(platformFilter)) &&
+            (!acquisitionFilter ||
+              playthrough.acquisitions.includes(acquisitionFilter))
+          );
+        });
         const matchesName = game.name
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase());
-        const matchesPlatform =
-          !platformFilter || game.platforms.includes(platformFilter);
-        const matchesAcquisition =
-          !acquisitionFilter || game.acquisitions.includes(acquisitionFilter);
-        return matchesName && matchesPlatform && matchesAcquisition;
-      });
-
-    if (status === "in_progress") {
-      locations = [...locations].sort((left, right) => {
-        const leftStarted = dateOrder(left.game.started);
-        const rightStarted = dateOrder(right.game.started);
-        if (leftStarted === null) {
-          return rightStarted === null ? left.index - right.index : 1;
+          .toLowerCase()
+          .includes(query.trim().toLowerCase());
+        if (!matchesName || filteredRuns.length === 0) {
+          return null;
         }
-        if (rightStarted === null) {
+        return {
+          game,
+          index,
+          rank: completedTitles.findIndex(
+            (completedGame) => completedGame.name === game.name,
+          ),
+          status,
+          playthroughs: filteredRuns,
+        };
+      })
+      .filter((location): location is GameLocation => location !== null);
+
+    if (status === "completed") {
+      return locations.sort((left, right) => left.rank - right.rank);
+    }
+    if (status === "in_progress") {
+      return locations.sort((left, right) => {
+        const leftStarted = Math.min(
+          ...left.playthroughs
+            .map(({ playthrough }) => dateOrder(playthrough.started))
+            .filter((date): date is number => date !== null),
+        );
+        const rightStarted = Math.min(
+          ...right.playthroughs
+            .map(({ playthrough }) => dateOrder(playthrough.started))
+            .filter((date): date is number => date !== null),
+        );
+        if (!Number.isFinite(leftStarted)) {
+          return !Number.isFinite(rightStarted) ? left.index - right.index : 1;
+        }
+        if (!Number.isFinite(rightStarted)) {
           return -1;
         }
         return leftStarted - rightStarted || left.index - right.index;
       });
-    } else if (status === "abandoned") {
-      locations = [...locations].sort((left, right) => {
-        const leftLastPlayed = dateOrder(left.game.lastPlayed, "end");
-        const rightLastPlayed = dateOrder(right.game.lastPlayed, "end");
-        if (leftLastPlayed === null) {
-          return rightLastPlayed === null ? left.index - right.index : 1;
-        }
-        if (rightLastPlayed === null) {
-          return -1;
-        }
-        return rightLastPlayed - leftLastPlayed || left.index - right.index;
-      });
     }
-    return locations;
+    return locations.sort((left, right) => {
+      const leftLastPlayed = dateOrder(
+        left.playthroughs[0]?.playthrough.lastPlayed,
+        "end",
+      );
+      const rightLastPlayed = dateOrder(
+        right.playthroughs[0]?.playthrough.lastPlayed,
+        "end",
+      );
+      if (leftLastPlayed === null) {
+        return rightLastPlayed === null ? left.index - right.index : 1;
+      }
+      if (rightLastPlayed === null) {
+        return -1;
+      }
+      return rightLastPlayed - leftLastPlayed || left.index - right.index;
+    });
   }
 
   if (loading) {
@@ -546,6 +871,33 @@ function App() {
   const hasActiveFilters = Boolean(
     query.trim() || platformFilter || acquisitionFilter,
   );
+  const inProgressTitleCount = draftRecords.games.filter((game) =>
+    game.playthroughs.some(
+      (playthrough) => playthrough.status === "in_progress",
+    ),
+  ).length;
+  const abandonedTitleCount = draftRecords.games.filter((game) =>
+    game.playthroughs.some((playthrough) => playthrough.status === "abandoned"),
+  ).length;
+  const matchingGameCount = new Set(
+    [...inProgress, ...completed, ...abandoned].map(
+      (location) => location.game.name,
+    ),
+  ).size;
+  const titleDialogGame =
+    dialog?.kind === "title"
+      ? draftRecords.games.find((game) => game.name === dialog.titleName)
+      : undefined;
+  const playthroughDialogGame =
+    dialog && dialog.kind !== "new-title" && dialog.kind !== "title"
+      ? draftRecords.games.find((game) => game.name === dialog.titleName)
+      : undefined;
+  const initialPlaythrough =
+    dialog?.kind === "edit-playthrough"
+      ? playthroughDialogGame?.playthroughs[dialog.playthroughIndex]
+      : dialog?.kind === "add-playthrough" && playthroughDialogGame
+        ? defaultPlaythrough(playthroughDialogGame)
+        : undefined;
 
   return (
     <main className="app-shell">
@@ -567,7 +919,7 @@ function App() {
           </button>
           <button
             className="button button-primary"
-            onClick={openAdd}
+            onClick={openAddTitle}
             type="button"
           >
             <span className="button-plus">+</span> Add game
@@ -583,16 +935,10 @@ function App() {
           </p>
         </div>
         <div className="intro-summary" aria-label="Library totals">
-          <strong>
-            {draftRecords.completed.length +
-              draftRecords.in_progress.length +
-              draftRecords.abandoned.length}
-          </strong>{" "}
-          games <span />
-          <strong>{draftRecords.completed.length}</strong> completed <span />
-          <strong>{draftRecords.in_progress.length}</strong> in progress{" "}
-          <span />
-          <strong>{draftRecords.abandoned.length}</strong> abandoned
+          <strong>{draftRecords.games.length}</strong> games <span />
+          <strong>{completedTitles.length}</strong> completed <span />
+          <strong>{inProgressTitleCount}</strong> in progress <span />
+          <strong>{abandonedTitleCount}</strong> abandoned
         </div>
       </section>
 
@@ -648,7 +994,7 @@ function App() {
         </label>
         <span aria-live="polite" className="results-count">
           {hasActiveFilters
-            ? `${inProgress.length + completed.length + abandoned.length} matching`
+            ? `${matchingGameCount} matching games`
             : "Showing all games"}
         </span>
       </div>
@@ -685,12 +1031,28 @@ function App() {
                 {inProgress.map((location) => (
                   <GameCard
                     filtersActive={hasActiveFilters}
-                    key={`in_progress-${location.index}`}
+                    key={`in_progress-${location.game.name}`}
                     listLength={inProgress.length}
                     location={location}
-                    onDelete={deleteGame}
-                    onEdit={openEdit}
-                    onMove={openMove}
+                    onAddPlaythrough={(game) =>
+                      setDialog({
+                        kind: "add-playthrough",
+                        titleName: game.name,
+                      })
+                    }
+                    onDeletePlaythrough={deletePlaythrough}
+                    onEditPlaythrough={(game, playthroughIndex, status) =>
+                      openEditPlaythrough(game, playthroughIndex, status)
+                    }
+                    onEditTitle={openEditTitle}
+                    onMove={(game, playthroughIndex, status, targetStatus) =>
+                      openEditPlaythrough(
+                        game,
+                        playthroughIndex,
+                        status,
+                        targetStatus,
+                      )
+                    }
                     onReorder={reorderCompleted}
                     options={options}
                   />
@@ -734,12 +1096,28 @@ function App() {
                 {abandoned.map((location) => (
                   <GameCard
                     filtersActive={hasActiveFilters}
-                    key={`abandoned-${location.index}`}
+                    key={`abandoned-${location.game.name}`}
                     listLength={abandoned.length}
                     location={location}
-                    onDelete={deleteGame}
-                    onEdit={openEdit}
-                    onMove={openMove}
+                    onAddPlaythrough={(game) =>
+                      setDialog({
+                        kind: "add-playthrough",
+                        titleName: game.name,
+                      })
+                    }
+                    onDeletePlaythrough={deletePlaythrough}
+                    onEditPlaythrough={(game, playthroughIndex, status) =>
+                      openEditPlaythrough(game, playthroughIndex, status)
+                    }
+                    onEditTitle={openEditTitle}
+                    onMove={(game, playthroughIndex, status, targetStatus) =>
+                      openEditPlaythrough(
+                        game,
+                        playthroughIndex,
+                        status,
+                        targetStatus,
+                      )
+                    }
                     onReorder={reorderCompleted}
                     options={options}
                   />
@@ -789,12 +1167,28 @@ function App() {
               {completed.map((location) => (
                 <GameCard
                   filtersActive={hasActiveFilters}
-                  key={`completed-${location.index}`}
-                  listLength={draftRecords.completed.length}
+                  key={`completed-${location.game.name}`}
+                  listLength={completedTitles.length}
                   location={location}
-                  onDelete={deleteGame}
-                  onEdit={openEdit}
-                  onMove={openMove}
+                  onAddPlaythrough={(game) =>
+                    setDialog({
+                      kind: "add-playthrough",
+                      titleName: game.name,
+                    })
+                  }
+                  onDeletePlaythrough={deletePlaythrough}
+                  onEditPlaythrough={(game, playthroughIndex, status) =>
+                    openEditPlaythrough(game, playthroughIndex, status)
+                  }
+                  onEditTitle={openEditTitle}
+                  onMove={(game, playthroughIndex, status, targetStatus) =>
+                    openEditPlaythrough(
+                      game,
+                      playthroughIndex,
+                      status,
+                      targetStatus,
+                    )
+                  }
                   onReorder={reorderCompleted}
                   options={options}
                 />
@@ -856,18 +1250,35 @@ function App() {
         </div>
       )}
 
-      {showGameDialog && (
+      {dialog && dialog.kind !== "title" && (
         <GameDialog
-          game={editingLocation?.game}
-          initialStatus={dialogInitialStatus}
-          key={
-            editingLocation
-              ? `${editingLocation.status}-${editingLocation.index}`
-              : "new-game"
+          game={playthroughDialogGame}
+          initialPlaythrough={initialPlaythrough}
+          existingNames={draftRecords.games.map((game) => game.name)}
+          initialStatus={
+            dialog.kind === "edit-playthrough"
+              ? dialog.initialStatus
+              : "in_progress"
           }
-          onClose={() => setShowGameDialog(false)}
-          onSave={saveGame}
+          key={
+            dialog.kind === "edit-playthrough"
+              ? `${dialog.kind}-${dialog.titleName}-${dialog.playthroughIndex}-${dialog.initialStatus}`
+              : `${dialog.kind}-${dialog.kind === "new-title" ? "new" : dialog.titleName}`
+          }
+          mode={
+            dialog.kind === "add-playthrough" ? "new-playthrough" : dialog.kind
+          }
+          onClose={() => setDialog(null)}
+          onSave={savePlaythrough}
           options={options}
+        />
+      )}
+      {dialog?.kind === "title" && titleDialogGame && (
+        <TitleDialog
+          game={titleDialogGame}
+          existingNames={draftRecords.games.map((game) => game.name)}
+          onClose={() => setDialog(null)}
+          onSave={(name, rating) => saveTitle(dialog.titleName, name, rating)}
         />
       )}
       {showCatalogDialog && (
@@ -875,7 +1286,7 @@ function App() {
           onClose={() => setShowCatalogDialog(false)}
           onSave={handleSaveOptions}
           options={options}
-          records={records}
+          records={draftRecords}
         />
       )}
     </main>

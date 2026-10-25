@@ -35,11 +35,14 @@ export function CatalogDialog({
   const [saving, setSaving] = useState(false);
 
   function usageCount(catalogGroup: CatalogGroup, key: string): number {
-    return [
-      ...records.completed,
-      ...records.in_progress,
-      ...records.abandoned,
-    ].filter((game) => game[catalogGroup].includes(key)).length;
+    return records.games.reduce(
+      (count, game) =>
+        count +
+        game.playthroughs.filter((playthrough) =>
+          playthrough[catalogGroup].includes(key),
+        ).length,
+      0,
+    );
   }
 
   function updateLabel(catalogGroup: CatalogGroup, key: string, label: string) {
@@ -164,8 +167,8 @@ export function CatalogDialog({
         </div>
 
         <p className="dialog-intro">
-          Games store stable keys. Edit labels here; keys used by games can’t be
-          removed.
+          Playthroughs store stable keys. Edit labels here; keys used by runs
+          can’t be removed.
         </p>
         <div
           aria-label="Option type"
@@ -200,7 +203,7 @@ export function CatalogDialog({
                   value={entry.label}
                 />
                 <span className="catalog-usage">
-                  {count ? `${count} games` : "Unused"}
+                  {count ? `${count} playthroughs` : "Unused"}
                 </span>
                 <button
                   aria-label={`Delete ${entry.label}`}

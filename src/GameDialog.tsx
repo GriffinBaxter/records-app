@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { isValidDateValue } from "../shared/dates";
-import type { Game, GameStatus, OptionsCatalog } from "../shared/types";
+import type {
+  Game,
+  GameStatus,
+  OptionsCatalog,
+  Playthrough,
+} from "../shared/types";
 
 const DATE_PLACEHOLDER = "2025, 2025-05-12, or 2025/2026";
 
@@ -97,42 +102,57 @@ function DateEntryField({
 
 interface GameDialogProps {
   game?: Game;
+  initialPlaythrough?: Playthrough;
+  mode: "new-title" | "new-playthrough" | "edit-playthrough";
   initialStatus: GameStatus;
+  existingNames: string[];
   options: OptionsCatalog;
   onClose: () => void;
-  onSave: (game: Game, status: GameStatus) => void;
+  onSave: (result: {
+    name?: string;
+    playthrough: Playthrough;
+    rating?: number;
+    fieldsToClear: string[];
+  }) => boolean;
 }
 
 export function GameDialog({
   game,
+  initialPlaythrough,
+  mode,
   initialStatus,
+  existingNames,
   options,
   onClose,
   onSave,
 }: GameDialogProps) {
   const [name, setName] = useState(game?.name ?? "");
   const [status, setStatus] = useState<GameStatus>(initialStatus);
-  const [platforms, setPlatforms] = useState(game?.platforms ?? []);
-  const [acquisitions, setAcquisitions] = useState(game?.acquisitions ?? []);
-  const [started, setStarted] = useState(game?.started ?? "");
+  const [platforms, setPlatforms] = useState(
+    initialPlaythrough?.platforms ?? [],
+  );
+  const [acquisitions, setAcquisitions] = useState(
+    initialPlaythrough?.acquisitions ?? [],
+  );
+  const [started, setStarted] = useState(initialPlaythrough?.started ?? "");
   const [startedApproximate, setStartedApproximate] = useState(
-    game?.startedApproximate ?? false,
+    initialPlaythrough?.startedApproximate ?? false,
   );
-  const [completed, setCompleted] = useState(game?.completed ?? "");
+  const [completed, setCompleted] = useState(
+    initialPlaythrough?.completed ?? "",
+  );
   const [completedApproximate, setCompletedApproximate] = useState(
-    game?.completedApproximate ?? false,
+    initialPlaythrough?.completedApproximate ?? false,
   );
-  const [lastPlayed, setLastPlayed] = useState(game?.lastPlayed ?? "");
+  const [lastPlayed, setLastPlayed] = useState(
+    initialPlaythrough?.lastPlayed ?? "",
+  );
   const [lastPlayedApproximate, setLastPlayedApproximate] = useState(
-    game?.lastPlayedApproximate ?? false,
+    initialPlaythrough?.lastPlayedApproximate ?? false,
   );
-  const [rating, setRating] = useState(game?.rating?.toString() ?? "");
+  const [notes, setNotes] = useState(initialPlaythrough?.notes ?? "");
+  const [rating, setRating] = useState("");
   const [error, setError] = useState("");
-  const [pendingClear, setPendingClear] = useState<{
-    game: Game;
-    status: GameStatus;
-    fields: string[];
-  } | null>(null);
 
   function toggleValue(
     values: string[],
@@ -152,10 +172,21 @@ export function GameDialog({
     const cleanStarted = started.trim();
     const cleanCompleted = completed.trim();
     const cleanLastPlayed = lastPlayed.trim();
+    const cleanNotes = notes.trim();
     const numericRating = rating.trim() === "" ? undefined : Number(rating);
 
-    if (!cleanName) {
+    if (mode === "new-title" && !cleanName) {
       setError("Enter a game name.");
+      return;
+    }
+    if (
+      mode === "new-title" &&
+      existingNames.some(
+        (existingName) =>
+          existingName.toLowerCase() === cleanName.toLowerCase(),
+      )
+    ) {
+      setError(`A game named “${cleanName}” already exists.`);
       return;
     }
     if (cleanStarted && !isValidDateValue(cleanStarted)) {
@@ -185,6 +216,7 @@ export function GameDialog({
       return;
     }
     if (
+      mode === "new-title" &&
       status === "completed" &&
       numericRating !== undefined &&
       (!Number.isInteger(numericRating) ||
@@ -195,8 +227,8 @@ export function GameDialog({
       return;
     }
 
-    const nextGame: Game = {
-      name: cleanName,
+    const nextPlaythrough: Playthrough = {
+      status,
       platforms,
       acquisitions,
       ...(cleanStarted ? { started: cleanStarted } : {}),
@@ -215,32 +247,37 @@ export function GameDialog({
       ...(status === "abandoned" && lastPlayedApproximate && cleanLastPlayed
         ? { lastPlayedApproximate: true }
         : {}),
-      ...(status === "completed" && numericRating !== undefined
-        ? { rating: numericRating }
-        : {}),
+      ...(status === "completed" && cleanNotes ? { notes: cleanNotes } : {}),
     };
 
     const fieldsToClear = [
-      ...(status !== "completed" && cleanCompleted ? ["Completed date"] : []),
-      ...(status !== "abandoned" && cleanLastPlayed
-        ? ["Last played date"]
+      ...(status !== "completed" && completed.trim()
+        ? ["Completed date", "Completed date approximate flag"]
         : []),
-      ...(status !== "completed" && rating.trim() ? ["Rating"] : []),
+      ...(status !== "abandoned" && cleanLastPlayed
+        ? ["Last played date", "Last played approximate flag"]
+        : []),
+      ...(status !== "completed" && cleanNotes ? ["Completion notes"] : []),
     ];
-    if (fieldsToClear.length > 0) {
-      setPendingClear({ game: nextGame, status, fields: fieldsToClear });
-      return;
-    }
-
-    onSave(nextGame, status);
+    const result = {
+      ...(mode === "new-title" ? { name: cleanName } : {}),
+      playthrough: nextPlaythrough,
+      ...(mode === "new-title" &&
+      status === "completed" &&
+      numericRating !== undefined
+        ? { rating: numericRating }
+        : {}),
+      fieldsToClear,
+    };
+    onSave(result);
   }
 
-  function confirmSaveAfterClear() {
-    if (!pendingClear) {
-      return;
-    }
-    onSave(pendingClear.game, pendingClear.status);
-  }
+  const title =
+    mode === "new-title"
+      ? "Add a game"
+      : mode === "new-playthrough"
+        ? "Add playthrough"
+        : "Edit playthrough";
 
   return (
     <div
@@ -259,7 +296,10 @@ export function GameDialog({
       >
         <div className="modal-heading">
           <div>
-            <h2 id="game-dialog-title">{game ? "Edit game" : "Add a game"}</h2>
+            <h2 id="game-dialog-title">{title}</h2>
+            {mode !== "new-title" && game && (
+              <p className="dialog-intro">{game.name}</p>
+            )}
           </div>
           <button
             aria-label="Close dialog"
@@ -272,21 +312,29 @@ export function GameDialog({
         </div>
 
         <form onSubmit={handleSubmit}>
-          <label className="field">
-            <span>Game name</span>
-            <input
-              autoFocus
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Enter a title"
-              required
-              value={name}
-            />
-          </label>
+          {mode === "new-title" && (
+            <label className="field">
+              <span>Game name</span>
+              <input
+                autoFocus
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Enter a title"
+                required
+                value={name}
+              />
+            </label>
+          )}
 
           <label className="field">
-            <span>Section</span>
+            <span>Playthrough status</span>
             <select
-              onChange={(event) => setStatus(event.target.value as GameStatus)}
+              onChange={(event) => {
+                const nextStatus = event.target.value as GameStatus;
+                setStatus(nextStatus);
+                if (mode === "new-title" && nextStatus !== "completed") {
+                  setRating("");
+                }
+              }}
               value={status}
             >
               <option value="in_progress">In Progress</option>
@@ -374,9 +422,23 @@ export function GameDialog({
           </div>
 
           {status === "completed" && (
+            <label className="field">
+              <span>
+                Completion notes <small>Optional</small>
+              </span>
+              <textarea
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="What did completing this run mean?"
+                rows={3}
+                value={notes}
+              />
+            </label>
+          )}
+
+          {status === "completed" && mode === "new-title" && (
             <label className="field rating-input">
               <span>
-                Rating <small>Optional · 1–10</small>
+                Overall rating <small>Optional · 1–10</small>
               </span>
               <input
                 max="10"
@@ -389,7 +451,6 @@ export function GameDialog({
               />
             </label>
           )}
-
           {error && (
             <p className="form-error" role="alert">
               {error}
@@ -404,60 +465,15 @@ export function GameDialog({
               Cancel
             </button>
             <button className="button button-primary" type="submit">
-              {game ? "Save changes" : "Add game"}
+              {mode === "new-title"
+                ? "Add game"
+                : mode === "new-playthrough"
+                  ? "Add playthrough"
+                  : "Save changes"}
             </button>
           </div>
         </form>
       </section>
-      {pendingClear && (
-        <div className="modal-backdrop confirmation-backdrop">
-          <section
-            aria-describedby="data-loss-description"
-            aria-labelledby="data-loss-title"
-            aria-modal="true"
-            className="modal data-loss-dialog"
-            role="alertdialog"
-          >
-            <div className="modal-heading">
-              <div>
-                <h2 id="data-loss-title">Confirm status change</h2>
-              </div>
-            </div>
-            <p id="data-loss-description">
-              Moving this game to{" "}
-              {pendingClear.status === "in_progress"
-                ? "In progress"
-                : pendingClear.status === "completed"
-                  ? "Completed"
-                  : "Abandoned"}{" "}
-              will clear:
-            </p>
-            <ul>
-              {pendingClear.fields.map((field) => (
-                <li key={field}>{field}</li>
-              ))}
-            </ul>
-            <p>These values won’t be converted to a different date type.</p>
-            <div className="modal-actions">
-              <button
-                autoFocus
-                className="button button-quiet"
-                onClick={() => setPendingClear(null)}
-                type="button"
-              >
-                Keep editing
-              </button>
-              <button
-                className="button button-primary"
-                onClick={confirmSaveAfterClear}
-                type="button"
-              >
-                Clear and continue
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
     </div>
   );
 }

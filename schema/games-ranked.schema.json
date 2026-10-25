@@ -3,30 +3,24 @@
   "type": "object",
   "properties": {
     "$schema": { "type": "string" },
-    "completed": {
+    "games": {
       "type": "array",
-      "items": { "$ref": "#/$defs/completedGame" }
-    },
-    "in_progress": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/inProgressGame" }
-    },
-    "abandoned": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/abandonedGame" }
+      "items": { "$ref": "#/$defs/game" }
     }
   },
-  "required": ["completed", "in_progress", "abandoned"],
+  "required": ["games"],
   "additionalProperties": false,
   "$defs": {
     "dateValue": {
       "type": "string",
       "pattern": "^(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?:/(?:[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}))?$"
     },
-    "gameCommon": {
+    "playthroughCommon": {
       "type": "object",
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
+        "status": {
+          "enum": ["completed", "in_progress", "abandoned"]
+        },
         "platforms": {
           "type": "array",
           "items": { "type": "string" }
@@ -38,7 +32,7 @@
         "started": { "$ref": "#/$defs/dateValue" },
         "startedApproximate": { "type": "boolean" }
       },
-      "required": ["name", "platforms", "acquisitions"],
+      "required": ["status", "platforms", "acquisitions"],
       "allOf": [
         {
           "if": { "required": ["startedApproximate"] },
@@ -46,20 +40,17 @@
         }
       ]
     },
-    "completedGame": {
+    "completedPlaythrough": {
       "type": "object",
       "allOf": [
-        { "$ref": "#/$defs/gameCommon" },
+        { "$ref": "#/$defs/playthroughCommon" },
         {
           "type": "object",
           "properties": {
+            "status": { "const": "completed" },
             "completed": { "$ref": "#/$defs/dateValue" },
             "completedApproximate": { "type": "boolean" },
-            "rating": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 10
-            }
+            "notes": { "type": "string" }
           },
           "allOf": [
             {
@@ -71,18 +62,22 @@
       ],
       "unevaluatedProperties": false
     },
-    "inProgressGame": {
+    "inProgressPlaythrough": {
       "type": "object",
-      "allOf": [{ "$ref": "#/$defs/gameCommon" }],
+      "allOf": [{ "$ref": "#/$defs/playthroughCommon" }],
+      "properties": {
+        "status": { "const": "in_progress" }
+      },
       "unevaluatedProperties": false
     },
-    "abandonedGame": {
+    "abandonedPlaythrough": {
       "type": "object",
       "allOf": [
-        { "$ref": "#/$defs/gameCommon" },
+        { "$ref": "#/$defs/playthroughCommon" },
         {
           "type": "object",
           "properties": {
+            "status": { "const": "abandoned" },
             "lastPlayed": { "$ref": "#/$defs/dateValue" },
             "lastPlayedApproximate": { "type": "boolean" }
           },
@@ -95,6 +90,69 @@
         }
       ],
       "unevaluatedProperties": false
+    },
+    "playthrough": {
+      "oneOf": [
+        { "$ref": "#/$defs/completedPlaythrough" },
+        { "$ref": "#/$defs/inProgressPlaythrough" },
+        { "$ref": "#/$defs/abandonedPlaythrough" }
+      ]
+    },
+    "game": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "rating": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "playthroughs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/playthrough" }
+        }
+      },
+      "required": ["name", "playthroughs"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "playthroughs": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": { "status": { "const": "abandoned" } },
+                  "required": ["status"]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "playthroughs": { "type": "array", "maxItems": 1 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "playthroughs": {
+                "type": "array",
+                "not": {
+                  "contains": {
+                    "type": "object",
+                    "properties": { "status": { "const": "completed" } },
+                    "required": ["status"]
+                  }
+                }
+              }
+            }
+          },
+          "then": { "not": { "required": ["rating"] } }
+        }
+      ],
+      "additionalProperties": false
     }
   }
 }

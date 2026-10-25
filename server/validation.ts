@@ -1,7 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Game, GameData, OptionsCatalog } from "../shared/types.js";
+import type { GameData, OptionsCatalog, Playthrough } from "../shared/types.js";
 import { isValidDateValue } from "../shared/dates.js";
 
 const ajv = new Ajv2020({ allErrors: true });
@@ -102,33 +102,69 @@ export function validateGameData(
     acquisitions: new Set(options.acquisitions.map((entry) => entry.key)),
   };
 
-  for (const status of ["completed", "in_progress", "abandoned"] as const) {
-    value[status].forEach((game, index) => {
-      const dateFields: readonly (keyof Game)[] =
-        status === "completed"
+  const names = new Set<string>();
+  let previousGroup = 0;
+  value.games.forEach((game, gameIndex) => {
+    const normalizedName = game.name.trim().toLowerCase();
+    if (!normalizedName || game.name !== game.name.trim()) {
+      errors.push(
+        `games[${gameIndex}].name cannot be empty or have surrounding whitespace.`,
+      );
+    }
+    if (names.has(normalizedName)) {
+      errors.push(`games contains the duplicate title "${game.name}".`);
+    }
+    names.add(normalizedName);
+
+    const hasCompleted = game.playthroughs.some(
+      (playthrough) => playthrough.status === "completed",
+    );
+    const hasAbandoned = game.playthroughs.some(
+      (playthrough) => playthrough.status === "abandoned",
+    );
+    const group = hasCompleted ? 0 : hasAbandoned ? 2 : 1;
+    if (group < previousGroup) {
+      errors.push(
+        `games[${gameIndex}] is out of order; completed titles must come before in-progress and abandoned-only titles.`,
+      );
+    }
+    previousGroup = group;
+    if (game.rating !== undefined && !hasCompleted) {
+      errors.push(
+        `games[${gameIndex}].rating requires a completed playthrough.`,
+      );
+    }
+    if (hasAbandoned && game.playthroughs.length > 1) {
+      errors.push(
+        `games[${gameIndex}] cannot combine an abandoned run with other playthroughs.`,
+      );
+    }
+
+    game.playthroughs.forEach((playthrough, playthroughIndex) => {
+      const path = `games[${gameIndex}].playthroughs[${playthroughIndex}]`;
+      const dateFields: readonly (keyof Playthrough)[] =
+        playthrough.status === "completed"
           ? ["started", "completed"]
-          : status === "abandoned"
+          : playthrough.status === "abandoned"
             ? ["started", "lastPlayed"]
             : ["started"];
       for (const field of dateFields) {
-        const date = game[field];
+        const date = playthrough[field];
         if (typeof date === "string" && !isValidDateValue(date)) {
           errors.push(
-            `${status}[${index}].${field} must be a valid year, date, or date range.`,
+            `${path}.${field} must be a valid year, date, or date range.`,
           );
         }
       }
       for (const group of ["platforms", "acquisitions"] as const) {
-        for (const key of game[group]) {
+        for (const key of playthrough[group]) {
           if (!optionKeys[group].has(key)) {
-            errors.push(
-              `${status}[${index}] uses unregistered ${group} key "${key}".`,
-            );
+            errors.push(`${path} uses unregistered ${group} key "${key}".`);
           }
         }
       }
     });
-  }
+  });
 
   return errors.length > 0 ? { errors } : { errors, data: value };
 }

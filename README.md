@@ -8,9 +8,13 @@ development server and writes approved changes directly to the JSON files in
 `Games`.
 
 Game edits are staged in the interface until **Save to JSON** is pressed.
-Completed-game order is the ranking, with the favorite first. Platform and
-acquisition keys remain in `games-ranked.json`; their display labels are stored
-in `Games/game-options.json`.
+`Games/games-ranked.json` stores a `games` array. Each uniquely named title has
+one or more playthroughs, with status, platform, acquisition, and dates saved
+per run. Completed-run notes belong to that run; the optional 1–10 rating
+belongs to the title and requires at least one completed run. An abandoned
+title can only have its single abandoned run. Completed-title order is the
+ranking, with the favorite first. Platform and acquisition keys are stored on
+playthroughs; their display labels are in `Games/game-options.json`.
 
 For a production-style local run, use `npm run build` followed by `npm start`.
 The server listens on `127.0.0.1:3001` by default. Set `HOST` and `PORT` to
