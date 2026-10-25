@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
+import type { GameDialogResult } from "./GameDialog";
 import { TitleDialog } from "./TitleDialog";
 import { loadRecords, saveOptions, saveRecords } from "./api";
 import type {
   Game,
+  BacklogDetails,
   GameStatus,
   GameData,
   OptionsCatalog,
@@ -79,11 +81,14 @@ function groupGames(games: Game[]): Game[] {
           (playthrough) => playthrough.status === "in_progress",
         ),
     ),
-    ...games.filter((game) =>
-      game.playthroughs.every(
-        (playthrough) => playthrough.status === "abandoned",
-      ),
+    ...games.filter(
+      (game) =>
+        game.playthroughs.length > 0 &&
+        game.playthroughs.every(
+          (playthrough) => playthrough.status === "abandoned",
+        ),
     ),
+    ...games.filter((game) => game.playthroughs.length === 0),
   ];
 }
 
@@ -102,8 +107,10 @@ function defaultPlaythrough(game: Game): Playthrough {
   const source = dated.at(-1)?.playthrough ?? game.playthroughs.at(-1);
   return {
     status: "in_progress",
-    platforms: source ? [...source.platforms] : [],
-    acquisitions: source ? [...source.acquisitions] : [],
+    platforms: [...(source?.platforms ?? game.backlog?.platforms ?? [])],
+    acquisitions: [
+      ...(source?.acquisitions ?? game.backlog?.acquisitions ?? []),
+    ],
   };
 }
 
@@ -311,9 +318,11 @@ function GameCard({
             return (
               <div className="playthrough-row" key={`${status}-${index}`}>
                 <div className="playthrough-details">
-                  <strong className="playthrough-label">
-                    Playthrough {runNumber}
-                  </strong>
+                  {game.playthroughs.length > 1 && (
+                    <strong className="playthrough-label">
+                      Playthrough {runNumber}
+                    </strong>
+                  )}
                   {(platforms.length > 0 || acquisitions.length > 0) && (
                     <div className="tag-row">
                       {playthrough.platforms.map((key, tagIndex) => (
@@ -424,6 +433,148 @@ function GameCard({
   );
 }
 
+interface BacklogCardProps {
+  game: Game;
+  rank: number;
+  listLength: number;
+  options: OptionsCatalog;
+  filtersActive: boolean;
+  onEditTitle: (game: Game) => void;
+  onStartPlaythrough: (game: Game) => void;
+  onRemove: (game: Game) => void;
+  onReorder: (source: number, target: number) => void;
+}
+
+function BacklogCard({
+  game,
+  rank,
+  listLength,
+  options,
+  filtersActive,
+  onEditTitle,
+  onStartPlaythrough,
+  onRemove,
+  onReorder,
+}: BacklogCardProps) {
+  const canReorder = !filtersActive;
+  const backlog = game.backlog;
+
+  return (
+    <article
+      className="game-card ranked-game backlog-game"
+      draggable={canReorder}
+      onDragOver={(event) => {
+        if (canReorder) {
+          event.preventDefault();
+        }
+      }}
+      onDrop={(event) => {
+        if (canReorder) {
+          event.preventDefault();
+          const source = Number(event.dataTransfer.getData("text/plain"));
+          if (Number.isInteger(source)) {
+            onReorder(source, rank);
+          }
+        }
+      }}
+      onDragStart={(event) => {
+        if (canReorder) {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", String(rank));
+        }
+      }}
+    >
+      <div className="rank-controls">
+        <span className="rank-number" aria-label={`Backlog rank ${rank + 1}`}>
+          {String(rank + 1).padStart(2, "0")}
+        </span>
+        <div className="rank-arrows">
+          <button
+            aria-label={`Move ${game.name} up`}
+            className="rank-arrow"
+            disabled={rank === 0 || !canReorder}
+            onClick={() => onReorder(rank, rank - 1)}
+            type="button"
+          >
+            ↑
+          </button>
+          <button
+            aria-label={`Move ${game.name} down`}
+            className="rank-arrow"
+            disabled={rank === listLength - 1 || !canReorder}
+            onClick={() => onReorder(rank, rank + 1)}
+            type="button"
+          >
+            ↓
+          </button>
+        </div>
+      </div>
+      <div className="game-card-content">
+        <div className="game-title-row">
+          <h3>{game.name}</h3>
+          <div className="title-actions">
+            <button
+              className="text-button action-edit"
+              onClick={() => onEditTitle(game)}
+              type="button"
+            >
+              Edit game
+            </button>
+          </div>
+        </div>
+        {backlog && (
+          <div className="tag-row">
+            {backlog.platforms.map((key) => (
+              <span
+                className="tag tag-platform"
+                key={`platform-${key}`}
+                style={badgeStyle(
+                  options.platforms.findIndex((option) => option.key === key),
+                  "platform",
+                )}
+              >
+                {options.platforms.find((option) => option.key === key)
+                  ?.label ?? key}
+              </span>
+            ))}
+            {backlog.acquisitions.map((key) => (
+              <span
+                className="tag"
+                key={`acquisition-${key}`}
+                style={badgeStyle(
+                  options.acquisitions.findIndex(
+                    (option) => option.key === key,
+                  ),
+                  "acquisition",
+                )}
+              >
+                {options.acquisitions.find((option) => option.key === key)
+                  ?.label ?? key}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="game-actions backlog-actions">
+        <button
+          className="text-button action-add"
+          onClick={() => onStartPlaythrough(game)}
+          type="button"
+        >
+          Start playing
+        </button>
+        <button
+          className="text-button action-delete"
+          onClick={() => onRemove(game)}
+          type="button"
+        >
+          Remove
+        </button>
+      </div>
+    </article>
+  );
+}
+
 function App() {
   const [records, setRecords] = useState<GameData | null>(null);
   const [draftRecords, setDraftRecords] = useState<GameData | null>(null);
@@ -478,11 +629,14 @@ function App() {
         (playthrough) => playthrough.status === "completed",
       ),
     ) ?? [];
+  const backlogTitles =
+    draftRecords?.games.filter((game) => game.playthroughs.length === 0) ?? [];
 
   function saveTitle(
     titleName: string,
     name: string,
     rating?: number,
+    backlog?: BacklogDetails,
   ): boolean {
     if (!draftRecords) {
       return false;
@@ -505,6 +659,9 @@ function App() {
       if (rating !== undefined) {
         updated.rating = rating;
       }
+      if (backlog) {
+        updated.backlog = backlog;
+      }
       return updated;
     });
     setDraftRecords({ ...draftRecords, games: groupGames(games) });
@@ -514,12 +671,7 @@ function App() {
     return true;
   }
 
-  function savePlaythrough(result: {
-    name?: string;
-    playthrough: Playthrough;
-    rating?: number;
-    fieldsToClear: string[];
-  }): boolean {
+  function savePlaythrough(result: GameDialogResult): boolean {
     if (!draftRecords || !dialog || dialog.kind === "title") {
       return false;
     }
@@ -537,6 +689,23 @@ function App() {
         setError(`A game named “${name}” already exists.`);
         return false;
       }
+      if (result.kind === "backlog") {
+        const game: Game = {
+          name,
+          playthroughs: [],
+          backlog: result.backlog,
+        };
+        setDraftRecords({
+          ...draftRecords,
+          games: groupGames([...draftRecords.games, game]),
+        });
+        setDialog(null);
+        setError("");
+        setNotice(
+          "Game added to backlog. Save to JSON when you’re ready to write it.",
+        );
+        return true;
+      }
       const game: Game = {
         name,
         playthroughs: [result.playthrough],
@@ -552,6 +721,10 @@ function App() {
       return true;
     }
 
+    if (result.kind !== "playthrough") {
+      setError("A backlog entry cannot replace an existing playthrough.");
+      return false;
+    }
     const gameIndex = draftRecords.games.findIndex(
       (game) => game.name === dialog.titleName,
     );
@@ -609,6 +782,7 @@ function App() {
       playthroughs: nextPlaythroughs,
       ...(clearsRating ? { rating: undefined } : {}),
     };
+    delete nextGame.backlog;
     const games = [...draftRecords.games];
     games[gameIndex] = nextGame;
     setDraftRecords({ ...draftRecords, games: groupGames(games) });
@@ -697,6 +871,48 @@ function App() {
     setDraftRecords({ ...draftRecords, games });
     setNotice(
       "Ranking updated in this draft. Save to JSON to keep the new order.",
+    );
+  }
+
+  function reorderBacklog(sourceIndex: number, targetIndex: number) {
+    if (
+      !draftRecords ||
+      sourceIndex < 0 ||
+      targetIndex < 0 ||
+      sourceIndex >= backlogTitles.length ||
+      targetIndex >= backlogTitles.length ||
+      sourceIndex === targetIndex
+    ) {
+      return;
+    }
+    const games = [...draftRecords.games];
+    const sourceName = backlogTitles[sourceIndex].name;
+    const targetName = backlogTitles[targetIndex].name;
+    const sourcePosition = games.findIndex((game) => game.name === sourceName);
+    const targetPosition = games.findIndex((game) => game.name === targetName);
+    [games[sourcePosition], games[targetPosition]] = [
+      games[targetPosition],
+      games[sourcePosition],
+    ];
+    setDraftRecords({ ...draftRecords, games });
+    setNotice(
+      "Backlog order updated in this draft. Save to JSON to keep the new order.",
+    );
+  }
+
+  function removeBacklogTitle(game: Game) {
+    if (!draftRecords || game.playthroughs.length !== 0) {
+      return;
+    }
+    if (!window.confirm(`Remove “${game.name}” from your backlog?`)) {
+      return;
+    }
+    setDraftRecords({
+      ...draftRecords,
+      games: draftRecords.games.filter((entry) => entry.name !== game.name),
+    });
+    setNotice(
+      "Game removed from the backlog draft. Save to JSON to confirm the deletion.",
     );
   }
 
@@ -840,6 +1056,18 @@ function App() {
     });
   }
 
+  function findBacklogTitles(): Game[] {
+    const normalizedQuery = query.trim().toLowerCase();
+    return backlogTitles.filter(
+      (game) =>
+        game.backlog &&
+        game.name.toLowerCase().includes(normalizedQuery) &&
+        (!platformFilter || game.backlog.platforms.includes(platformFilter)) &&
+        (!acquisitionFilter ||
+          game.backlog.acquisitions.includes(acquisitionFilter)),
+    );
+  }
+
   if (loading) {
     return (
       <main className="loading-screen">
@@ -868,6 +1096,7 @@ function App() {
   const inProgress = findLocations("in_progress");
   const completed = findLocations("completed");
   const abandoned = findLocations("abandoned");
+  const backlog = findBacklogTitles();
   const hasActiveFilters = Boolean(
     query.trim() || platformFilter || acquisitionFilter,
   );
@@ -879,10 +1108,11 @@ function App() {
   const abandonedTitleCount = draftRecords.games.filter((game) =>
     game.playthroughs.some((playthrough) => playthrough.status === "abandoned"),
   ).length;
+  const backlogTitleCount = backlogTitles.length;
   const matchingGameCount = new Set(
-    [...inProgress, ...completed, ...abandoned].map(
-      (location) => location.game.name,
-    ),
+    [...inProgress, ...completed, ...abandoned]
+      .map((location) => location.game.name)
+      .concat(backlog.map((game) => game.name)),
   ).size;
   const titleDialogGame =
     dialog?.kind === "title"
@@ -938,6 +1168,7 @@ function App() {
           <strong>{draftRecords.games.length}</strong> games <span />
           <strong>{completedTitles.length}</strong> completed <span />
           <strong>{inProgressTitleCount}</strong> in progress <span />
+          <strong>{backlogTitleCount}</strong> backlog <span />
           <strong>{abandonedTitleCount}</strong> abandoned
         </div>
       </section>
@@ -1073,6 +1304,70 @@ function App() {
           </section>
 
           <section
+            aria-labelledby="backlog-title"
+            className="library-section backlog-section"
+          >
+            <div className="section-heading">
+              <div>
+                <h2 id="backlog-title">
+                  <span
+                    aria-hidden="true"
+                    className="section-status-dot status-backlog"
+                  />
+                  Backlog{" "}
+                  <span className="section-count status-backlog">
+                    {backlog.length}
+                  </span>
+                </h2>
+              </div>
+              <span className="rank-order-label">Ranked next to play</span>
+            </div>
+            {hasActiveFilters && backlog.length > 0 && (
+              <p className="ranking-hint">
+                Clear search or filters to change the backlog order.
+              </p>
+            )}
+            {backlog.length > 0 ? (
+              <div className="game-list ranked-list">
+                {backlog.map((game) => (
+                  <BacklogCard
+                    filtersActive={hasActiveFilters}
+                    game={game}
+                    key={`backlog-${game.name}`}
+                    listLength={backlogTitles.length}
+                    onEditTitle={openEditTitle}
+                    onRemove={removeBacklogTitle}
+                    onReorder={reorderBacklog}
+                    onStartPlaythrough={(title) =>
+                      setDialog({
+                        kind: "add-playthrough",
+                        titleName: title.name,
+                      })
+                    }
+                    options={options}
+                    rank={backlogTitles.findIndex(
+                      (title) => title.name === game.name,
+                    )}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <h3>
+                  {hasActiveFilters
+                    ? "No matches here"
+                    : "Your backlog is empty"}
+                </h3>
+                <p>
+                  {hasActiveFilters
+                    ? "Try another filter or search."
+                    : "Add a game you own and want to play."}
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section
             aria-labelledby="abandoned-title"
             className="library-section abandoned-section"
           >
@@ -1089,7 +1384,9 @@ function App() {
                   </span>
                 </h2>
               </div>
-              <span className="rank-order-label">Newest last played first</span>
+              <span className="rank-order-label">
+                Most recently played first
+              </span>
             </div>
             {abandoned.length > 0 ? (
               <div className="game-list">
@@ -1277,8 +1574,11 @@ function App() {
         <TitleDialog
           game={titleDialogGame}
           existingNames={draftRecords.games.map((game) => game.name)}
+          options={options}
           onClose={() => setDialog(null)}
-          onSave={(name, rating) => saveTitle(dialog.titleName, name, rating)}
+          onSave={(name, rating, backlogDetails) =>
+            saveTitle(dialog.titleName, name, rating, backlogDetails)
+          }
         />
       )}
       {showCatalogDialog && (

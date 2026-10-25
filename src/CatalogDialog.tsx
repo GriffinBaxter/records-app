@@ -40,7 +40,8 @@ export function CatalogDialog({
         count +
         game.playthroughs.filter((playthrough) =>
           playthrough[catalogGroup].includes(key),
-        ).length,
+        ).length +
+        Number(game.backlog?.[catalogGroup].includes(key) ?? false),
       0,
     );
   }
@@ -203,7 +204,7 @@ export function CatalogDialog({
                   value={entry.label}
                 />
                 <span className="catalog-usage">
-                  {count ? `${count} playthroughs` : "Unused"}
+                  {count ? `${count} uses` : "Unused"}
                 </span>
                 <button
                   aria-label={`Delete ${entry.label}`}

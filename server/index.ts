@@ -68,14 +68,18 @@ app.put("/api/options", async (request, response, next) => {
     const { records } = await currentData();
     const referenced = {
       platforms: new Set(
-        records.games.flatMap((game) =>
-          game.playthroughs.flatMap((playthrough) => playthrough.platforms),
-        ),
+        records.games.flatMap((game) => [
+          ...game.playthroughs.flatMap((playthrough) => playthrough.platforms),
+          ...(game.backlog?.platforms ?? []),
+        ]),
       ),
       acquisitions: new Set(
-        records.games.flatMap((game) =>
-          game.playthroughs.flatMap((playthrough) => playthrough.acquisitions),
-        ),
+        records.games.flatMap((game) => [
+          ...game.playthroughs.flatMap(
+            (playthrough) => playthrough.acquisitions,
+          ),
+          ...(game.backlog?.acquisitions ?? []),
+        ]),
       ),
     };
     for (const group of ["platforms", "acquisitions"] as const) {

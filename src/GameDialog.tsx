@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { isValidDateValue } from "../shared/dates";
+import { CatalogChoices } from "./CatalogChoices";
 import type {
+  BacklogDetails,
   Game,
   GameStatus,
   OptionsCatalog,
@@ -108,13 +110,18 @@ interface GameDialogProps {
   existingNames: string[];
   options: OptionsCatalog;
   onClose: () => void;
-  onSave: (result: {
-    name?: string;
-    playthrough: Playthrough;
-    rating?: number;
-    fieldsToClear: string[];
-  }) => boolean;
+  onSave: (result: GameDialogResult) => boolean;
 }
+
+export type GameDialogResult =
+  | { kind: "backlog"; name: string; backlog: BacklogDetails }
+  | {
+      kind: "playthrough";
+      name?: string;
+      playthrough: Playthrough;
+      rating?: number;
+      fieldsToClear: string[];
+    };
 
 export function GameDialog({
   game,
@@ -127,7 +134,8 @@ export function GameDialog({
   onSave,
 }: GameDialogProps) {
   const [name, setName] = useState(game?.name ?? "");
-  const [status, setStatus] = useState<GameStatus>(initialStatus);
+  const [status, setStatus] = useState<GameStatus | "backlog">(initialStatus);
+  const isBacklog = mode === "new-title" && status === "backlog";
   const [platforms, setPlatforms] = useState(
     initialPlaythrough?.platforms ?? [],
   );
@@ -154,18 +162,6 @@ export function GameDialog({
   const [rating, setRating] = useState("");
   const [error, setError] = useState("");
 
-  function toggleValue(
-    values: string[],
-    setValues: (values: string[]) => void,
-    value: string,
-  ) {
-    setValues(
-      values.includes(value)
-        ? values.filter((selected) => selected !== value)
-        : [...values, value],
-    );
-  }
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanName = name.trim();
@@ -174,6 +170,8 @@ export function GameDialog({
     const cleanLastPlayed = lastPlayed.trim();
     const cleanNotes = notes.trim();
     const numericRating = rating.trim() === "" ? undefined : Number(rating);
+    const playthroughStatus: GameStatus =
+      status === "backlog" ? "in_progress" : status;
 
     if (mode === "new-title" && !cleanName) {
       setError("Enter a game name.");
@@ -189,6 +187,22 @@ export function GameDialog({
       setError(`A game named “${cleanName}” already exists.`);
       return;
     }
+    if (platforms.length === 0) {
+      setError("Select at least one platform.");
+      return;
+    }
+    if (acquisitions.length === 0) {
+      setError("Select at least one acquisition source.");
+      return;
+    }
+    if (isBacklog) {
+      onSave({
+        kind: "backlog",
+        name: cleanName,
+        backlog: { platforms, acquisitions },
+      });
+      return;
+    }
     if (cleanStarted && !isValidDateValue(cleanStarted)) {
       setError(
         "Started must be a year, a full date, or a slash-separated range.",
@@ -196,7 +210,7 @@ export function GameDialog({
       return;
     }
     if (
-      status === "completed" &&
+      playthroughStatus === "completed" &&
       cleanCompleted &&
       !isValidDateValue(cleanCompleted)
     ) {
@@ -206,7 +220,7 @@ export function GameDialog({
       return;
     }
     if (
-      status === "abandoned" &&
+      playthroughStatus === "abandoned" &&
       cleanLastPlayed &&
       !isValidDateValue(cleanLastPlayed)
     ) {
@@ -217,7 +231,7 @@ export function GameDialog({
     }
     if (
       mode === "new-title" &&
-      status === "completed" &&
+      playthroughStatus === "completed" &&
       numericRating !== undefined &&
       (!Number.isInteger(numericRating) ||
         numericRating < 1 ||
@@ -228,42 +242,51 @@ export function GameDialog({
     }
 
     const nextPlaythrough: Playthrough = {
-      status,
+      status: playthroughStatus,
       platforms,
       acquisitions,
       ...(cleanStarted ? { started: cleanStarted } : {}),
       ...(startedApproximate && cleanStarted
         ? { startedApproximate: true }
         : {}),
-      ...(status === "completed" && cleanCompleted
+      ...(playthroughStatus === "completed" && cleanCompleted
         ? { completed: cleanCompleted }
         : {}),
-      ...(status === "completed" && completedApproximate && cleanCompleted
+      ...(playthroughStatus === "completed" &&
+      completedApproximate &&
+      cleanCompleted
         ? { completedApproximate: true }
         : {}),
-      ...(status === "abandoned" && cleanLastPlayed
+      ...(playthroughStatus === "abandoned" && cleanLastPlayed
         ? { lastPlayed: cleanLastPlayed }
         : {}),
-      ...(status === "abandoned" && lastPlayedApproximate && cleanLastPlayed
+      ...(playthroughStatus === "abandoned" &&
+      lastPlayedApproximate &&
+      cleanLastPlayed
         ? { lastPlayedApproximate: true }
         : {}),
-      ...(status === "completed" && cleanNotes ? { notes: cleanNotes } : {}),
+      ...(playthroughStatus === "completed" && cleanNotes
+        ? { notes: cleanNotes }
+        : {}),
     };
 
     const fieldsToClear = [
-      ...(status !== "completed" && completed.trim()
+      ...(playthroughStatus !== "completed" && completed.trim()
         ? ["Completed date", "Completed date approximate flag"]
         : []),
-      ...(status !== "abandoned" && cleanLastPlayed
+      ...(playthroughStatus !== "abandoned" && cleanLastPlayed
         ? ["Last played date", "Last played approximate flag"]
         : []),
-      ...(status !== "completed" && cleanNotes ? ["Completion notes"] : []),
+      ...(playthroughStatus !== "completed" && cleanNotes
+        ? ["Completion notes"]
+        : []),
     ];
     const result = {
+      kind: "playthrough" as const,
       ...(mode === "new-title" ? { name: cleanName } : {}),
       playthrough: nextPlaythrough,
       ...(mode === "new-title" &&
-      status === "completed" &&
+      playthroughStatus === "completed" &&
       numericRating !== undefined
         ? { rating: numericRating }
         : {}),
@@ -326,10 +349,12 @@ export function GameDialog({
           )}
 
           <label className="field">
-            <span>Playthrough status</span>
+            <span>
+              {mode === "new-title" ? "Add game to" : "Playthrough status"}
+            </span>
             <select
               onChange={(event) => {
-                const nextStatus = event.target.value as GameStatus;
+                const nextStatus = event.target.value as GameStatus | "backlog";
                 setStatus(nextStatus);
                 if (mode === "new-title" && nextStatus !== "completed") {
                   setRating("");
@@ -337,91 +362,62 @@ export function GameDialog({
               }}
               value={status}
             >
+              {mode === "new-title" && <option value="backlog">Backlog</option>}
               <option value="in_progress">In Progress</option>
               <option value="completed">Completed</option>
               <option value="abandoned">Abandoned</option>
             </select>
           </label>
 
-          <fieldset className="choice-fieldset">
-            <legend>Platforms</legend>
-            {options.platforms.length > 0 ? (
-              <div className="choice-grid">
-                {options.platforms.map((option) => (
-                  <label className="check-chip" key={option.key}>
-                    <input
-                      checked={platforms.includes(option.key)}
-                      onChange={() =>
-                        toggleValue(platforms, setPlatforms, option.key)
-                      }
-                      type="checkbox"
-                    />
-                    <span>{option.label}</span>
-                  </label>
-                ))}
-              </div>
-            ) : (
-              <p className="empty-hint">
-                Add platform values in Manage options.
-              </p>
-            )}
-          </fieldset>
+          <CatalogChoices
+            emptyMessage="Add platform values in Manage options."
+            entries={options.platforms}
+            label="Platforms"
+            onChange={setPlatforms}
+            selected={platforms}
+          />
 
-          <fieldset className="choice-fieldset">
-            <legend>Acquired through</legend>
-            {options.acquisitions.length > 0 ? (
-              <div className="choice-grid">
-                {options.acquisitions.map((option) => (
-                  <label className="check-chip" key={option.key}>
-                    <input
-                      checked={acquisitions.includes(option.key)}
-                      onChange={() =>
-                        toggleValue(acquisitions, setAcquisitions, option.key)
-                      }
-                      type="checkbox"
-                    />
-                    <span>{option.label}</span>
-                  </label>
-                ))}
-              </div>
-            ) : (
-              <p className="empty-hint">
-                Add acquisition values in Manage options.
-              </p>
-            )}
-          </fieldset>
+          <CatalogChoices
+            emptyMessage="Add acquisition values in Manage options."
+            entries={options.acquisitions}
+            label="Acquired through"
+            onChange={setAcquisitions}
+            selected={acquisitions}
+          />
 
-          <div
-            className={`field-row date-fields ${status === "in_progress" ? "single-date-field" : ""}`}
-          >
-            <DateEntryField
-              approximate={startedApproximate}
-              label="Started"
-              onApproximateChange={setStartedApproximate}
-              onChange={setStarted}
-              value={started}
-            />
-            {status === "completed" && (
+          {!isBacklog && (
+            <div
+              className={`field-row date-fields ${status === "in_progress" ? "single-date-field" : ""}`}
+            >
               <DateEntryField
-                approximate={completedApproximate}
-                label="Completed"
-                onApproximateChange={setCompletedApproximate}
-                onChange={setCompleted}
-                value={completed}
+                approximate={startedApproximate}
+                label="Started"
+                onApproximateChange={setStartedApproximate}
+                onChange={setStarted}
+                value={started}
               />
-            )}
-            {status === "abandoned" && (
-              <DateEntryField
-                approximate={lastPlayedApproximate}
-                label="Last played"
-                onApproximateChange={setLastPlayedApproximate}
-                onChange={setLastPlayed}
-                value={lastPlayed}
-              />
-            )}
-          </div>
+              {status === "completed" && (
+                <DateEntryField
+                  approximate={completedApproximate}
+                  label="Completed"
+                  onApproximateChange={setCompletedApproximate}
+                  onChange={setCompleted}
+                  value={completed}
+                />
+              )}
+              {status === "abandoned" && (
+                <DateEntryField
+                  approximate={lastPlayedApproximate}
+                  label="Last played"
+                  onApproximateChange={setLastPlayedApproximate}
+                  onChange={setLastPlayed}
+                  value={lastPlayed}
+                />
+              )}
+            </div>
+          )}
 
-          {status === "completed" && (
+          {!isBacklog && status === "completed" && (
             <label className="field">
               <span>
                 Completion notes <small>Optional</small>
@@ -435,7 +431,7 @@ export function GameDialog({
             </label>
           )}
 
-          {status === "completed" && mode === "new-title" && (
+          {!isBacklog && status === "completed" && mode === "new-title" && (
             <label className="field rating-input">
               <span>
                 Overall rating <small>Optional · 1–10</small>
@@ -466,7 +462,9 @@ export function GameDialog({
             </button>
             <button className="button button-primary" type="submit">
               {mode === "new-title"
-                ? "Add game"
+                ? status === "backlog"
+                  ? "Add to backlog"
+                  : "Add game"
                 : mode === "new-playthrough"
                   ? "Add playthrough"
                   : "Save changes"}

@@ -23,10 +23,12 @@
         },
         "platforms": {
           "type": "array",
+          "minItems": 1,
           "items": { "type": "string" }
         },
         "acquisitions": {
           "type": "array",
+          "minItems": 1,
           "items": { "type": "string" }
         },
         "started": { "$ref": "#/$defs/dateValue" },
@@ -61,6 +63,23 @@
         }
       ],
       "unevaluatedProperties": false
+    },
+    "backlog": {
+      "type": "object",
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "acquisitions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["platforms", "acquisitions"],
+      "additionalProperties": false
     },
     "inProgressPlaythrough": {
       "type": "object",
@@ -107,14 +126,23 @@
           "minimum": 1,
           "maximum": 10
         },
+        "backlog": { "$ref": "#/$defs/backlog" },
         "playthroughs": {
           "type": "array",
-          "minItems": 1,
           "items": { "$ref": "#/$defs/playthrough" }
         }
       },
       "required": ["name", "playthroughs"],
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "playthroughs": { "type": "array", "maxItems": 0 }
+            }
+          },
+          "then": { "required": ["backlog"] },
+          "else": { "not": { "required": ["backlog"] } }
+        },
         {
           "if": {
             "properties": {

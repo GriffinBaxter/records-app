@@ -355,6 +355,10 @@ p {
   grid-row: 1;
 }
 
+.backlog-section {
+  grid-column: 1;
+}
+
 .library-section {
   min-width: 0;
   padding: 0 0 14px;
@@ -419,6 +423,10 @@ p {
   background: #b8792e;
 }
 
+.section-status-dot.status-backlog {
+  background: #7461aa;
+}
+
 .section-count.status-in-progress {
   background: #e8f0f8;
   color: #28547f;
@@ -432,6 +440,11 @@ p {
 .section-count.status-abandoned {
   background: #f8efdf;
   color: #744b19;
+}
+
+.section-count.status-backlog {
+  background: #efecf8;
+  color: #4b3b7b;
 }
 
 .rank-order-label {
@@ -607,20 +620,23 @@ p {
 .playthrough-list {
   display: flex;
   flex-direction: column;
+  gap: 9px;
 }
 
 .playthrough-row {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0 2px;
-  border-top: 1px solid #d8dfd7;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  margin-top: 11px;
+  padding: 10px 11px;
+  border-radius: 7px;
+  background: #eef2ee;
 }
 
 .playthrough-details {
   min-width: 0;
-  flex: 1;
+  width: 100%;
 }
 
 .playthrough-label {
@@ -640,6 +656,7 @@ p {
 }
 
 .game-actions {
+  width: 100%;
   flex: 0 0 auto;
   opacity: 1;
   transition: opacity 120ms ease;
@@ -1279,6 +1296,7 @@ p {
     grid-template-columns: 1fr;
     grid-template-areas:
       "progress"
+      "backlog"
       "completed"
       "abandoned";
   }
@@ -1289,6 +1307,10 @@ p {
 
   .in-progress-section {
     grid-area: progress;
+  }
+
+  .backlog-section {
+    grid-area: backlog;
   }
 
   .completed-section {
@@ -1312,12 +1334,16 @@ p {
     order: 1;
   }
 
-  .completed-section {
+  .backlog-section {
     order: 2;
   }
 
-  .abandoned-section {
+  .completed-section {
     order: 3;
+  }
+
+  .abandoned-section {
+    order: 4;
   }
 
   .game-card {
@@ -1481,10 +1507,6 @@ p {
     justify-content: flex-start;
     gap: 3px;
     width: 100%;
-  }
-
-  .playthrough-row {
-    display: block;
   }
 
   .ranked-game .game-actions {

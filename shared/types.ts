@@ -13,10 +13,16 @@ export interface Playthrough {
   notes?: string;
 }
 
+export interface BacklogDetails {
+  platforms: string[];
+  acquisitions: string[];
+}
+
 export interface Game {
   name: string;
   rating?: number;
   playthroughs: Playthrough[];
+  backlog?: BacklogDetails;
 }
 
 export interface GameData {

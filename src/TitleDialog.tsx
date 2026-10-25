@@ -1,22 +1,34 @@
 import { useState, type FormEvent } from "react";
-import type { Game } from "../shared/types";
+import { CatalogChoices } from "./CatalogChoices";
+import type { BacklogDetails, Game, OptionsCatalog } from "../shared/types";
 
 interface TitleDialogProps {
   game: Game;
   existingNames: string[];
+  options: OptionsCatalog;
   onClose: () => void;
-  onSave: (name: string, rating: number | undefined) => boolean;
+  onSave: (
+    name: string,
+    rating: number | undefined,
+    backlog?: BacklogDetails,
+  ) => boolean;
 }
 
 export function TitleDialog({
   game,
   existingNames,
+  options,
   onClose,
   onSave,
 }: TitleDialogProps) {
   const [name, setName] = useState(game.name);
   const [rating, setRating] = useState(game.rating?.toString() ?? "");
+  const [platforms, setPlatforms] = useState(game.backlog?.platforms ?? []);
+  const [acquisitions, setAcquisitions] = useState(
+    game.backlog?.acquisitions ?? [],
+  );
   const [error, setError] = useState("");
+  const isBacklog = game.playthroughs.length === 0;
   const canRate = game.playthroughs.some(
     (playthrough) => playthrough.status === "completed",
   );
@@ -48,7 +60,21 @@ export function TitleDialog({
       setError("Rating must be a whole number from 1 to 10.");
       return;
     }
-    if (onSave(cleanName, numericRating)) {
+    if (isBacklog && platforms.length === 0) {
+      setError("Select at least one platform.");
+      return;
+    }
+    if (isBacklog && acquisitions.length === 0) {
+      setError("Select at least one acquisition source.");
+      return;
+    }
+    if (
+      onSave(
+        cleanName,
+        numericRating,
+        isBacklog ? { platforms, acquisitions } : undefined,
+      )
+    ) {
       onClose();
     }
   }
@@ -91,6 +117,24 @@ export function TitleDialog({
               value={name}
             />
           </label>
+          {isBacklog && (
+            <>
+              <CatalogChoices
+                emptyMessage="Add platform values in Manage options."
+                entries={options.platforms}
+                label="Platforms"
+                onChange={setPlatforms}
+                selected={platforms}
+              />
+              <CatalogChoices
+                emptyMessage="Add acquisition values in Manage options."
+                entries={options.acquisitions}
+                label="Acquired through"
+                onChange={setAcquisitions}
+                selected={acquisitions}
+              />
+            </>
+          )}
           {canRate && (
             <label className="field rating-input">
               <span>

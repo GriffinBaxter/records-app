@@ -16,6 +16,8 @@ if (!isOptionsCatalog(parsedOptions)) {
 }
 
 const options: OptionsCatalog = parsedOptions;
+const platformKey = options.platforms[0].key;
+const acquisitionKey = options.acquisitions[0].key;
 
 function validData(): GameData {
   const result = validateGameData(sourceGames, options);
@@ -116,7 +118,7 @@ test("game validation checks registered options for abandoned playthroughs", () 
       {
         status: "abandoned",
         platforms: ["unregistered-platform"],
-        acquisitions: [],
+        acquisitions: [acquisitionKey],
       },
     ],
   });
@@ -164,8 +166,8 @@ test("last-played dates receive the same calendar validation as other dates", ()
     playthroughs: [
       {
         status: "abandoned",
-        platforms: [],
-        acquisitions: [],
+        platforms: [platformKey],
+        acquisitions: [acquisitionKey],
         lastPlayed: "2025-13-01",
       },
     ],
@@ -179,7 +181,13 @@ test("title names must be unique without regard to case or surrounding spaces", 
   const data = validData();
   data.games.push({
     name: ` ${data.games[0].name.toUpperCase()} `,
-    playthroughs: [{ status: "in_progress", platforms: [], acquisitions: [] }],
+    playthroughs: [
+      {
+        status: "in_progress",
+        platforms: [platformKey],
+        acquisitions: [acquisitionKey],
+      },
+    ],
   });
 
   const result = validateGameData(data, options);
@@ -222,11 +230,115 @@ test("abandoned titles cannot have other runs", () => {
   const abandonedGame: GameData["games"][number] = {
     name: "Abandoned with history",
     playthroughs: [
-      { status: "abandoned", platforms: [], acquisitions: [] },
-      { status: "completed", platforms: [], acquisitions: [] },
+      {
+        status: "abandoned",
+        platforms: [platformKey],
+        acquisitions: [acquisitionKey],
+      },
+      {
+        status: "completed",
+        platforms: [platformKey],
+        acquisitions: [acquisitionKey],
+      },
     ],
   };
   data.games.push(abandonedGame);
 
   assert.ok(validateGameData(data, options).errors.length > 0);
+});
+
+test("backlog titles validate and preserve their owned platform and source", () => {
+  const data = validData();
+  const backlogGame: GameData["games"][number] = {
+    name: "Backlog game",
+    playthroughs: [],
+    backlog: {
+      platforms: [platformKey],
+      acquisitions: [acquisitionKey],
+    },
+  };
+  data.games.push(backlogGame);
+
+  const result = validateGameData(data, options);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.data?.games.at(-1), backlogGame);
+});
+
+test("backlog entries require zero runs and nonempty registered selections", () => {
+  const missingBacklog = validData();
+  missingBacklog.games.push({
+    name: "Missing backlog details",
+    playthroughs: [],
+  });
+  assert.ok(
+    validateGameData(missingBacklog, options).errors.some((error) =>
+      error.includes("backlog"),
+    ),
+  );
+
+  const backlogWithRun = validData();
+  backlogWithRun.games.push({
+    name: "Backlog with run",
+    playthroughs: [
+      {
+        status: "in_progress",
+        platforms: [platformKey],
+        acquisitions: [acquisitionKey],
+      },
+    ],
+    backlog: { platforms: [platformKey], acquisitions: [acquisitionKey] },
+  });
+  assert.ok(validateGameData(backlogWithRun, options).errors.length > 0);
+
+  const emptySelections = validData();
+  emptySelections.games.push({
+    name: "Empty backlog selections",
+    playthroughs: [],
+    backlog: { platforms: [], acquisitions: [acquisitionKey] },
+  });
+  assert.ok(validateGameData(emptySelections, options).errors.length > 0);
+
+  const unregisteredSelection = validData();
+  unregisteredSelection.games.push({
+    name: "Unregistered backlog option",
+    playthroughs: [],
+    backlog: {
+      platforms: ["unregistered-platform"],
+      acquisitions: [acquisitionKey],
+    },
+  });
+  assert.ok(
+    validateGameData(unregisteredSelection, options).errors.some((error) =>
+      error.includes("unregistered-platform"),
+    ),
+  );
+});
+
+test("playthroughs require at least one platform and acquisition source", () => {
+  const data = validData();
+  data.games[0].playthroughs[0].platforms = [];
+
+  assert.ok(validateGameData(data, options).errors.length > 0);
+});
+
+test("backlog entries are ranked after played titles", () => {
+  const data = validData();
+  data.games.push({
+    name: "Backlog game",
+    playthroughs: [],
+    backlog: {
+      platforms: [platformKey],
+      acquisitions: [acquisitionKey],
+    },
+  });
+  [data.games[0], data.games[data.games.length - 1]] = [
+    data.games[data.games.length - 1],
+    data.games[0],
+  ];
+
+  assert.ok(
+    validateGameData(data, options).errors.some((error) =>
+      error.includes("out of order"),
+    ),
+  );
 });

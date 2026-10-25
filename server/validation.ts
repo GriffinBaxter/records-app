@@ -122,10 +122,11 @@ export function validateGameData(
     const hasAbandoned = game.playthroughs.some(
       (playthrough) => playthrough.status === "abandoned",
     );
-    const group = hasCompleted ? 0 : hasAbandoned ? 2 : 1;
+    const isBacklog = game.playthroughs.length === 0;
+    const group = isBacklog ? 3 : hasCompleted ? 0 : hasAbandoned ? 2 : 1;
     if (group < previousGroup) {
       errors.push(
-        `games[${gameIndex}] is out of order; completed titles must come before in-progress and abandoned-only titles.`,
+        `games[${gameIndex}] is out of order; completed titles must come before in-progress, abandoned-only, and backlog titles.`,
       );
     }
     previousGroup = group;
@@ -138,6 +139,17 @@ export function validateGameData(
       errors.push(
         `games[${gameIndex}] cannot combine an abandoned run with other playthroughs.`,
       );
+    }
+    if (game.backlog) {
+      for (const group of ["platforms", "acquisitions"] as const) {
+        for (const key of game.backlog[group]) {
+          if (!optionKeys[group].has(key)) {
+            errors.push(
+              `games[${gameIndex}].backlog uses unregistered ${group} key "${key}".`,
+            );
+          }
+        }
+      }
     }
 
     game.playthroughs.forEach((playthrough, playthroughIndex) => {
