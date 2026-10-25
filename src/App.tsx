@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type CSSProperties,
+} from "react";
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
 import type { GameDialogResult } from "./GameDialog";
@@ -37,6 +44,121 @@ type DialogState =
       playthroughIndex: number;
       initialStatus: GameStatus;
     };
+
+type ThemePreference = "auto" | "light" | "dark";
+
+const THEME_STORAGE_KEY = "records-theme";
+
+function getStoredThemePreference(): ThemePreference {
+  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  return stored === "light" || stored === "dark" ? stored : "auto";
+}
+
+function RankControl({
+  gameName,
+  rank,
+  listLength,
+  canReorder,
+  label,
+  onReorder,
+}: {
+  gameName: string;
+  rank: number;
+  listLength: number;
+  canReorder: boolean;
+  label: string;
+  onReorder: (source: number, target: number) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [rankValue, setRankValue] = useState(String(rank + 1));
+  const [error, setError] = useState("");
+
+  function saveRank(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canReorder) {
+      setEditing(false);
+      return;
+    }
+    const newRank = Number(rankValue);
+    if (!Number.isInteger(newRank) || newRank < 1 || newRank > listLength) {
+      setError(`Enter a rank from 1 to ${listLength}.`);
+      return;
+    }
+    setEditing(false);
+    setError("");
+    onReorder(rank, newRank - 1);
+  }
+
+  if (editing) {
+    return (
+      <form className="rank-editor" onSubmit={saveRank}>
+        <label className="visually-hidden" htmlFor={`rank-${gameName}`}>
+          New rank for {gameName}
+        </label>
+        <input
+          aria-describedby={error ? `rank-error-${gameName}` : undefined}
+          aria-invalid={Boolean(error)}
+          autoFocus
+          id={`rank-${gameName}`}
+          max={listLength}
+          min={1}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setEditing(false);
+              setError("");
+            }
+          }}
+          onChange={(event) => {
+            setRankValue(event.target.value);
+            setError("");
+          }}
+          type="number"
+          value={rankValue}
+        />
+        <button aria-label={`Save rank for ${gameName}`} type="submit">
+          ✓
+        </button>
+        <button
+          aria-label={`Cancel rank change for ${gameName}`}
+          onClick={() => {
+            setEditing(false);
+            setError("");
+          }}
+          type="button"
+        >
+          ×
+        </button>
+        {error && (
+          <span
+            className="rank-error"
+            id={`rank-error-${gameName}`}
+            role="alert"
+          >
+            {error}
+          </span>
+        )}
+      </form>
+    );
+  }
+
+  return (
+    <button
+      aria-label={`${label} ${rank + 1} for ${gameName}. Click to edit rank.`}
+      className="rank-number"
+      disabled={!canReorder}
+      onClick={() => {
+        setRankValue(String(rank + 1));
+        setEditing(true);
+      }}
+      title={
+        canReorder ? "Click to enter a rank" : "Clear filters to edit rank"
+      }
+      type="button"
+    >
+      {String(rank + 1).padStart(2, "0")}
+    </button>
+  );
+}
 
 function dateLabel(
   value: string | undefined,
@@ -152,16 +274,16 @@ function badgeStyle(
   const offset = category === "platform" ? 210 : 25;
   const hue = (offset + index * 137.508) % 360;
   return {
-    backgroundColor: `hsl(${hue} 48% 90%)`,
-    color: `hsl(${hue} 42% 24%)`,
+    backgroundColor: `hsl(${hue} 48% var(--badge-lightness))`,
+    color: `hsl(${hue} 42% var(--badge-ink-lightness))`,
   };
 }
 
 function ratingStyle(rating: number): CSSProperties {
   const hue = ((rating - 1) / 9) * 120;
   return {
-    backgroundColor: `hsl(${hue} 52% 89%)`,
-    color: `hsl(${hue} 48% 25%)`,
+    backgroundColor: `hsl(${hue} 52% var(--badge-lightness))`,
+    color: `hsl(${hue} 48% var(--badge-ink-lightness))`,
   };
 }
 
@@ -209,7 +331,9 @@ function GameCard({
 
   return (
     <article
-      className={`game-card ${status === "completed" ? "ranked-game" : ""}`}
+      className={`game-card status-${status.replace("_", "-")} ${
+        status === "completed" ? "ranked-game" : ""
+      }`}
       draggable={canReorder}
       onDragOver={(event) => {
         if (canReorder) {
@@ -234,9 +358,14 @@ function GameCard({
     >
       {status === "completed" && (
         <div className="rank-controls">
-          <span className="rank-number" aria-label={`Rank ${rank + 1}`}>
-            {String(rank + 1).padStart(2, "0")}
-          </span>
+          <RankControl
+            canReorder={canReorder}
+            gameName={game.name}
+            label="Completed rank"
+            listLength={listLength}
+            onReorder={onReorder}
+            rank={rank}
+          />
           <div className="rank-arrows">
             <button
               aria-label={`Move ${game.name} up`}
@@ -461,7 +590,7 @@ function BacklogCard({
 
   return (
     <article
-      className="game-card ranked-game backlog-game"
+      className="game-card ranked-game backlog-game status-backlog"
       draggable={canReorder}
       onDragOver={(event) => {
         if (canReorder) {
@@ -485,9 +614,14 @@ function BacklogCard({
       }}
     >
       <div className="rank-controls">
-        <span className="rank-number" aria-label={`Backlog rank ${rank + 1}`}>
-          {String(rank + 1).padStart(2, "0")}
-        </span>
+        <RankControl
+          canReorder={canReorder}
+          gameName={game.name}
+          label="Backlog rank"
+          listLength={listLength}
+          onReorder={onReorder}
+          rank={rank}
+        />
         <div className="rank-arrows">
           <button
             aria-label={`Move ${game.name} up`}
@@ -588,6 +722,27 @@ function App() {
   const [acquisitionFilter, setAcquisitionFilter] = useState("");
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [showCatalogDialog, setShowCatalogDialog] = useState(false);
+  const [themePreference, setThemePreference] = useState<ThemePreference>(
+    getStoredThemePreference,
+  );
+
+  useLayoutEffect(() => {
+    const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      document.documentElement.dataset.theme =
+        themePreference === "auto"
+          ? systemTheme.matches
+            ? "dark"
+            : "light"
+          : themePreference;
+    };
+    applyTheme();
+    window.localStorage.setItem(THEME_STORAGE_KEY, themePreference);
+    if (themePreference === "auto") {
+      systemTheme.addEventListener("change", applyTheme);
+      return () => systemTheme.removeEventListener("change", applyTheme);
+    }
+  }, [themePreference]);
 
   useEffect(() => {
     let active = true;
@@ -859,15 +1014,11 @@ function App() {
     ) {
       return;
     }
+    const reordered = [...completedTitles];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
     const games = [...draftRecords.games];
-    const sourceName = completedTitles[sourceIndex].name;
-    const targetName = completedTitles[targetIndex].name;
-    const sourcePosition = games.findIndex((game) => game.name === sourceName);
-    const targetPosition = games.findIndex((game) => game.name === targetName);
-    [games[sourcePosition], games[targetPosition]] = [
-      games[targetPosition],
-      games[sourcePosition],
-    ];
+    games.splice(0, completedTitles.length, ...reordered);
     setDraftRecords({ ...draftRecords, games });
     setNotice(
       "Ranking updated in this draft. Save to JSON to keep the new order.",
@@ -885,15 +1036,15 @@ function App() {
     ) {
       return;
     }
+    const reordered = [...backlogTitles];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
     const games = [...draftRecords.games];
-    const sourceName = backlogTitles[sourceIndex].name;
-    const targetName = backlogTitles[targetIndex].name;
-    const sourcePosition = games.findIndex((game) => game.name === sourceName);
-    const targetPosition = games.findIndex((game) => game.name === targetName);
-    [games[sourcePosition], games[targetPosition]] = [
-      games[targetPosition],
-      games[sourcePosition],
-    ];
+    games.splice(
+      games.length - backlogTitles.length,
+      backlogTitles.length,
+      ...reordered,
+    );
     setDraftRecords({ ...draftRecords, games });
     setNotice(
       "Backlog order updated in this draft. Save to JSON to keep the new order.",
@@ -1139,6 +1290,30 @@ function App() {
           </span>
         </a>
         <div className="topbar-actions">
+          <label className="theme-control">
+            <span className="visually-hidden">Color theme</span>
+            <span aria-hidden="true" className="theme-label">
+              Theme
+            </span>
+            <select
+              aria-label="Color theme"
+              onChange={(event) => {
+                const preference = event.target.value;
+                if (
+                  preference === "auto" ||
+                  preference === "light" ||
+                  preference === "dark"
+                ) {
+                  setThemePreference(preference);
+                }
+              }}
+              value={themePreference}
+            >
+              <option value="auto">Auto</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
           <button
             className="button button-quiet"
             onClick={() => setShowCatalogDialog(true)}
@@ -1238,70 +1413,141 @@ function App() {
 
       <div className="library-columns">
         <div className="library-left-column">
-          <section
-            aria-labelledby="in-progress-title"
-            className="library-section in-progress-section"
-          >
-            <div className="section-heading">
-              <div>
-                <h2 id="in-progress-title">
-                  <span
-                    aria-hidden="true"
-                    className="section-status-dot status-in-progress"
-                  />
-                  In progress{" "}
-                  <span className="section-count status-in-progress">
-                    {inProgress.length}
-                  </span>
-                </h2>
+          <div className="progress-abandoned-column">
+            <section
+              aria-labelledby="in-progress-title"
+              className="library-section in-progress-section"
+            >
+              <div className="section-heading">
+                <div>
+                  <h2 id="in-progress-title">
+                    <span
+                      aria-hidden="true"
+                      className="section-status-dot status-in-progress"
+                    />
+                    In progress{" "}
+                    <span className="section-count status-in-progress">
+                      {inProgress.length}
+                    </span>
+                  </h2>
+                </div>
+                <span className="rank-order-label">Oldest start first</span>
               </div>
-              <span className="rank-order-label">Oldest start first</span>
-            </div>
-            {inProgress.length > 0 ? (
-              <div className="game-list">
-                {inProgress.map((location) => (
-                  <GameCard
-                    filtersActive={hasActiveFilters}
-                    key={`in_progress-${location.game.name}`}
-                    listLength={inProgress.length}
-                    location={location}
-                    onAddPlaythrough={(game) =>
-                      setDialog({
-                        kind: "add-playthrough",
-                        titleName: game.name,
-                      })
-                    }
-                    onDeletePlaythrough={deletePlaythrough}
-                    onEditPlaythrough={(game, playthroughIndex, status) =>
-                      openEditPlaythrough(game, playthroughIndex, status)
-                    }
-                    onEditTitle={openEditTitle}
-                    onMove={(game, playthroughIndex, status, targetStatus) =>
-                      openEditPlaythrough(
-                        game,
-                        playthroughIndex,
-                        status,
-                        targetStatus,
-                      )
-                    }
-                    onReorder={reorderCompleted}
-                    options={options}
-                  />
-                ))}
+              {inProgress.length > 0 ? (
+                <div className="game-list">
+                  {inProgress.map((location) => (
+                    <GameCard
+                      filtersActive={hasActiveFilters}
+                      key={`in_progress-${location.game.name}`}
+                      listLength={inProgress.length}
+                      location={location}
+                      onAddPlaythrough={(game) =>
+                        setDialog({
+                          kind: "add-playthrough",
+                          titleName: game.name,
+                        })
+                      }
+                      onDeletePlaythrough={deletePlaythrough}
+                      onEditPlaythrough={(game, playthroughIndex, status) =>
+                        openEditPlaythrough(game, playthroughIndex, status)
+                      }
+                      onEditTitle={openEditTitle}
+                      onMove={(game, playthroughIndex, status, targetStatus) =>
+                        openEditPlaythrough(
+                          game,
+                          playthroughIndex,
+                          status,
+                          targetStatus,
+                        )
+                      }
+                      onReorder={reorderCompleted}
+                      options={options}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <h3>
+                    {hasActiveFilters
+                      ? "No matches here"
+                      : "Nothing in progress"}
+                  </h3>
+                  <p>
+                    {hasActiveFilters
+                      ? "Try another filter or search."
+                      : "Add a game when you start playing."}
+                  </p>
+                </div>
+              )}
+            </section>
+
+            <section
+              aria-labelledby="abandoned-title"
+              className="library-section abandoned-section"
+            >
+              <div className="section-heading">
+                <div>
+                  <h2 id="abandoned-title">
+                    <span
+                      aria-hidden="true"
+                      className="section-status-dot status-abandoned"
+                    />
+                    Abandoned{" "}
+                    <span className="section-count status-abandoned">
+                      {abandoned.length}
+                    </span>
+                  </h2>
+                </div>
+                <span className="rank-order-label">
+                  Most recently played first
+                </span>
               </div>
-            ) : (
-              <div className="empty-state">
-                <h3>
-                  {hasActiveFilters ? "No matches here" : "Nothing in progress"}
-                </h3>
-                <p>
-                  {hasActiveFilters
-                    ? "Try another filter or search."
-                    : "Add a game when you start playing."}
-                </p>
-              </div>
-            )}
-          </section>
+              {abandoned.length > 0 ? (
+                <div className="game-list">
+                  {abandoned.map((location) => (
+                    <GameCard
+                      filtersActive={hasActiveFilters}
+                      key={`abandoned-${location.game.name}`}
+                      listLength={abandoned.length}
+                      location={location}
+                      onAddPlaythrough={(game) =>
+                        setDialog({
+                          kind: "add-playthrough",
+                          titleName: game.name,
+                        })
+                      }
+                      onDeletePlaythrough={deletePlaythrough}
+                      onEditPlaythrough={(game, playthroughIndex, status) =>
+                        openEditPlaythrough(game, playthroughIndex, status)
+                      }
+                      onEditTitle={openEditTitle}
+                      onMove={(game, playthroughIndex, status, targetStatus) =>
+                        openEditPlaythrough(
+                          game,
+                          playthroughIndex,
+                          status,
+                          targetStatus,
+                        )
+                      }
+                      onReorder={reorderCompleted}
+                      options={options}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <h3>
+                    {hasActiveFilters ? "No matches here" : "Nothing abandoned"}
+                  </h3>
+                  <p>
+                    {hasActiveFilters
+                      ? "Try another filter or search."
+                      : "Games you stop playing can be recorded here."}
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
 
           <section
             aria-labelledby="backlog-title"
@@ -1366,73 +1612,6 @@ function App() {
               </div>
             )}
           </section>
-
-          <section
-            aria-labelledby="abandoned-title"
-            className="library-section abandoned-section"
-          >
-            <div className="section-heading">
-              <div>
-                <h2 id="abandoned-title">
-                  <span
-                    aria-hidden="true"
-                    className="section-status-dot status-abandoned"
-                  />
-                  Abandoned{" "}
-                  <span className="section-count status-abandoned">
-                    {abandoned.length}
-                  </span>
-                </h2>
-              </div>
-              <span className="rank-order-label">
-                Most recently played first
-              </span>
-            </div>
-            {abandoned.length > 0 ? (
-              <div className="game-list">
-                {abandoned.map((location) => (
-                  <GameCard
-                    filtersActive={hasActiveFilters}
-                    key={`abandoned-${location.game.name}`}
-                    listLength={abandoned.length}
-                    location={location}
-                    onAddPlaythrough={(game) =>
-                      setDialog({
-                        kind: "add-playthrough",
-                        titleName: game.name,
-                      })
-                    }
-                    onDeletePlaythrough={deletePlaythrough}
-                    onEditPlaythrough={(game, playthroughIndex, status) =>
-                      openEditPlaythrough(game, playthroughIndex, status)
-                    }
-                    onEditTitle={openEditTitle}
-                    onMove={(game, playthroughIndex, status, targetStatus) =>
-                      openEditPlaythrough(
-                        game,
-                        playthroughIndex,
-                        status,
-                        targetStatus,
-                      )
-                    }
-                    onReorder={reorderCompleted}
-                    options={options}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <h3>
-                  {hasActiveFilters ? "No matches here" : "Nothing abandoned"}
-                </h3>
-                <p>
-                  {hasActiveFilters
-                    ? "Try another filter or search."
-                    : "Games you stop playing can be recorded here."}
-                </p>
-              </div>
-            )}
-          </section>
         </div>
 
         <section
@@ -1452,11 +1631,13 @@ function App() {
                 </span>
               </h2>
             </div>
-            <span className="rank-order-label">Drag to rank</span>
+            <span className="rank-order-label">
+              Click a rank or drag to reorder
+            </span>
           </div>
           {hasActiveFilters && completed.length > 0 && (
             <p className="ranking-hint">
-              Clear search or filters to drag games and change their rank.
+              Clear search or filters to edit ranks or drag to reorder.
             </p>
           )}
           {completed.length > 0 ? (
