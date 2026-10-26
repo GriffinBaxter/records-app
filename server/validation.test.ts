@@ -46,7 +46,14 @@ test("game data validates and preserves an abandoned playthrough", () => {
     lastPlayed: "2026-01-20",
     lastPlayedApproximate: true,
   };
-  data.games.push(game);
+  const firstBacklogIndex = data.games.findIndex(
+    (entry) => entry.playthroughs.length === 0,
+  );
+  data.games.splice(
+    firstBacklogIndex === -1 ? data.games.length : firstBacklogIndex,
+    0,
+    game,
+  );
 
   const result = validateGameData(data, options);
   assert.deepEqual(result.errors, []);

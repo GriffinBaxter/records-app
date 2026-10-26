@@ -695,22 +695,22 @@ function BacklogCard({
             ))}
           </div>
         )}
-      </div>
-      <div className="game-actions backlog-actions">
-        <button
-          className="text-button action-add"
-          onClick={() => onStartPlaythrough(game)}
-          type="button"
-        >
-          Start playing
-        </button>
-        <button
-          className="text-button action-delete"
-          onClick={() => onRemove(game)}
-          type="button"
-        >
-          Remove
-        </button>
+        <div className="game-actions backlog-actions">
+          <button
+            className="text-button action-add"
+            onClick={() => onStartPlaythrough(game)}
+            type="button"
+          >
+            Start playing
+          </button>
+          <button
+            className="text-button action-delete"
+            onClick={() => onRemove(game)}
+            type="button"
+          >
+            Remove
+          </button>
+        </div>
       </div>
     </article>
   );
