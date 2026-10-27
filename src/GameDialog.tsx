@@ -143,7 +143,12 @@ export function GameDialog({
   const [acquisitions, setAcquisitions] = useState(
     initialPlaythrough?.acquisitions ?? game?.backlog?.acquisitions ?? [],
   );
-  const [started, setStarted] = useState(initialPlaythrough?.started ?? "");
+  const [started, setStarted] = useState(
+    initialPlaythrough?.started ??
+      (mode === "new-playthrough" || initialStatus === "in_progress"
+        ? localToday()
+        : ""),
+  );
   const [startedApproximate, setStartedApproximate] = useState(
     initialPlaythrough?.startedApproximate ?? false,
   );
@@ -369,6 +374,9 @@ export function GameDialog({
                 setStatus(nextStatus);
                 if (nextStatus !== "completed") {
                   setRating("");
+                }
+                if (nextStatus === "in_progress" && !started) {
+                  setStarted(localToday());
                 }
                 if (nextStatus === "completed" && !completed) {
                   setCompleted(localToday());
