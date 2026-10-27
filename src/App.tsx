@@ -39,15 +39,22 @@ interface GameLocation {
   playthroughs: PlaythroughLocation[];
 }
 
+export interface DragData {
+  gameName: string;
+  sourceStatus: GameStatus | "backlog";
+  playthroughIndex?: number;
+  rank?: number;
+}
+
 type DialogState =
   | { kind: "new-title" }
   | { kind: "title"; titleName: string }
-  | { kind: "add-playthrough"; titleName: string }
+  | { kind: "add-playthrough"; titleName: string; initialStatus?: GameStatus }
   | {
       kind: "edit-playthrough";
       titleName: string;
       playthroughIndex: number;
-      initialStatus: GameStatus;
+      initialStatus: GameStatus | "backlog";
     };
 
 type ThemePreference = "auto" | "light" | "dark";
@@ -309,11 +316,9 @@ interface GameCardProps {
     status: GameStatus,
     runNumber: number,
   ) => void;
-  onMove: (
-    game: Game,
-    playthroughIndex: number,
-    status: GameStatus,
-    targetStatus: GameStatus,
+  onDropToSection: (
+    dragData: DragData,
+    targetSection: GameStatus | "backlog",
   ) => void;
   onAddPlaythrough: (game: Game) => void;
   onReorder: (source: number, target: number) => void;
@@ -327,7 +332,7 @@ function GameCard({
   onEditTitle,
   onEditPlaythrough,
   onDeletePlaythrough,
-  onMove,
+  onDropToSection,
   onAddPlaythrough,
   onReorder,
 }: GameCardProps) {
@@ -339,25 +344,53 @@ function GameCard({
       className={`game-card status-${status.replace("_", "-")} ${
         status === "completed" ? "ranked-game" : ""
       }`}
-      draggable={canReorder}
-      onDragOver={(event) => {
-        if (canReorder) {
-          event.preventDefault();
+      draggable={true}
+      onDragStart={(event) => {
+        const payload: DragData = {
+          gameName: game.name,
+          sourceStatus: status,
+          playthroughIndex: playthroughs[0]?.index ?? 0,
+          rank: status === "completed" ? rank : undefined,
+        };
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/json", JSON.stringify(payload));
+        if (status === "completed") {
+          event.dataTransfer.setData("text/plain", String(rank));
         }
+        event.currentTarget.classList.add("is-dragging");
+      }}
+      onDragEnd={(event) => {
+        event.currentTarget.classList.remove("is-dragging");
+      }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
       }}
       onDrop={(event) => {
-        if (canReorder) {
-          event.preventDefault();
+        event.preventDefault();
+        event.stopPropagation();
+        let payload: DragData | null = null;
+        try {
+          const raw = event.dataTransfer.getData("application/json");
+          if (raw) payload = JSON.parse(raw);
+        } catch {}
+        if (!payload) {
           const source = Number(event.dataTransfer.getData("text/plain"));
           if (Number.isInteger(source)) {
-            onReorder(source, rank);
+            payload = {
+              gameName: "",
+              sourceStatus: "completed",
+              rank: source,
+            };
           }
         }
-      }}
-      onDragStart={(event) => {
-        if (canReorder) {
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData("text/plain", String(rank));
+        if (!payload) return;
+        if (payload.sourceStatus === status && status === "completed") {
+          if (canReorder && payload.rank !== undefined) {
+            onReorder(payload.rank, rank);
+          }
+        } else if (payload.sourceStatus !== status) {
+          onDropToSection(payload, status);
         }
       }}
     >
@@ -525,30 +558,6 @@ function GameCard({
                   >
                     Edit run
                   </button>
-                  {(["in_progress", "completed", "abandoned"] as const)
-                    .filter((targetStatus) => targetStatus !== status)
-                    .map((targetStatus) => (
-                      <button
-                        className={`text-button ${
-                          targetStatus === "in_progress"
-                            ? "action-progress"
-                            : targetStatus === "completed"
-                              ? "action-complete"
-                              : "action-abandon"
-                        }`}
-                        key={targetStatus}
-                        onClick={() =>
-                          onMove(game, index, status, targetStatus)
-                        }
-                        type="button"
-                      >
-                        {targetStatus === "in_progress"
-                          ? "In progress"
-                          : targetStatus === "completed"
-                            ? "Complete"
-                            : "Abandon"}
-                      </button>
-                    ))}
                   <button
                     aria-label={`Delete ${game.name} playthrough ${runNumber}`}
                     className="text-button action-delete"
@@ -578,6 +587,10 @@ interface BacklogCardProps {
   onEditTitle: (game: Game) => void;
   onStartPlaythrough: (game: Game) => void;
   onRemove: (game: Game) => void;
+  onDropToSection: (
+    dragData: DragData,
+    targetSection: GameStatus | "backlog",
+  ) => void;
   onReorder: (source: number, target: number) => void;
 }
 
@@ -590,6 +603,7 @@ function BacklogCard({
   onEditTitle,
   onStartPlaythrough,
   onRemove,
+  onDropToSection,
   onReorder,
 }: BacklogCardProps) {
   const canReorder = !filtersActive;
@@ -598,25 +612,50 @@ function BacklogCard({
   return (
     <article
       className="game-card ranked-game backlog-game status-backlog"
-      draggable={canReorder}
+      draggable={true}
+      onDragStart={(event) => {
+        const payload: DragData = {
+          gameName: game.name,
+          sourceStatus: "backlog",
+          rank,
+        };
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/json", JSON.stringify(payload));
+        event.dataTransfer.setData("text/plain", String(rank));
+        event.currentTarget.classList.add("is-dragging");
+      }}
+      onDragEnd={(event) => {
+        event.currentTarget.classList.remove("is-dragging");
+      }}
       onDragOver={(event) => {
-        if (canReorder) {
-          event.preventDefault();
-        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
       }}
       onDrop={(event) => {
-        if (canReorder) {
-          event.preventDefault();
+        event.preventDefault();
+        event.stopPropagation();
+        let payload: DragData | null = null;
+        try {
+          const raw = event.dataTransfer.getData("application/json");
+          if (raw) payload = JSON.parse(raw);
+        } catch {}
+        if (!payload) {
           const source = Number(event.dataTransfer.getData("text/plain"));
           if (Number.isInteger(source)) {
-            onReorder(source, rank);
+            payload = {
+              gameName: "",
+              sourceStatus: "backlog",
+              rank: source,
+            };
           }
         }
-      }}
-      onDragStart={(event) => {
-        if (canReorder) {
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData("text/plain", String(rank));
+        if (!payload) return;
+        if (payload.sourceStatus === "backlog") {
+          if (canReorder && payload.rank !== undefined) {
+            onReorder(payload.rank, rank);
+          }
+        } else {
+          onDropToSection(payload, "backlog");
         }
       }}
     >
@@ -729,6 +768,7 @@ function App() {
   const [platformFilter, setPlatformFilter] = useState("");
   const [acquisitionFilter, setAcquisitionFilter] = useState("");
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const [showCatalogDialog, setShowCatalogDialog] = useState(false);
   const [themePreference, setThemePreference] = useState<ThemePreference>(
     getStoredThemePreference,
@@ -884,10 +924,6 @@ function App() {
       return true;
     }
 
-    if (result.kind !== "playthrough") {
-      setError("A backlog entry cannot replace an existing playthrough.");
-      return false;
-    }
     const gameIndex = draftRecords.games.findIndex(
       (game) => game.name === dialog.titleName,
     );
@@ -896,6 +932,48 @@ function App() {
       return false;
     }
     const currentGame = draftRecords.games[gameIndex];
+
+    if (result.kind === "backlog") {
+      const fields: string[] = [];
+      if (currentGame.playthroughs.length > 0) {
+        fields.push(
+          `${currentGame.playthroughs.length} playthrough${
+            currentGame.playthroughs.length > 1 ? "s" : ""
+          } (${currentGame.playthroughs
+            .map((p) => p.status.replace("_", " "))
+            .join(", ")})`,
+        );
+      }
+      if (currentGame.rating !== undefined) {
+        fields.push(`Overall rating (${currentGame.rating}/10)`);
+      }
+      if (
+        fields.length > 0 &&
+        !window.confirm(
+          `Moving “${currentGame.name}” to Backlog will remove:\n\n${fields
+            .map((field) => `• ${field}`)
+            .join("\n")}\n\nContinue?`,
+        )
+      ) {
+        return false;
+      }
+
+      const nextGame: Game = {
+        name: currentGame.name,
+        playthroughs: [],
+        backlog: result.backlog,
+      };
+      const games = [...draftRecords.games];
+      games[gameIndex] = nextGame;
+      setDraftRecords({ ...draftRecords, games: groupGames(games) });
+      setDialog(null);
+      setError("");
+      setNotice(
+        `“${currentGame.name}” moved to Backlog. Save to JSON when you’re ready to write it.`,
+      );
+      return true;
+    }
+
     const playthroughs = [...currentGame.playthroughs];
     let keptIndex: number;
     if (dialog.kind === "edit-playthrough") {
@@ -943,7 +1021,8 @@ function App() {
     const nextGame: Game = {
       ...currentGame,
       playthroughs: nextPlaythroughs,
-      ...(clearsRating ? { rating: undefined } : {}),
+      ...(result.rating !== undefined ? { rating: result.rating } : {}),
+      ...(result.clearRating || clearsRating ? { rating: undefined } : {}),
     };
     delete nextGame.backlog;
     const games = [...draftRecords.games];
@@ -1143,7 +1222,7 @@ function App() {
     game: Game,
     playthroughIndex: number,
     status: GameStatus,
-    targetStatus = status,
+    targetStatus: GameStatus | "backlog" = status,
   ) {
     setDialog({
       kind: "edit-playthrough",
@@ -1151,6 +1230,223 @@ function App() {
       playthroughIndex,
       initialStatus: targetStatus,
     });
+  }
+
+  function moveGameToBacklog(game: Game) {
+    if (!draftRecords) return;
+    const gameIndex = draftRecords.games.findIndex((g) => g.name === game.name);
+    if (gameIndex < 0) return;
+    const currentGame = draftRecords.games[gameIndex];
+    if (currentGame.playthroughs.length === 0 && currentGame.backlog) {
+      return;
+    }
+
+    const fields: string[] = [];
+    if (currentGame.playthroughs.length > 0) {
+      fields.push(
+        `${currentGame.playthroughs.length} playthrough${
+          currentGame.playthroughs.length > 1 ? "s" : ""
+        } (${currentGame.playthroughs
+          .map((p) => p.status.replace("_", " "))
+          .join(", ")})`,
+      );
+    }
+    if (currentGame.rating !== undefined) {
+      fields.push(`Overall rating (${currentGame.rating}/10)`);
+    }
+    if (
+      fields.length > 0 &&
+      !window.confirm(
+        `Moving “${currentGame.name}” to Backlog will remove:\n\n${fields
+          .map((field) => `• ${field}`)
+          .join("\n")}\n\nContinue?`,
+      )
+    ) {
+      return;
+    }
+
+    const firstRun = currentGame.playthroughs[0];
+    const platforms = firstRun?.platforms?.length
+      ? [...firstRun.platforms]
+      : (options?.platforms.slice(0, 1).map((p) => p.key) ?? []);
+    const acquisitions = firstRun?.acquisitions?.length
+      ? [...firstRun.acquisitions]
+      : (options?.acquisitions.slice(0, 1).map((a) => a.key) ?? []);
+
+    const nextGame: Game = {
+      name: currentGame.name,
+      playthroughs: [],
+      backlog: { platforms, acquisitions },
+    };
+    const games = [...draftRecords.games];
+    games[gameIndex] = nextGame;
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
+    setNotice(
+      `“${currentGame.name}” moved to Backlog. Save to JSON when you’re ready to write it.`,
+    );
+  }
+
+  function moveGameToInProgress(game: Game, playthroughIndex?: number) {
+    if (!draftRecords) return;
+    const gameIndex = draftRecords.games.findIndex((g) => g.name === game.name);
+    if (gameIndex < 0) return;
+    const currentGame = draftRecords.games[gameIndex];
+
+    if (currentGame.playthroughs.length === 0 && currentGame.backlog) {
+      const nextPlaythrough: Playthrough = {
+        status: "in_progress",
+        platforms: [...currentGame.backlog.platforms],
+        acquisitions: [...currentGame.backlog.acquisitions],
+      };
+      const nextGame: Game = {
+        name: currentGame.name,
+        playthroughs: [nextPlaythrough],
+      };
+      const games = [...draftRecords.games];
+      games[gameIndex] = nextGame;
+      setDraftRecords({ ...draftRecords, games: groupGames(games) });
+      setNotice(
+        `“${currentGame.name}” moved to In Progress. Save to JSON when you’re ready to write it.`,
+      );
+      return;
+    }
+
+    const runIndex = playthroughIndex ?? 0;
+    const currentRun = currentGame.playthroughs[runIndex];
+    if (!currentRun || currentRun.status === "in_progress") return;
+
+    if (currentRun.status === "abandoned") {
+      if (
+        currentRun.lastPlayed &&
+        !window.confirm(
+          `Moving “${currentGame.name}” to In Progress will clear its last-played date. Continue?`,
+        )
+      ) {
+        return;
+      }
+      const nextRun: Playthrough = {
+        ...currentRun,
+        status: "in_progress",
+      };
+      delete nextRun.lastPlayed;
+      delete nextRun.lastPlayedApproximate;
+      const nextPlaythroughs = [...currentGame.playthroughs];
+      nextPlaythroughs[runIndex] = nextRun;
+      const nextGame: Game = {
+        ...currentGame,
+        playthroughs: nextPlaythroughs,
+      };
+      const games = [...draftRecords.games];
+      games[gameIndex] = nextGame;
+      setDraftRecords({ ...draftRecords, games: groupGames(games) });
+      setNotice(
+        `“${currentGame.name}” moved to In Progress. Save to JSON when you’re ready to write it.`,
+      );
+      return;
+    }
+
+    if (currentRun.status === "completed") {
+      const willClearRating =
+        currentGame.rating !== undefined &&
+        currentGame.playthroughs.filter(
+          (p, i) => i !== runIndex && p.status === "completed",
+        ).length === 0;
+
+      const fields: string[] = [];
+      if (currentRun.completed) fields.push("Completed date");
+      if (currentRun.notes) fields.push("Completion notes");
+      if (willClearRating)
+        fields.push(`Overall rating (${currentGame.rating}/10)`);
+
+      if (
+        fields.length > 0 &&
+        !window.confirm(
+          `Moving this playthrough of “${currentGame.name}” to In Progress will remove:\n\n${fields
+            .map((f) => `• ${f}`)
+            .join("\n")}\n\nContinue?`,
+        )
+      ) {
+        return;
+      }
+
+      const nextRun: Playthrough = {
+        ...currentRun,
+        status: "in_progress",
+      };
+      delete nextRun.completed;
+      delete nextRun.completedApproximate;
+      delete nextRun.notes;
+      const nextPlaythroughs = [...currentGame.playthroughs];
+      nextPlaythroughs[runIndex] = nextRun;
+      const nextGame: Game = {
+        ...currentGame,
+        playthroughs: nextPlaythroughs,
+        ...(willClearRating ? { rating: undefined } : {}),
+      };
+      const games = [...draftRecords.games];
+      games[gameIndex] = nextGame;
+      setDraftRecords({ ...draftRecords, games: groupGames(games) });
+      setNotice(
+        `“${currentGame.name}” moved to In Progress. Save to JSON when you’re ready to write it.`,
+      );
+      return;
+    }
+  }
+
+  function handleDropToSection(
+    dragData: DragData,
+    targetSection: GameStatus | "backlog",
+  ) {
+    if (!draftRecords) return;
+    const game = draftRecords.games.find((g) => g.name === dragData.gameName);
+    if (!game) return;
+    if (dragData.sourceStatus === targetSection) return;
+
+    if (targetSection === "backlog") {
+      moveGameToBacklog(game);
+      return;
+    }
+
+    if (targetSection === "in_progress") {
+      moveGameToInProgress(game, dragData.playthroughIndex);
+      return;
+    }
+
+    if (targetSection === "completed") {
+      if (dragData.sourceStatus === "backlog") {
+        setDialog({
+          kind: "add-playthrough",
+          titleName: game.name,
+          initialStatus: "completed",
+        });
+      } else {
+        openEditPlaythrough(
+          game,
+          dragData.playthroughIndex ?? 0,
+          dragData.sourceStatus,
+          "completed",
+        );
+      }
+      return;
+    }
+
+    if (targetSection === "abandoned") {
+      if (dragData.sourceStatus === "backlog") {
+        setDialog({
+          kind: "add-playthrough",
+          titleName: game.name,
+          initialStatus: "abandoned",
+        });
+      } else {
+        openEditPlaythrough(
+          game,
+          dragData.playthroughIndex ?? 0,
+          dragData.sourceStatus,
+          "abandoned",
+        );
+      }
+      return;
+    }
   }
 
   function openAddTitle() {
@@ -1468,7 +1764,38 @@ function App() {
           <div className="progress-abandoned-column">
             <section
               aria-labelledby="in-progress-title"
-              className="library-section in-progress-section"
+              className={`library-section in-progress-section ${
+                dragOverSection === "in_progress" ? "section-drag-over" : ""
+              }`}
+              onDragEnter={(event) => {
+                event.preventDefault();
+                setDragOverSection("in_progress");
+              }}
+              onDragLeave={(event) => {
+                if (
+                  !event.currentTarget.contains(event.relatedTarget as Node)
+                ) {
+                  setDragOverSection((current) =>
+                    current === "in_progress" ? null : current,
+                  );
+                }
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragOverSection(null);
+                let payload: DragData | null = null;
+                try {
+                  const raw = event.dataTransfer.getData("application/json");
+                  if (raw) payload = JSON.parse(raw);
+                } catch {}
+                if (payload && payload.sourceStatus !== "in_progress") {
+                  handleDropToSection(payload, "in_progress");
+                }
+              }}
             >
               <div className="section-heading">
                 <div>
@@ -1500,18 +1827,11 @@ function App() {
                         })
                       }
                       onDeletePlaythrough={deletePlaythrough}
+                      onDropToSection={handleDropToSection}
                       onEditPlaythrough={(game, playthroughIndex, status) =>
                         openEditPlaythrough(game, playthroughIndex, status)
                       }
                       onEditTitle={openEditTitle}
-                      onMove={(game, playthroughIndex, status, targetStatus) =>
-                        openEditPlaythrough(
-                          game,
-                          playthroughIndex,
-                          status,
-                          targetStatus,
-                        )
-                      }
                       onReorder={reorderCompleted}
                       options={options}
                     />
@@ -1535,7 +1855,38 @@ function App() {
 
             <section
               aria-labelledby="abandoned-title"
-              className="library-section abandoned-section"
+              className={`library-section abandoned-section ${
+                dragOverSection === "abandoned" ? "section-drag-over" : ""
+              }`}
+              onDragEnter={(event) => {
+                event.preventDefault();
+                setDragOverSection("abandoned");
+              }}
+              onDragLeave={(event) => {
+                if (
+                  !event.currentTarget.contains(event.relatedTarget as Node)
+                ) {
+                  setDragOverSection((current) =>
+                    current === "abandoned" ? null : current,
+                  );
+                }
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragOverSection(null);
+                let payload: DragData | null = null;
+                try {
+                  const raw = event.dataTransfer.getData("application/json");
+                  if (raw) payload = JSON.parse(raw);
+                } catch {}
+                if (payload && payload.sourceStatus !== "abandoned") {
+                  handleDropToSection(payload, "abandoned");
+                }
+              }}
             >
               <div className="section-heading">
                 <div>
@@ -1569,18 +1920,11 @@ function App() {
                         })
                       }
                       onDeletePlaythrough={deletePlaythrough}
+                      onDropToSection={handleDropToSection}
                       onEditPlaythrough={(game, playthroughIndex, status) =>
                         openEditPlaythrough(game, playthroughIndex, status)
                       }
                       onEditTitle={openEditTitle}
-                      onMove={(game, playthroughIndex, status, targetStatus) =>
-                        openEditPlaythrough(
-                          game,
-                          playthroughIndex,
-                          status,
-                          targetStatus,
-                        )
-                      }
                       onReorder={reorderCompleted}
                       options={options}
                     />
@@ -1603,7 +1947,36 @@ function App() {
 
           <section
             aria-labelledby="backlog-title"
-            className="library-section backlog-section"
+            className={`library-section backlog-section ${
+              dragOverSection === "backlog" ? "section-drag-over" : ""
+            }`}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setDragOverSection("backlog");
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                setDragOverSection((current) =>
+                  current === "backlog" ? null : current,
+                );
+              }
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragOverSection(null);
+              let payload: DragData | null = null;
+              try {
+                const raw = event.dataTransfer.getData("application/json");
+                if (raw) payload = JSON.parse(raw);
+              } catch {}
+              if (payload && payload.sourceStatus !== "backlog") {
+                handleDropToSection(payload, "backlog");
+              }
+            }}
           >
             <div className="section-heading">
               <div>
@@ -1633,6 +2006,7 @@ function App() {
                     game={game}
                     key={`backlog-${game.name}`}
                     listLength={backlogTitles.length}
+                    onDropToSection={handleDropToSection}
                     onEditTitle={openEditTitle}
                     onRemove={removeBacklogTitle}
                     onReorder={reorderBacklog}
@@ -1668,7 +2042,36 @@ function App() {
 
         <section
           aria-labelledby="completed-title"
-          className="library-section completed-section"
+          className={`library-section completed-section ${
+            dragOverSection === "completed" ? "section-drag-over" : ""
+          }`}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            setDragOverSection("completed");
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+              setDragOverSection((current) =>
+                current === "completed" ? null : current,
+              );
+            }
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragOverSection(null);
+            let payload: DragData | null = null;
+            try {
+              const raw = event.dataTransfer.getData("application/json");
+              if (raw) payload = JSON.parse(raw);
+            } catch {}
+            if (payload && payload.sourceStatus !== "completed") {
+              handleDropToSection(payload, "completed");
+            }
+          }}
         >
           <div className="section-heading">
             <div>
@@ -1707,18 +2110,11 @@ function App() {
                     })
                   }
                   onDeletePlaythrough={deletePlaythrough}
+                  onDropToSection={handleDropToSection}
                   onEditPlaythrough={(game, playthroughIndex, status) =>
                     openEditPlaythrough(game, playthroughIndex, status)
                   }
                   onEditTitle={openEditTitle}
-                  onMove={(game, playthroughIndex, status, targetStatus) =>
-                    openEditPlaythrough(
-                      game,
-                      playthroughIndex,
-                      status,
-                      targetStatus,
-                    )
-                  }
                   onReorder={reorderCompleted}
                   options={options}
                 />
@@ -1788,12 +2184,16 @@ function App() {
           initialStatus={
             dialog.kind === "edit-playthrough"
               ? dialog.initialStatus
-              : "in_progress"
+              : dialog.kind === "add-playthrough" && dialog.initialStatus
+                ? dialog.initialStatus
+                : "in_progress"
           }
           key={
             dialog.kind === "edit-playthrough"
               ? `${dialog.kind}-${dialog.titleName}-${dialog.playthroughIndex}-${dialog.initialStatus}`
-              : `${dialog.kind}-${dialog.kind === "new-title" ? "new" : dialog.titleName}`
+              : dialog.kind === "add-playthrough"
+                ? `${dialog.kind}-${dialog.titleName}-${dialog.initialStatus ?? "in_progress"}`
+                : `${dialog.kind}-new`
           }
           mode={
             dialog.kind === "add-playthrough" ? "new-playthrough" : dialog.kind

@@ -106,7 +106,7 @@ interface GameDialogProps {
   game?: Game;
   initialPlaythrough?: Playthrough;
   mode: "new-title" | "new-playthrough" | "edit-playthrough";
-  initialStatus: GameStatus;
+  initialStatus: GameStatus | "backlog";
   existingNames: string[];
   options: OptionsCatalog;
   onClose: () => void;
@@ -120,6 +120,7 @@ export type GameDialogResult =
       name?: string;
       playthrough: Playthrough;
       rating?: number;
+      clearRating?: boolean;
       fieldsToClear: string[];
     };
 
@@ -135,31 +136,33 @@ export function GameDialog({
 }: GameDialogProps) {
   const [name, setName] = useState(game?.name ?? "");
   const [status, setStatus] = useState<GameStatus | "backlog">(initialStatus);
-  const isBacklog = mode === "new-title" && status === "backlog";
+  const isBacklog = status === "backlog";
   const [platforms, setPlatforms] = useState(
-    initialPlaythrough?.platforms ?? [],
+    initialPlaythrough?.platforms ?? game?.backlog?.platforms ?? [],
   );
   const [acquisitions, setAcquisitions] = useState(
-    initialPlaythrough?.acquisitions ?? [],
+    initialPlaythrough?.acquisitions ?? game?.backlog?.acquisitions ?? [],
   );
   const [started, setStarted] = useState(initialPlaythrough?.started ?? "");
   const [startedApproximate, setStartedApproximate] = useState(
     initialPlaythrough?.startedApproximate ?? false,
   );
   const [completed, setCompleted] = useState(
-    initialPlaythrough?.completed ?? "",
+    initialPlaythrough?.completed ??
+      (initialStatus === "completed" ? localToday() : ""),
   );
   const [completedApproximate, setCompletedApproximate] = useState(
     initialPlaythrough?.completedApproximate ?? false,
   );
   const [lastPlayed, setLastPlayed] = useState(
-    initialPlaythrough?.lastPlayed ?? "",
+    initialPlaythrough?.lastPlayed ??
+      (initialStatus === "abandoned" ? localToday() : ""),
   );
   const [lastPlayedApproximate, setLastPlayedApproximate] = useState(
     initialPlaythrough?.lastPlayedApproximate ?? false,
   );
   const [notes, setNotes] = useState(initialPlaythrough?.notes ?? "");
-  const [rating, setRating] = useState("");
+  const [rating, setRating] = useState(game?.rating?.toString() ?? "");
   const [error, setError] = useState("");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -230,7 +233,6 @@ export function GameDialog({
       return;
     }
     if (
-      mode === "new-title" &&
       playthroughStatus === "completed" &&
       numericRating !== undefined &&
       (!Number.isInteger(numericRating) ||
@@ -281,15 +283,20 @@ export function GameDialog({
         ? ["Completion notes"]
         : []),
     ];
-    const result = {
+
+    const clearRating =
+      playthroughStatus === "completed" &&
+      rating.trim() === "" &&
+      game?.rating !== undefined;
+
+    const result: GameDialogResult = {
       kind: "playthrough" as const,
       ...(mode === "new-title" ? { name: cleanName } : {}),
       playthrough: nextPlaythrough,
-      ...(mode === "new-title" &&
-      playthroughStatus === "completed" &&
-      numericRating !== undefined
+      ...(playthroughStatus === "completed" && numericRating !== undefined
         ? { rating: numericRating }
         : {}),
+      ...(clearRating ? { clearRating: true } : {}),
       fieldsToClear,
     };
     onSave(result);
@@ -297,10 +304,14 @@ export function GameDialog({
 
   const title =
     mode === "new-title"
-      ? "Add a game"
+      ? status === "backlog"
+        ? "Add to backlog"
+        : "Add a game"
       : mode === "new-playthrough"
         ? "Add playthrough"
-        : "Edit playthrough";
+        : status === "backlog"
+          ? "Move to backlog"
+          : "Edit playthrough";
 
   return (
     <div
@@ -356,13 +367,21 @@ export function GameDialog({
               onChange={(event) => {
                 const nextStatus = event.target.value as GameStatus | "backlog";
                 setStatus(nextStatus);
-                if (mode === "new-title" && nextStatus !== "completed") {
+                if (nextStatus !== "completed") {
                   setRating("");
+                }
+                if (nextStatus === "completed" && !completed) {
+                  setCompleted(localToday());
+                }
+                if (nextStatus === "abandoned" && !lastPlayed) {
+                  setLastPlayed(localToday());
                 }
               }}
               value={status}
             >
-              {mode === "new-title" && <option value="backlog">Backlog</option>}
+              {mode !== "new-playthrough" && (
+                <option value="backlog">Backlog</option>
+              )}
               <option value="in_progress">In Progress</option>
               <option value="completed">Completed</option>
               <option value="abandoned">Abandoned</option>
@@ -431,7 +450,7 @@ export function GameDialog({
             </label>
           )}
 
-          {!isBacklog && status === "completed" && mode === "new-title" && (
+          {!isBacklog && status === "completed" && (
             <label className="field rating-input">
               <span>
                 Overall rating <small>Optional · 1–10</small>
@@ -467,7 +486,9 @@ export function GameDialog({
                   : "Add game"
                 : mode === "new-playthrough"
                   ? "Add playthrough"
-                  : "Save changes"}
+                  : status === "backlog"
+                    ? "Move to backlog"
+                    : "Save changes"}
             </button>
           </div>
         </form>

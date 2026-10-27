@@ -580,12 +580,23 @@ p {
   background: var(--status-hover);
 }
 
-.ranked-game[draggable="true"] {
+.game-card[draggable="true"] {
   cursor: grab;
 }
 
-.ranked-game[draggable="true"]:active {
+.game-card[draggable="true"]:active {
   cursor: grabbing;
+}
+
+.game-card.is-dragging {
+  opacity: 0.4;
+}
+
+.library-section.section-drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background-color: var(--surface-subtle);
+  border-radius: 8px;
 }
 
 .rank-controls {
