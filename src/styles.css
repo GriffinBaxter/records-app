@@ -732,10 +732,9 @@ p {
 }
 
 .game-title-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -748,8 +747,8 @@ p {
 }
 
 .game-title-row h3 {
-  min-width: min(100%, 12rem);
-  flex: 1 1 12rem;
+  min-width: 0;
+  flex: 1 1 auto;
   overflow-wrap: break-word;
   margin: 0;
   color: #273128;
