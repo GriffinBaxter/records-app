@@ -423,7 +423,7 @@ function GameCard({
               onClick={() => onReorder(rank, rank - 1)}
               type="button"
             >
-              ↑
+              ▲
             </button>
             <button
               aria-label={`Move ${game.name} down`}
@@ -432,7 +432,7 @@ function GameCard({
               onClick={() => onReorder(rank, rank + 1)}
               type="button"
             >
-              ↓
+              ▼
             </button>
           </div>
         </div>
@@ -688,7 +688,7 @@ function BacklogCard({
             onClick={() => onReorder(rank, rank - 1)}
             type="button"
           >
-            ↑
+            ▲
           </button>
           <button
             aria-label={`Move ${game.name} down`}
@@ -697,7 +697,7 @@ function BacklogCard({
             onClick={() => onReorder(rank, rank + 1)}
             type="button"
           >
-            ↓
+            ▼
           </button>
         </div>
       </div>

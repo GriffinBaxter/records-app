@@ -600,11 +600,11 @@ p {
 }
 
 .rank-controls {
-  width: 48px;
+  width: 60px;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .rank-number {
@@ -694,6 +694,7 @@ p {
 .rank-arrows {
   display: flex;
   flex-direction: column;
+  gap: 4px;
   opacity: 0.65;
   transition: opacity 120ms ease;
 }
@@ -704,21 +705,26 @@ p {
 }
 
 .rank-arrow {
-  width: 19px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: #718173;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
 .rank-arrow:hover:not(:disabled) {
   color: var(--accent);
+  background: var(--surface-quiet);
 }
 
 .rank-arrow:disabled {
@@ -2098,7 +2104,7 @@ p {
   }
 
   .ranked-game {
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: 84px minmax(0, 1fr);
   }
 
   .ranked-game:has(.rank-editor) {
@@ -2106,10 +2112,10 @@ p {
   }
 
   .rank-controls {
-    width: 31px;
+    width: 80px;
     grid-column: 1;
     grid-row: 1;
-    gap: 0;
+    gap: 6px;
     padding-top: 2px;
   }
 
@@ -2225,6 +2231,30 @@ p {
 
   .catalog-add {
     padding: 10px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 960px) {
+  .rank-controls {
+    width: 80px;
+    gap: 6px;
+  }
+
+  .rank-arrows {
+    opacity: 1;
+    gap: 8px;
+  }
+
+  .rank-arrow {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--surface-quiet);
+    font-size: 17px;
+  }
+
+  .rank-arrow:disabled {
+    background: transparent;
   }
 }
 
