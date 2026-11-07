@@ -1,0 +1,942 @@
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import {
+  downloadDataArchive,
+  loadRecords,
+  saveOptions,
+  saveRecords,
+} from "./api";
+import type { GameDialogResult } from "./GameDialog";
+import type {
+  BacklogDetails,
+  Game,
+  GameStatus,
+  GameData,
+  OptionsCatalog,
+} from "../shared/types";
+import type {
+  DialogState,
+  DragData,
+  GameLocation,
+  LibraryCategory,
+} from "./library-types";
+import {
+  defaultPlaythrough,
+  dateOrder,
+  groupGames,
+  sameJsonValue,
+} from "./library-utils";
+
+type ThemePreference = "auto" | "light" | "dark";
+const THEME_STORAGE_KEY = "records-theme";
+
+function getStoredThemePreference(): ThemePreference {
+  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  return stored === "light" || stored === "dark" ? stored : "auto";
+}
+
+export function useLibraryController() {
+  const [records, setRecords] = useState<GameData | null>(null);
+  const [draftRecords, setDraftRecords] = useState<GameData | null>(null);
+  const [options, setOptions] = useState<OptionsCatalog | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [platformFilter, setPlatformFilter] = useState("");
+  const [acquisitionFilter, setAcquisitionFilter] = useState("");
+  const [activeCategory, setActiveCategory] =
+    useState<LibraryCategory>("in_progress");
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [dragOverSection, setDragOverSection] = useState<string | null>(null);
+  const [showCatalogDialog, setShowCatalogDialog] = useState(false);
+  const [themePreference, setThemePreference] = useState<ThemePreference>(
+    getStoredThemePreference,
+  );
+
+  useLayoutEffect(() => {
+    const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      document.documentElement.dataset.theme =
+        themePreference === "auto"
+          ? systemTheme.matches
+            ? "dark"
+            : "light"
+          : themePreference;
+    };
+    applyTheme();
+    window.localStorage.setItem(THEME_STORAGE_KEY, themePreference);
+    if (themePreference === "auto") {
+      systemTheme.addEventListener("change", applyTheme);
+      return () => systemTheme.removeEventListener("change", applyTheme);
+    }
+  }, [themePreference]);
+
+  useEffect(() => {
+    function clearDragHighlight() {
+      setDragOverSection(null);
+    }
+    window.addEventListener("dragend", clearDragHighlight);
+    window.addEventListener("drop", clearDragHighlight);
+    return () => {
+      window.removeEventListener("dragend", clearDragHighlight);
+      window.removeEventListener("drop", clearDragHighlight);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    loadRecords()
+      .then((response) => {
+        if (active) {
+          setRecords(response.records);
+          setDraftRecords(response.records);
+          setOptions(response.options);
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Game data could not be loaded.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasUnsavedChanges = useMemo(
+    () =>
+      Boolean(records && draftRecords && !sameJsonValue(records, draftRecords)),
+    [records, draftRecords],
+  );
+  const completedTitles =
+    draftRecords?.games.filter((game) =>
+      game.playthroughs.some(
+        (playthrough) => playthrough.status === "completed",
+      ),
+    ) ?? [];
+  const backlogTitles =
+    draftRecords?.games.filter((game) => game.playthroughs.length === 0) ?? [];
+
+  function saveTitle(
+    titleName: string,
+    name: string,
+    rating?: number,
+    backlog?: BacklogDetails,
+  ): boolean {
+    if (!draftRecords) {
+      return false;
+    }
+    const duplicate = draftRecords.games.some(
+      (game) =>
+        game.name.toLowerCase() === name.toLowerCase() &&
+        game.name !== titleName,
+    );
+    if (duplicate) {
+      setError(`A game named “${name}” already exists.`);
+      return false;
+    }
+    const games = draftRecords.games.map((game) => {
+      if (game.name !== titleName) {
+        return game;
+      }
+      const updated: Game = { ...game, name };
+      delete updated.rating;
+      if (rating !== undefined) {
+        updated.rating = rating;
+      }
+      if (backlog) {
+        updated.backlog = backlog;
+      }
+      return updated;
+    });
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
+    setDialog(null);
+    setError("");
+    setNotice("Game updated. Save to JSON when you’re ready to write it.");
+    return true;
+  }
+
+  function savePlaythrough(result: GameDialogResult): boolean {
+    if (!draftRecords || !dialog || dialog.kind === "title") {
+      return false;
+    }
+    if (dialog.kind === "new-title") {
+      const name = result.name?.trim() ?? "";
+      if (!name) {
+        setError("Enter a game name.");
+        return false;
+      }
+      if (
+        draftRecords.games.some(
+          (game) => game.name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        setError(`A game named “${name}” already exists.`);
+        return false;
+      }
+      if (result.kind === "backlog") {
+        const game: Game = {
+          name,
+          playthroughs: [],
+          backlog: result.backlog,
+        };
+        setDraftRecords({
+          ...draftRecords,
+          games: groupGames([...draftRecords.games, game]),
+        });
+        setDialog(null);
+        setError("");
+        setNotice(
+          "Game added to backlog. Save to JSON when you’re ready to write it.",
+        );
+        return true;
+      }
+      const game: Game = {
+        name,
+        playthroughs: [result.playthrough],
+        ...(result.rating !== undefined ? { rating: result.rating } : {}),
+      };
+      setDraftRecords({
+        ...draftRecords,
+        games: groupGames([...draftRecords.games, game]),
+      });
+      setDialog(null);
+      setError("");
+      setNotice("Game added. Save to JSON when you’re ready to write it.");
+      return true;
+    }
+
+    const gameIndex = draftRecords.games.findIndex(
+      (game) => game.name === dialog.titleName,
+    );
+    if (gameIndex < 0) {
+      setError("That game could not be found in the current draft.");
+      return false;
+    }
+    const currentGame = draftRecords.games[gameIndex];
+
+    const targetRank =
+      dialog.kind === "add-playthrough" || dialog.kind === "edit-playthrough"
+        ? dialog.targetRank
+        : undefined;
+
+    if (result.kind === "backlog") {
+      const fields: string[] = [];
+      if (currentGame.playthroughs.length > 0) {
+        fields.push(
+          `${currentGame.playthroughs.length} playthrough${
+            currentGame.playthroughs.length > 1 ? "s" : ""
+          } (${currentGame.playthroughs
+            .map((p) => p.status.replace("_", " "))
+            .join(", ")})`,
+        );
+      }
+      if (currentGame.rating !== undefined) {
+        fields.push(`Overall rating (${currentGame.rating}/10)`);
+      }
+      if (
+        fields.length > 0 &&
+        !window.confirm(
+          `Moving “${currentGame.name}” to Backlog will remove:\n\n${fields
+            .map((field) => `• ${field}`)
+            .join("\n")}\n\nContinue?`,
+        )
+      ) {
+        return false;
+      }
+
+      const nextGame: Game = {
+        name: currentGame.name,
+        playthroughs: [],
+        backlog: result.backlog,
+      };
+      const otherGames = draftRecords.games.filter(
+        (g) => g.name !== currentGame.name,
+      );
+      let nextGames: Game[];
+      if (targetRank !== undefined) {
+        const currentBacklog = otherGames.filter(
+          (g) => g.playthroughs.length === 0,
+        );
+        const insertIndex = Math.min(
+          Math.max(0, targetRank),
+          currentBacklog.length,
+        );
+        currentBacklog.splice(insertIndex, 0, nextGame);
+        const nonBacklog = otherGames.filter((g) => g.playthroughs.length > 0);
+        nextGames = groupGames([...nonBacklog, ...currentBacklog]);
+      } else {
+        const games = [...draftRecords.games];
+        games[gameIndex] = nextGame;
+        nextGames = groupGames(games);
+      }
+      setDraftRecords({ ...draftRecords, games: nextGames });
+      setDialog(null);
+      setError("");
+      setNotice(
+        `“${currentGame.name}” moved to Backlog. Save to JSON when you’re ready to write it.`,
+      );
+      return true;
+    }
+
+    const playthroughs = [...currentGame.playthroughs];
+    let keptIndex: number;
+    if (dialog.kind === "edit-playthrough") {
+      keptIndex = dialog.playthroughIndex;
+      if (keptIndex < 0 || keptIndex >= playthroughs.length) {
+        setError("That playthrough could not be found in the current draft.");
+        return false;
+      }
+      playthroughs[keptIndex] = result.playthrough;
+    } else {
+      playthroughs.push(result.playthrough);
+      keptIndex = playthroughs.length - 1;
+    }
+
+    const deletedRuns =
+      result.playthrough.status === "abandoned" && playthroughs.length > 1
+        ? playthroughs.filter((_, index) => index !== keptIndex)
+        : [];
+    const nextPlaythroughs =
+      deletedRuns.length > 0 ? [result.playthrough] : playthroughs;
+    const clearsRating =
+      currentGame.rating !== undefined &&
+      !nextPlaythroughs.some(
+        (playthrough) => playthrough.status === "completed",
+      );
+    const fields = [
+      ...result.fieldsToClear,
+      ...deletedRuns.map(
+        (playthrough) =>
+          `Other ${playthrough.status.replace("_", " ")} playthrough${
+            playthrough.started ? ` started ${playthrough.started}` : ""
+          }`,
+      ),
+      ...(clearsRating ? ["Overall rating"] : []),
+    ];
+    if (
+      fields.length > 0 &&
+      !window.confirm(
+        `Saving this change will remove:\n\n${fields.map((field) => `• ${field}`).join("\n")}\n\nContinue?`,
+      )
+    ) {
+      return false;
+    }
+
+    const nextGame: Game = {
+      ...currentGame,
+      playthroughs: nextPlaythroughs,
+      ...(result.rating !== undefined ? { rating: result.rating } : {}),
+      ...(result.clearRating || clearsRating ? { rating: undefined } : {}),
+    };
+    delete nextGame.backlog;
+
+    const otherGames = draftRecords.games.filter(
+      (g) => g.name !== currentGame.name,
+    );
+    let nextGames: Game[];
+    if (
+      targetRank !== undefined &&
+      nextPlaythroughs.some((p) => p.status === "completed")
+    ) {
+      const currentCompleted = otherGames.filter((g) =>
+        g.playthroughs.some((p) => p.status === "completed"),
+      );
+      const insertIndex = Math.min(
+        Math.max(0, targetRank),
+        currentCompleted.length,
+      );
+      currentCompleted.splice(insertIndex, 0, nextGame);
+      const nonCompleted = otherGames.filter(
+        (g) => !g.playthroughs.some((p) => p.status === "completed"),
+      );
+      nextGames = groupGames([...currentCompleted, ...nonCompleted]);
+    } else {
+      const games = [...draftRecords.games];
+      games[gameIndex] = nextGame;
+      nextGames = groupGames(games);
+    }
+
+    setDraftRecords({ ...draftRecords, games: nextGames });
+    setDialog(null);
+    setError("");
+    setNotice(
+      deletedRuns.length > 0
+        ? "Abandoned playthrough saved in the draft. Save to JSON when you’re ready to write it."
+        : "Playthrough updated. Save to JSON when you’re ready to write it.",
+    );
+    return true;
+  }
+
+  function deletePlaythrough(
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+    runNumber: number,
+  ) {
+    if (!draftRecords) {
+      return;
+    }
+    const nextPlaythroughs = game.playthroughs.filter(
+      (_, index) => index !== playthroughIndex,
+    );
+    const removesRating =
+      game.rating !== undefined &&
+      status === "completed" &&
+      !nextPlaythroughs.some(
+        (playthrough) => playthrough.status === "completed",
+      );
+    const removesTitle = nextPlaythroughs.length === 0;
+    const warning = [
+      `Delete playthrough ${runNumber} of “${game.name}”?`,
+      ...(removesTitle
+        ? [
+            "This is the title’s last playthrough; the title will also be removed.",
+          ]
+        : []),
+      ...(removesRating
+        ? [
+            "This is its last completed run; the overall rating will be removed.",
+          ]
+        : []),
+    ].join("\n\n");
+    if (!window.confirm(warning)) {
+      return;
+    }
+    const games = removesTitle
+      ? draftRecords.games.filter((entry) => entry.name !== game.name)
+      : draftRecords.games.map((entry) =>
+          entry.name === game.name
+            ? {
+                ...entry,
+                playthroughs: nextPlaythroughs,
+                ...(removesRating ? { rating: undefined } : {}),
+              }
+            : entry,
+        );
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
+    setNotice(
+      "Playthrough removed from the draft. Save to JSON to confirm the deletion.",
+    );
+  }
+
+  function reorderCompleted(sourceIndex: number, targetIndex: number) {
+    setDragOverSection(null);
+    if (
+      !draftRecords ||
+      sourceIndex < 0 ||
+      targetIndex < 0 ||
+      sourceIndex >= completedTitles.length ||
+      targetIndex >= completedTitles.length ||
+      sourceIndex === targetIndex
+    ) {
+      return;
+    }
+    const reordered = [...completedTitles];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    const games = [...draftRecords.games];
+    games.splice(0, completedTitles.length, ...reordered);
+    setDraftRecords({ ...draftRecords, games });
+    setNotice(
+      "Ranking updated in this draft. Save to JSON to keep the new order.",
+    );
+  }
+
+  function reorderBacklog(sourceIndex: number, targetIndex: number) {
+    setDragOverSection(null);
+    if (
+      !draftRecords ||
+      sourceIndex < 0 ||
+      targetIndex < 0 ||
+      sourceIndex >= backlogTitles.length ||
+      targetIndex >= backlogTitles.length ||
+      sourceIndex === targetIndex
+    ) {
+      return;
+    }
+    const reordered = [...backlogTitles];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    const games = [...draftRecords.games];
+    games.splice(
+      games.length - backlogTitles.length,
+      backlogTitles.length,
+      ...reordered,
+    );
+    setDraftRecords({ ...draftRecords, games });
+    setNotice(
+      "Backlog order updated in this draft. Save to JSON to keep the new order.",
+    );
+  }
+
+  function removeBacklogTitle(game: Game) {
+    if (!draftRecords || game.playthroughs.length !== 0) {
+      return;
+    }
+    if (!window.confirm(`Remove “${game.name}” from your backlog?`)) {
+      return;
+    }
+    setDraftRecords({
+      ...draftRecords,
+      games: draftRecords.games.filter((entry) => entry.name !== game.name),
+    });
+    setNotice(
+      "Game removed from the backlog draft. Save to JSON to confirm the deletion.",
+    );
+  }
+
+  async function handleSaveRecords() {
+    if (!draftRecords) {
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const response = await saveRecords(draftRecords);
+      setRecords(response.records);
+      setDraftRecords(response.records);
+      setNotice("Saved directly to Games/games-ranked.json.");
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Game data could not be saved.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDownloadData() {
+    if (!draftRecords) {
+      return;
+    }
+    const recordsToExport = draftRecords;
+    setExporting(true);
+    setError("");
+    try {
+      const { blob, filename } = await downloadDataArchive(recordsToExport);
+      setRecords(recordsToExport);
+      setDraftRecords((current) =>
+        sameJsonValue(current, recordsToExport) ? recordsToExport : current,
+      );
+
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      setNotice(`Downloaded ${filename}.`);
+    } catch (downloadError) {
+      setError(
+        downloadError instanceof Error
+          ? downloadError.message
+          : "The data ZIP could not be downloaded.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleSaveOptions(nextOptions: OptionsCatalog) {
+    const response = await saveOptions(nextOptions);
+    setOptions(response.options);
+    setNotice("Saved catalog to Games/game-options.json.");
+  }
+
+  function openEditTitle(game: Game) {
+    setDialog({ kind: "title", titleName: game.name });
+  }
+
+  function openEditPlaythrough(
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+    targetStatus: GameStatus | "backlog" = status,
+    targetRank?: number,
+  ) {
+    setDialog({
+      kind: "edit-playthrough",
+      titleName: game.name,
+      playthroughIndex,
+      initialStatus: targetStatus,
+      targetRank,
+    });
+  }
+
+  function moveGameToBacklog(
+    game: Game,
+    targetRank?: number,
+    sourcePlaythroughIndex = 0,
+  ) {
+    setDragOverSection(null);
+    if (!draftRecords) return;
+    const gameIndex = draftRecords.games.findIndex((g) => g.name === game.name);
+    if (gameIndex < 0) return;
+    const currentGame = draftRecords.games[gameIndex];
+    if (currentGame.playthroughs.length === 0 && currentGame.backlog) {
+      return;
+    }
+
+    const fields: string[] = [];
+    if (currentGame.playthroughs.length > 0) {
+      fields.push(
+        `${currentGame.playthroughs.length} playthrough${
+          currentGame.playthroughs.length > 1 ? "s" : ""
+        } (${currentGame.playthroughs
+          .map((p) => p.status.replace("_", " "))
+          .join(", ")})`,
+      );
+    }
+    if (currentGame.rating !== undefined) {
+      fields.push(`Overall rating (${currentGame.rating}/10)`);
+    }
+    if (
+      fields.length > 0 &&
+      !window.confirm(
+        `Moving “${currentGame.name}” to Backlog will remove:\n\n${fields
+          .map((field) => `• ${field}`)
+          .join("\n")}\n\nContinue?`,
+      )
+    ) {
+      return;
+    }
+
+    const firstRun = currentGame.playthroughs[sourcePlaythroughIndex];
+    const platforms = firstRun?.platforms?.length
+      ? [...firstRun.platforms]
+      : (options?.platforms.slice(0, 1).map((p) => p.key) ?? []);
+    const acquisitions = firstRun?.acquisitions?.length
+      ? [...firstRun.acquisitions]
+      : (options?.acquisitions.slice(0, 1).map((a) => a.key) ?? []);
+
+    const nextGame: Game = {
+      name: currentGame.name,
+      playthroughs: [],
+      backlog: {
+        platforms,
+        acquisitions,
+        ...(firstRun?.notes ? { notes: firstRun.notes } : {}),
+      },
+    };
+
+    const otherGames = draftRecords.games.filter(
+      (g) => g.name !== currentGame.name,
+    );
+    let nextGames: Game[];
+    if (targetRank !== undefined) {
+      const currentBacklog = otherGames.filter(
+        (g) => g.playthroughs.length === 0,
+      );
+      const insertIndex = Math.min(
+        Math.max(0, targetRank),
+        currentBacklog.length,
+      );
+      currentBacklog.splice(insertIndex, 0, nextGame);
+      const nonBacklog = otherGames.filter((g) => g.playthroughs.length > 0);
+      nextGames = groupGames([...nonBacklog, ...currentBacklog]);
+    } else {
+      const games = [...draftRecords.games];
+      games[gameIndex] = nextGame;
+      nextGames = groupGames(games);
+    }
+
+    setDraftRecords({ ...draftRecords, games: nextGames });
+    setNotice(
+      `“${currentGame.name}” moved to Backlog. Save to JSON when you’re ready to write it.`,
+    );
+  }
+
+  function handleDropToSection(
+    dragData: DragData,
+    targetSection: GameStatus | "backlog",
+    targetRank?: number,
+  ) {
+    setDragOverSection(null);
+    if (!draftRecords) return;
+    const game = draftRecords.games.find((g) => g.name === dragData.gameName);
+    if (!game) return;
+    if (dragData.sourceStatus === targetSection) return;
+
+    if (targetSection === "backlog") {
+      moveGameToBacklog(game, targetRank, dragData.playthroughIndex);
+      return;
+    }
+
+    if (targetSection === "in_progress") {
+      if (dragData.sourceStatus === "backlog") {
+        setDialog({
+          kind: "add-playthrough",
+          titleName: game.name,
+          initialStatus: "in_progress",
+        });
+      } else {
+        openEditPlaythrough(
+          game,
+          dragData.playthroughIndex ?? 0,
+          dragData.sourceStatus,
+          "in_progress",
+        );
+      }
+      return;
+    }
+
+    if (targetSection === "completed") {
+      if (dragData.sourceStatus === "backlog") {
+        setDialog({
+          kind: "add-playthrough",
+          titleName: game.name,
+          initialStatus: "completed",
+          targetRank,
+        });
+      } else {
+        openEditPlaythrough(
+          game,
+          dragData.playthroughIndex ?? 0,
+          dragData.sourceStatus,
+          "completed",
+          targetRank,
+        );
+      }
+      return;
+    }
+
+    if (targetSection === "abandoned") {
+      if (dragData.sourceStatus === "backlog") {
+        setDialog({
+          kind: "add-playthrough",
+          titleName: game.name,
+          initialStatus: "abandoned",
+        });
+      } else {
+        openEditPlaythrough(
+          game,
+          dragData.playthroughIndex ?? 0,
+          dragData.sourceStatus,
+          "abandoned",
+        );
+      }
+      return;
+    }
+  }
+
+  function openAddTitle() {
+    setDialog({ kind: "new-title" });
+  }
+
+  function selectCategory(category: LibraryCategory) {
+    if (category === activeCategory) {
+      return;
+    }
+    setActiveCategory(category);
+    window.scrollTo(0, 0);
+  }
+
+  function findLocations(status: GameStatus): GameLocation[] {
+    if (!draftRecords) {
+      return [];
+    }
+    const locations = draftRecords.games
+      .map((game, index) => {
+        const sortedRuns = game.playthroughs
+          .map((playthrough, runIndex) => ({ playthrough, index: runIndex }))
+          .sort((left, right) => {
+            const leftDate = dateOrder(left.playthrough.started);
+            const rightDate = dateOrder(right.playthrough.started);
+            if (leftDate === null) {
+              return rightDate === null ? left.index - right.index : 1;
+            }
+            if (rightDate === null) {
+              return -1;
+            }
+            return leftDate - rightDate || left.index - right.index;
+          })
+          .map((run, runOrder) => ({ ...run, runNumber: runOrder + 1 }));
+        const filteredRuns = sortedRuns.filter(({ playthrough }) => {
+          return (
+            playthrough.status === status &&
+            (!platformFilter ||
+              playthrough.platforms.includes(platformFilter)) &&
+            (!acquisitionFilter ||
+              playthrough.acquisitions.includes(acquisitionFilter))
+          );
+        });
+        const matchesName = game.name
+          .toLowerCase()
+          .includes(query.trim().toLowerCase());
+        if (!matchesName || filteredRuns.length === 0) {
+          return null;
+        }
+        return {
+          game,
+          index,
+          rank: completedTitles.findIndex(
+            (completedGame) => completedGame.name === game.name,
+          ),
+          status,
+          playthroughs: filteredRuns,
+        };
+      })
+      .filter((location): location is GameLocation => location !== null);
+
+    if (status === "completed") {
+      return locations.sort((left, right) => left.rank - right.rank);
+    }
+    if (status === "in_progress") {
+      return locations.sort((left, right) => {
+        const leftStarted = Math.min(
+          ...left.playthroughs
+            .map(({ playthrough }) => dateOrder(playthrough.started))
+            .filter((date): date is number => date !== null),
+        );
+        const rightStarted = Math.min(
+          ...right.playthroughs
+            .map(({ playthrough }) => dateOrder(playthrough.started))
+            .filter((date): date is number => date !== null),
+        );
+        if (!Number.isFinite(leftStarted)) {
+          return !Number.isFinite(rightStarted) ? left.index - right.index : 1;
+        }
+        if (!Number.isFinite(rightStarted)) {
+          return -1;
+        }
+        return leftStarted - rightStarted || left.index - right.index;
+      });
+    }
+    return locations.sort((left, right) => {
+      const leftLastPlayed = dateOrder(
+        left.playthroughs[0]?.playthrough.lastPlayed,
+        "end",
+      );
+      const rightLastPlayed = dateOrder(
+        right.playthroughs[0]?.playthrough.lastPlayed,
+        "end",
+      );
+      if (leftLastPlayed === null) {
+        return rightLastPlayed === null ? left.index - right.index : 1;
+      }
+      if (rightLastPlayed === null) {
+        return -1;
+      }
+      return rightLastPlayed - leftLastPlayed || left.index - right.index;
+    });
+  }
+
+  function findBacklogTitles(): Game[] {
+    const normalizedQuery = query.trim().toLowerCase();
+    return backlogTitles.filter(
+      (game) =>
+        game.backlog &&
+        game.name.toLowerCase().includes(normalizedQuery) &&
+        (!platformFilter || game.backlog.platforms.includes(platformFilter)) &&
+        (!acquisitionFilter ||
+          game.backlog.acquisitions.includes(acquisitionFilter)),
+    );
+  }
+
+  const inProgress = findLocations("in_progress");
+  const completed = findLocations("completed");
+  const abandoned = findLocations("abandoned");
+  const backlog = findBacklogTitles();
+  const hasActiveFilters = Boolean(
+    query.trim() || platformFilter || acquisitionFilter,
+  );
+  const inProgressTitleCount = (draftRecords?.games ?? []).filter((game) =>
+    game.playthroughs.some(
+      (playthrough) => playthrough.status === "in_progress",
+    ),
+  ).length;
+  const abandonedTitleCount = (draftRecords?.games ?? []).filter((game) =>
+    game.playthroughs.some((playthrough) => playthrough.status === "abandoned"),
+  ).length;
+  const backlogTitleCount = backlogTitles.length;
+  const matchingGameCount = new Set(
+    [...inProgress, ...completed, ...abandoned]
+      .map((location) => location.game.name)
+      .concat(backlog.map((game) => game.name)),
+  ).size;
+  const titleDialogGame =
+    dialog?.kind === "title"
+      ? draftRecords?.games.find((game) => game.name === dialog.titleName)
+      : undefined;
+  const playthroughDialogGame =
+    dialog && dialog.kind !== "new-title" && dialog.kind !== "title"
+      ? draftRecords?.games.find((game) => game.name === dialog.titleName)
+      : undefined;
+  const initialPlaythrough =
+    dialog?.kind === "edit-playthrough"
+      ? playthroughDialogGame?.playthroughs[dialog.playthroughIndex]
+      : dialog?.kind === "add-playthrough" && playthroughDialogGame
+        ? defaultPlaythrough(playthroughDialogGame)
+        : undefined;
+
+  return {
+    records,
+    draftRecords,
+    setDraftRecords,
+    options,
+    loading,
+    saving,
+    exporting,
+    error,
+    notice,
+    setNotice,
+    query,
+    setQuery,
+    platformFilter,
+    setPlatformFilter,
+    acquisitionFilter,
+    setAcquisitionFilter,
+    activeCategory,
+    dialog,
+    setDialog,
+    dragOverSection,
+    setDragOverSection,
+    showCatalogDialog,
+    setShowCatalogDialog,
+    themePreference,
+    setThemePreference,
+    hasUnsavedChanges,
+    completedTitles,
+    backlogTitles,
+    inProgress,
+    completed,
+    abandoned,
+    backlog,
+    hasActiveFilters,
+    inProgressTitleCount,
+    abandonedTitleCount,
+    backlogTitleCount,
+    matchingGameCount,
+    titleDialogGame,
+    playthroughDialogGame,
+    initialPlaythrough,
+    saveTitle,
+    savePlaythrough,
+    deletePlaythrough,
+    reorderCompleted,
+    reorderBacklog,
+    removeBacklogTitle,
+    handleSaveRecords,
+    handleDownloadData,
+    handleSaveOptions,
+    openEditTitle,
+    openEditPlaythrough,
+    handleDropToSection,
+    openAddTitle,
+    selectCategory,
+  };
+}

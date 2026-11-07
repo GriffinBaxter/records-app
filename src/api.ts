@@ -3,6 +3,7 @@ import type {
   OptionsCatalog,
   RecordsResponse,
 } from "../shared/types";
+import { throwApiResponseError } from "./api-response";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -12,23 +13,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
-  const payload: unknown = await response.json();
   if (!response.ok) {
-    if (
-      typeof payload === "object" &&
-      payload !== null &&
-      "error" in payload &&
-      typeof payload.error === "string"
-    ) {
-      const details =
-        "details" in payload && Array.isArray(payload.details)
-          ? ` ${payload.details.join(" ")}`
-          : "";
-      throw new Error(`${payload.error}${details}`);
-    }
-    throw new Error(`Request failed with status ${response.status}.`);
+    await throwApiResponseError(response);
   }
-  return payload as T;
+  return (await response.json()) as T;
 }
 
 export function loadRecords(): Promise<RecordsResponse> {
@@ -60,20 +48,7 @@ export async function downloadDataArchive(
     body: JSON.stringify(records),
   });
   if (!response.ok) {
-    const payload: unknown = await response.json();
-    if (
-      typeof payload === "object" &&
-      payload !== null &&
-      "error" in payload &&
-      typeof payload.error === "string"
-    ) {
-      const details =
-        "details" in payload && Array.isArray(payload.details)
-          ? ` ${payload.details.join(" ")}`
-          : "";
-      throw new Error(`${payload.error}${details}`);
-    }
-    throw new Error(`Request failed with status ${response.status}.`);
+    await throwApiResponseError(response);
   }
 
   const disposition = response.headers.get("content-disposition");
