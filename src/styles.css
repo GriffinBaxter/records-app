@@ -436,6 +436,10 @@ p {
   padding: 0 0 14px;
 }
 
+.category-tabs {
+  display: none;
+}
+
 .section-heading {
   min-height: 41px;
   display: flex;
@@ -857,13 +861,14 @@ p {
   font-weight: 700;
 }
 
-.completion-notes {
+.playthrough-note {
   margin: 8px 0 0;
   color: #39443b;
   font-size: 13px;
   line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .game-actions {
@@ -1528,7 +1533,7 @@ p {
 :root[data-theme="dark"] .intro-summary strong,
 :root[data-theme="dark"] .game-title-row h3,
 :root[data-theme="dark"] .game-dates,
-:root[data-theme="dark"] .completion-notes,
+:root[data-theme="dark"] .playthrough-note,
 :root[data-theme="dark"] .data-loss-dialog ul,
 :root[data-theme="dark"] .catalog-add-title {
   color: var(--ink);
@@ -1860,6 +1865,55 @@ p {
   }
 }
 
+@media (max-width: 982px) {
+  .category-tabs {
+    position: sticky;
+    z-index: 4;
+    top: 0;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin: 0 0 12px;
+    padding: 8px 0;
+    background: var(--canvas);
+    scrollbar-width: none;
+  }
+
+  .category-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .category-tabs button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-soft);
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 650;
+  }
+
+  .category-tabs button.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+  }
+
+  .library-columns[data-active-category="in_progress"]
+    .library-section:not(.in-progress-section),
+  .library-columns[data-active-category="backlog"]
+    .library-section:not(.backlog-section),
+  .library-columns[data-active-category="completed"]
+    .library-section:not(.completed-section),
+  .library-columns[data-active-category="abandoned"]
+    .library-section:not(.abandoned-section) {
+    display: none;
+  }
+}
+
 @media (min-width: 983px) and (max-width: 1335px) {
   .library-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2142,6 +2196,19 @@ p {
 
   .game-title-row h3 {
     font-size: 14px;
+  }
+
+  .game-title-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .title-actions {
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+
+  .field input[type="text"] {
+    font-size: 16px;
   }
 
   .game-actions {

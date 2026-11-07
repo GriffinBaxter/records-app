@@ -16,6 +16,7 @@ export interface Playthrough {
 export interface BacklogDetails {
   platforms: string[];
   acquisitions: string[];
+  notes?: string;
 }
 
 export interface Game {

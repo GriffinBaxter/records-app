@@ -27,6 +27,7 @@ export function TitleDialog({
   const [acquisitions, setAcquisitions] = useState(
     game.backlog?.acquisitions ?? [],
   );
+  const [notes, setNotes] = useState(game.backlog?.notes ?? "");
   const [error, setError] = useState("");
   const isBacklog = game.playthroughs.length === 0;
   const canRate = game.playthroughs.some(
@@ -36,6 +37,7 @@ export function TitleDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanName = name.trim();
+    const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
     const numericRating = rating.trim() === "" ? undefined : Number(rating);
     if (!cleanName) {
       setError("Enter a game name.");
@@ -72,7 +74,13 @@ export function TitleDialog({
       onSave(
         cleanName,
         numericRating,
-        isBacklog ? { platforms, acquisitions } : undefined,
+        isBacklog
+          ? {
+              platforms,
+              acquisitions,
+              ...(cleanNotes ? { notes: cleanNotes } : {}),
+            }
+          : undefined,
       )
     ) {
       onClose();
@@ -133,6 +141,17 @@ export function TitleDialog({
                 onChange={setAcquisitions}
                 selected={acquisitions}
               />
+              <label className="field">
+                <span>
+                  Notes <small>Optional</small>
+                </span>
+                <input
+                  onChange={(event) => setNotes(event.target.value)}
+                  placeholder="Add a note"
+                  type="text"
+                  value={notes}
+                />
+              </label>
             </>
           )}
           {canRate && (

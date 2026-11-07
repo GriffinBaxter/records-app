@@ -32,7 +32,11 @@
           "items": { "type": "string" }
         },
         "started": { "$ref": "#/$defs/dateValue" },
-        "startedApproximate": { "type": "boolean" }
+        "startedApproximate": { "type": "boolean" },
+        "notes": {
+          "type": "string",
+          "pattern": "^[^\\r\\n]*$"
+        }
       },
       "required": ["status", "platforms", "acquisitions"],
       "allOf": [
@@ -51,8 +55,7 @@
           "properties": {
             "status": { "const": "completed" },
             "completed": { "$ref": "#/$defs/dateValue" },
-            "completedApproximate": { "type": "boolean" },
-            "notes": { "type": "string" }
+            "completedApproximate": { "type": "boolean" }
           },
           "allOf": [
             {
@@ -76,6 +79,10 @@
           "type": "array",
           "minItems": 1,
           "items": { "type": "string" }
+        },
+        "notes": {
+          "type": "string",
+          "pattern": "^[^\\r\\n]*$"
         }
       },
       "required": ["platforms", "acquisitions"],

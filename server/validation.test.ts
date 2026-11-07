@@ -123,14 +123,10 @@ test("game validation checks registered options for abandoned playthroughs", () 
   );
 });
 
-test("game validation rejects status-incompatible fields", () => {
+test("notes are supported on every playthrough status and backlog entries", () => {
   const completedWithNotes = validData();
   completedWithNotes.games[0].playthroughs[0].notes = "Main story and DLC";
   assert.deepEqual(validateGameData(completedWithNotes, options).errors, []);
-
-  const data = validData();
-  data.games[0].playthroughs[0].lastPlayed = "2025";
-  assert.ok(validateGameData(data, options).errors.length > 0);
 
   const inProgressWithNotes = validData();
   const run = inProgressWithNotes.games
@@ -142,7 +138,24 @@ test("game validation rejects status-incompatible fields", () => {
     ?.playthroughs.find((playthrough) => playthrough.status === "in_progress");
   assert.ok(run);
   run.notes = "Main story";
+  assert.deepEqual(validateGameData(inProgressWithNotes, options).errors, []);
+
+  const backlogWithNotes = validData();
+  const backlog = backlogWithNotes.games.find(
+    (game) => game.playthroughs.length === 0,
+  );
+  assert.ok(backlog?.backlog);
+  backlog.backlog.notes = "Wait to play with a friend";
+  assert.deepEqual(validateGameData(backlogWithNotes, options).errors, []);
+
+  run.notes = "First line\nsecond line";
   assert.ok(validateGameData(inProgressWithNotes, options).errors.length > 0);
+});
+
+test("game validation rejects status-incompatible fields", () => {
+  const data = validData();
+  data.games[0].playthroughs[0].lastPlayed = "2025";
+  assert.ok(validateGameData(data, options).errors.length > 0);
 });
 
 test("approximate flags require their corresponding date values", () => {

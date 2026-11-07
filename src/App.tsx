@@ -46,6 +46,15 @@ export interface DragData {
   rank?: number;
 }
 
+type LibraryCategory = GameStatus | "backlog";
+
+const LIBRARY_CATEGORIES: { category: LibraryCategory; label: string }[] = [
+  { category: "in_progress", label: "In Progress" },
+  { category: "backlog", label: "Backlog" },
+  { category: "completed", label: "Completed" },
+  { category: "abandoned", label: "Abandoned" },
+];
+
 type DialogState =
   | { kind: "new-title" }
   | { kind: "title"; titleName: string }
@@ -251,6 +260,7 @@ function defaultPlaythrough(game: Game): Playthrough {
     acquisitions: [
       ...(source?.acquisitions ?? game.backlog?.acquisitions ?? []),
     ],
+    ...(game.backlog?.notes ? { notes: game.backlog.notes } : {}),
   };
 }
 
@@ -558,7 +568,9 @@ function GameCard({
                     </div>
                   )}
                   {playthrough.notes && (
-                    <p className="completion-notes">{playthrough.notes}</p>
+                    <p className="playthrough-note" title={playthrough.notes}>
+                      {playthrough.notes}
+                    </p>
                   )}
                 </div>
                 <div className="game-actions">
@@ -715,36 +727,43 @@ function BacklogCard({
           </div>
         </div>
         {backlog && (
-          <div className="tag-row">
-            {backlog.platforms.map((key) => (
-              <span
-                className="tag tag-platform"
-                key={`platform-${key}`}
-                style={badgeStyle(
-                  options.platforms.findIndex((option) => option.key === key),
-                  "platform",
-                )}
-              >
-                {options.platforms.find((option) => option.key === key)
-                  ?.label ?? key}
-              </span>
-            ))}
-            {backlog.acquisitions.map((key) => (
-              <span
-                className="tag"
-                key={`acquisition-${key}`}
-                style={badgeStyle(
-                  options.acquisitions.findIndex(
-                    (option) => option.key === key,
-                  ),
-                  "acquisition",
-                )}
-              >
-                {options.acquisitions.find((option) => option.key === key)
-                  ?.label ?? key}
-              </span>
-            ))}
-          </div>
+          <>
+            <div className="tag-row">
+              {backlog.platforms.map((key) => (
+                <span
+                  className="tag tag-platform"
+                  key={`platform-${key}`}
+                  style={badgeStyle(
+                    options.platforms.findIndex((option) => option.key === key),
+                    "platform",
+                  )}
+                >
+                  {options.platforms.find((option) => option.key === key)
+                    ?.label ?? key}
+                </span>
+              ))}
+              {backlog.acquisitions.map((key) => (
+                <span
+                  className="tag"
+                  key={`acquisition-${key}`}
+                  style={badgeStyle(
+                    options.acquisitions.findIndex(
+                      (option) => option.key === key,
+                    ),
+                    "acquisition",
+                  )}
+                >
+                  {options.acquisitions.find((option) => option.key === key)
+                    ?.label ?? key}
+                </span>
+              ))}
+            </div>
+            {backlog.notes && (
+              <p className="playthrough-note" title={backlog.notes}>
+                {backlog.notes}
+              </p>
+            )}
+          </>
         )}
         <div className="game-actions backlog-actions">
           <button
@@ -779,6 +798,8 @@ function App() {
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("");
   const [acquisitionFilter, setAcquisitionFilter] = useState("");
+  const [activeCategory, setActiveCategory] =
+    useState<LibraryCategory>("in_progress");
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const [showCatalogDialog, setShowCatalogDialog] = useState(false);
@@ -1308,7 +1329,11 @@ function App() {
     });
   }
 
-  function moveGameToBacklog(game: Game, targetRank?: number) {
+  function moveGameToBacklog(
+    game: Game,
+    targetRank?: number,
+    sourcePlaythroughIndex = 0,
+  ) {
     setDragOverSection(null);
     if (!draftRecords) return;
     const gameIndex = draftRecords.games.findIndex((g) => g.name === game.name);
@@ -1342,7 +1367,7 @@ function App() {
       return;
     }
 
-    const firstRun = currentGame.playthroughs[0];
+    const firstRun = currentGame.playthroughs[sourcePlaythroughIndex];
     const platforms = firstRun?.platforms?.length
       ? [...firstRun.platforms]
       : (options?.platforms.slice(0, 1).map((p) => p.key) ?? []);
@@ -1353,7 +1378,11 @@ function App() {
     const nextGame: Game = {
       name: currentGame.name,
       playthroughs: [],
-      backlog: { platforms, acquisitions },
+      backlog: {
+        platforms,
+        acquisitions,
+        ...(firstRun?.notes ? { notes: firstRun.notes } : {}),
+      },
     };
 
     const otherGames = draftRecords.games.filter(
@@ -1395,7 +1424,7 @@ function App() {
     if (dragData.sourceStatus === targetSection) return;
 
     if (targetSection === "backlog") {
-      moveGameToBacklog(game, targetRank);
+      moveGameToBacklog(game, targetRank, dragData.playthroughIndex);
       return;
     }
 
@@ -1458,6 +1487,14 @@ function App() {
 
   function openAddTitle() {
     setDialog({ kind: "new-title" });
+  }
+
+  function selectCategory(category: LibraryCategory) {
+    if (category === activeCategory) {
+      return;
+    }
+    setActiveCategory(category);
+    window.scrollTo(0, 0);
   }
 
   function findLocations(status: GameStatus): GameLocation[] {
@@ -1766,7 +1803,21 @@ function App() {
         </div>
       )}
 
-      <div className="library-columns">
+      <nav aria-label="Game categories" className="category-tabs">
+        {LIBRARY_CATEGORIES.map(({ category, label }) => (
+          <button
+            aria-current={activeCategory === category ? "page" : undefined}
+            className={activeCategory === category ? "active" : ""}
+            key={category}
+            onClick={() => selectCategory(category)}
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="library-columns" data-active-category={activeCategory}>
         <div className="library-left-column">
           <div className="progress-abandoned-column">
             <section
@@ -1774,6 +1825,7 @@ function App() {
               className={`library-section in-progress-section ${
                 dragOverSection === "in_progress" ? "section-drag-over" : ""
               }`}
+              data-category="in_progress"
               onDragEnter={(event) => {
                 event.preventDefault();
                 setDragOverSection("in_progress");
@@ -1865,6 +1917,7 @@ function App() {
               className={`library-section abandoned-section ${
                 dragOverSection === "abandoned" ? "section-drag-over" : ""
               }`}
+              data-category="abandoned"
               onDragEnter={(event) => {
                 event.preventDefault();
                 setDragOverSection("abandoned");
@@ -1957,6 +2010,7 @@ function App() {
             className={`library-section backlog-section ${
               dragOverSection === "backlog" ? "section-drag-over" : ""
             }`}
+            data-category="backlog"
             onDragEnter={(event) => {
               event.preventDefault();
               setDragOverSection("backlog");
@@ -2052,6 +2106,7 @@ function App() {
           className={`library-section completed-section ${
             dragOverSection === "completed" ? "section-drag-over" : ""
           }`}
+          data-category="completed"
           onDragEnter={(event) => {
             event.preventDefault();
             setDragOverSection("completed");

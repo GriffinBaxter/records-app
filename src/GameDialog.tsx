@@ -166,7 +166,9 @@ export function GameDialog({
   const [lastPlayedApproximate, setLastPlayedApproximate] = useState(
     initialPlaythrough?.lastPlayedApproximate ?? false,
   );
-  const [notes, setNotes] = useState(initialPlaythrough?.notes ?? "");
+  const [notes, setNotes] = useState(
+    initialPlaythrough?.notes ?? game?.backlog?.notes ?? "",
+  );
   const [rating, setRating] = useState(game?.rating?.toString() ?? "");
   const [error, setError] = useState("");
 
@@ -176,7 +178,7 @@ export function GameDialog({
     const cleanStarted = started.trim();
     const cleanCompleted = completed.trim();
     const cleanLastPlayed = lastPlayed.trim();
-    const cleanNotes = notes.trim();
+    const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
     const numericRating = rating.trim() === "" ? undefined : Number(rating);
     const playthroughStatus: GameStatus =
       status === "backlog" ? "in_progress" : status;
@@ -207,7 +209,11 @@ export function GameDialog({
       onSave({
         kind: "backlog",
         name: cleanName,
-        backlog: { platforms, acquisitions },
+        backlog: {
+          platforms,
+          acquisitions,
+          ...(cleanNotes ? { notes: cleanNotes } : {}),
+        },
       });
       return;
     }
@@ -272,9 +278,7 @@ export function GameDialog({
       cleanLastPlayed
         ? { lastPlayedApproximate: true }
         : {}),
-      ...(playthroughStatus === "completed" && cleanNotes
-        ? { notes: cleanNotes }
-        : {}),
+      ...(cleanNotes ? { notes: cleanNotes } : {}),
     };
 
     const fieldsToClear = [
@@ -283,9 +287,6 @@ export function GameDialog({
         : []),
       ...(playthroughStatus !== "abandoned" && cleanLastPlayed
         ? ["Last played date", "Last played approximate flag"]
-        : []),
-      ...(playthroughStatus !== "completed" && cleanNotes
-        ? ["Completion notes"]
         : []),
     ];
 
@@ -444,19 +445,17 @@ export function GameDialog({
             </div>
           )}
 
-          {!isBacklog && status === "completed" && (
-            <label className="field">
-              <span>
-                Completion notes <small>Optional</small>
-              </span>
-              <textarea
-                onChange={(event) => setNotes(event.target.value)}
-                placeholder="What did completing this run mean?"
-                rows={3}
-                value={notes}
-              />
-            </label>
-          )}
+          <label className="field">
+            <span>
+              Notes <small>Optional</small>
+            </span>
+            <input
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Add a note"
+              type="text"
+              value={notes}
+            />
+          </label>
 
           {!isBacklog && status === "completed" && (
             <label className="field rating-input">
