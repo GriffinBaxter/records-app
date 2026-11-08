@@ -7,7 +7,7 @@ import {
   initialMergeBacklogNote,
   initialMergeRating,
   mergeGames,
-  rankBacklogGames,
+  reorderGamesByName,
   updateGamePlaythroughs,
 } from "./library-utils";
 
@@ -146,7 +146,7 @@ test("either conflicting rating can be retained", () => {
   assert.equal(canonicalChoice.rating, 7);
 });
 
-test("backlog ranking is independent of playthrough record order", () => {
+test("backlog order follows the shared game array order", () => {
   const completedWithBacklog: Game = {
     name: "Completed title",
     playthroughs: [completedRun],
@@ -158,21 +158,19 @@ test("backlog ranking is independent of playthrough record order", () => {
     backlog,
   };
   const games = [completedWithBacklog, backlogOnly];
-  const reordered = rankBacklogGames(games, [
-    completedWithBacklog.name,
+  const reordered = reorderGamesByName(games, [
     backlogOnly.name,
+    completedWithBacklog.name,
   ]);
 
   assert.deepEqual(
     reordered.map((game) => game.name),
-    ["Completed title", "Backlog-only title"],
+    ["Backlog-only title", "Completed title"],
   );
-  assert.deepEqual(
-    backlogGames(reordered).map((game) => game.name),
-    ["Completed title", "Backlog-only title"],
-  );
-  assert.deepEqual(
-    completedGames(reordered).map((game) => game.name),
-    ["Completed title"],
-  );
+  assert.deepEqual(backlogGames(reordered), [
+    backlogOnly,
+    completedWithBacklog,
+  ]);
+  assert.deepEqual(completedGames(reordered), [completedWithBacklog]);
+  assert.equal("rank" in (reordered[1].backlog ?? {}), false);
 });

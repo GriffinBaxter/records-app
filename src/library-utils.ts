@@ -62,33 +62,20 @@ export function completedGames(games: Game[]): Game[] {
 }
 
 export function backlogGames(games: Game[]): Game[] {
-  return games
-    .map((game, index) => ({ game, index }))
-    .filter(({ game }) => Boolean(game.backlog))
-    .sort(
-      (left, right) =>
-        (left.game.backlog?.rank ?? left.index + 1) -
-          (right.game.backlog?.rank ?? right.index + 1) ||
-        left.index - right.index,
-    )
-    .map(({ game }) => game);
+  return games.filter((game) => Boolean(game.backlog));
 }
 
-export function rankBacklogGames(
+export function reorderGamesByName(
   games: Game[],
   orderedNames: string[],
 ): Game[] {
-  const ranks = new Map(orderedNames.map((name, index) => [name, index + 1]));
+  const selected = new Set(orderedNames);
+  const orderedGames = orderedNames
+    .map((name) => games.find((game) => game.name === name))
+    .filter((game): game is Game => game !== undefined);
+  let nextIndex = 0;
   return games.map((game) =>
-    game.backlog
-      ? {
-          ...game,
-          backlog: {
-            ...game.backlog,
-            rank: ranks.get(game.name) ?? game.backlog.rank,
-          },
-        }
-      : game,
+    selected.has(game.name) ? orderedGames[nextIndex++] : game,
   );
 }
 
@@ -144,12 +131,6 @@ export function mergeGames(
               ...(source.backlog?.acquisitions ?? []),
             ]),
           ],
-          ...(canonical.backlog?.rank !== undefined ||
-          source.backlog?.rank !== undefined
-            ? {
-                rank: canonical.backlog?.rank ?? source.backlog?.rank,
-              }
-            : {}),
           ...(backlogNotes ? { notes: backlogNotes } : {}),
         }
       : undefined;

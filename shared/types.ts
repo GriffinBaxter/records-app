@@ -17,7 +17,6 @@ export interface BacklogDetails {
   platforms: string[];
   acquisitions: string[];
   notes?: string;
-  rank?: number;
 }
 
 export interface Game {

@@ -267,7 +267,6 @@ test("backlog titles validate and preserve their owned platform and source", () 
     backlog: {
       platforms: [platformKey],
       acquisitions: [acquisitionKey],
-      rank: 42,
     },
   };
   data.games.push(backlogGame);
@@ -302,7 +301,6 @@ test("backlog entries allow runs and require nonempty registered selections", ()
     backlog: {
       platforms: [platformKey],
       acquisitions: [acquisitionKey],
-      rank: 3,
     },
   };
   const firstNonCompletedIndex = backlogWithRun.games.findIndex((game) =>

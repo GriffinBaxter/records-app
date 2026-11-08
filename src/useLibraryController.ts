@@ -26,7 +26,7 @@ import {
   completedGames,
   groupGames,
   mergeGames,
-  rankBacklogGames,
+  reorderGamesByName,
   sameJsonValue,
   updateGamePlaythroughs,
 } from "./library-utils";
@@ -162,12 +162,7 @@ export function useLibraryController() {
         updated.rating = rating;
       }
       if (backlog) {
-        updated.backlog = {
-          ...backlog,
-          ...(game.backlog?.rank !== undefined
-            ? { rank: game.backlog.rank }
-            : {}),
-        };
+        updated.backlog = backlog;
       }
       return updated;
     });
@@ -218,23 +213,9 @@ export function useLibraryController() {
       rating,
       backlogNotes || undefined,
     );
-    let games = draftRecords.games
+    const games = draftRecords.games
       .filter((game) => game.name !== source.name)
       .map((game) => (game.name === canonical.name ? merged : game));
-    const sourceBacklogRank = backlogTitles.findIndex(
-      (game) => game.name === source.name,
-    );
-    const backlogOrder = backlogTitles
-      .filter((game) => game.name !== source.name)
-      .map((game) => game.name);
-    if (merged.backlog && !backlogOrder.includes(merged.name)) {
-      backlogOrder.splice(
-        Math.min(Math.max(sourceBacklogRank, 0), backlogOrder.length),
-        0,
-        merged.name,
-      );
-    }
-    games = rankBacklogGames(games, backlogOrder);
     setDraftRecords({ ...draftRecords, games: groupGames(games) });
     setDialog(null);
     setError("");
@@ -272,15 +253,9 @@ export function useLibraryController() {
           playthroughs: [],
           backlog: result.backlog,
         };
-        const backlogOrder = [
-          ...backlogTitles.map((entry) => entry.name),
-          name,
-        ];
         setDraftRecords({
           ...draftRecords,
-          games: groupGames(
-            rankBacklogGames([...draftRecords.games, game], backlogOrder),
-          ),
+          games: groupGames([...draftRecords.games, game]),
         });
         setDialog(null);
         setError("");
@@ -321,16 +296,11 @@ export function useLibraryController() {
     if (result.kind === "backlog") {
       const nextGame: Game = {
         ...currentGame,
-        backlog: {
-          ...result.backlog,
-          ...(currentGame.backlog?.rank !== undefined
-            ? { rank: currentGame.backlog.rank }
-            : {}),
-        },
+        backlog: result.backlog,
       };
       const games = [...draftRecords.games];
       games[gameIndex] = nextGame;
-      const backlogOrder = backlogTitles
+      const orderedBacklogNames = backlogTitles
         .filter((game) => game.name !== currentGame.name)
         .map((game) => game.name);
       const existingRank = backlogTitles.findIndex(
@@ -340,12 +310,14 @@ export function useLibraryController() {
         existingRank >= 0
           ? existingRank
           : Math.min(
-              Math.max(0, targetRank ?? backlogOrder.length),
-              backlogOrder.length,
+              Math.max(0, targetRank ?? orderedBacklogNames.length),
+              orderedBacklogNames.length,
             );
-      backlogOrder.splice(insertAt, 0, currentGame.name);
-      const nextGames = groupGames(rankBacklogGames(games, backlogOrder));
-      setDraftRecords({ ...draftRecords, games: nextGames });
+      orderedBacklogNames.splice(insertAt, 0, currentGame.name);
+      setDraftRecords({
+        ...draftRecords,
+        games: groupGames(reorderGamesByName(games, orderedBacklogNames)),
+      });
       setDialog(null);
       setError("");
       setNotice(
@@ -405,33 +377,24 @@ export function useLibraryController() {
         ? undefined
         : (result.rating ?? currentGame.rating),
     );
-    const otherGames = draftRecords.games.filter(
-      (g) => g.name !== currentGame.name,
-    );
-    let nextGames: Game[];
+    let nextGames = [...draftRecords.games];
+    nextGames[gameIndex] = nextGame;
     if (
       targetRank !== undefined &&
       nextPlaythroughs.some((p) => p.status === "completed")
     ) {
-      const currentCompleted = otherGames.filter((g) =>
-        g.playthroughs.some((p) => p.status === "completed"),
+      const completedOrder = completedGames(nextGames)
+        .filter((game) => game.name !== nextGame.name)
+        .map((game) => game.name);
+      completedOrder.splice(
+        Math.min(Math.max(targetRank, 0), completedOrder.length),
+        0,
+        nextGame.name,
       );
-      const insertIndex = Math.min(
-        Math.max(0, targetRank),
-        currentCompleted.length,
-      );
-      currentCompleted.splice(insertIndex, 0, nextGame);
-      const nonCompleted = otherGames.filter(
-        (g) => !g.playthroughs.some((p) => p.status === "completed"),
-      );
-      nextGames = groupGames([...currentCompleted, ...nonCompleted]);
-    } else {
-      const games = [...draftRecords.games];
-      games[gameIndex] = nextGame;
-      nextGames = groupGames(games);
+      nextGames = reorderGamesByName(nextGames, completedOrder);
     }
 
-    setDraftRecords({ ...draftRecords, games: nextGames });
+    setDraftRecords({ ...draftRecords, games: groupGames(nextGames) });
     setDialog(null);
     setError("");
     setNotice(
@@ -509,8 +472,12 @@ export function useLibraryController() {
     const reordered = [...completedTitles];
     const [moved] = reordered.splice(sourceIndex, 1);
     reordered.splice(targetIndex, 0, moved);
-    const games = [...draftRecords.games];
-    games.splice(0, completedTitles.length, ...reordered);
+    const games = groupGames(
+      reorderGamesByName(
+        draftRecords.games,
+        reordered.map((game) => game.name),
+      ),
+    );
     setDraftRecords({ ...draftRecords, games });
     setNotice(
       "Ranking updated in this draft. Save to JSON to keep the new order.",
@@ -532,11 +499,15 @@ export function useLibraryController() {
     const reordered = [...backlogTitles];
     const [moved] = reordered.splice(sourceIndex, 1);
     reordered.splice(targetIndex, 0, moved);
-    const games = rankBacklogGames(
-      draftRecords.games,
-      reordered.map((game) => game.name),
-    );
-    setDraftRecords({ ...draftRecords, games });
+    setDraftRecords({
+      ...draftRecords,
+      games: groupGames(
+        reorderGamesByName(
+          draftRecords.games,
+          reordered.map((game) => game.name),
+        ),
+      ),
+    });
     setNotice(
       "Backlog order updated in this draft. Save to JSON to keep the new order.",
     );
@@ -549,7 +520,7 @@ export function useLibraryController() {
     if (!window.confirm(`Remove “${game.name}” from your backlog?`)) {
       return;
     }
-    let games =
+    const games =
       game.playthroughs.length === 0
         ? draftRecords.games.filter((entry) => entry.name !== game.name)
         : draftRecords.games.map((entry) => {
@@ -558,10 +529,6 @@ export function useLibraryController() {
             delete updated.backlog;
             return updated;
           });
-    const backlogOrder = backlogTitles
-      .filter((entry) => entry.name !== game.name)
-      .map((entry) => entry.name);
-    games = rankBacklogGames(games, backlogOrder);
     setDraftRecords({ ...draftRecords, games: groupGames(games) });
     setNotice(
       "Game removed from the backlog draft. Save to JSON to confirm the deletion.",
@@ -680,15 +647,18 @@ export function useLibraryController() {
     };
     const games = [...draftRecords.games];
     games[gameIndex] = nextGame;
-    const backlogOrder = backlogTitles.map((entry) => entry.name);
+    const orderedBacklogNames = backlogTitles
+      .filter((entry) => entry.name !== currentGame.name)
+      .map((entry) => entry.name);
     const insertAt = Math.min(
-      Math.max(0, targetRank ?? backlogOrder.length),
-      backlogOrder.length,
+      Math.max(0, targetRank ?? orderedBacklogNames.length),
+      orderedBacklogNames.length,
     );
-    backlogOrder.splice(insertAt, 0, currentGame.name);
-    const nextGames = groupGames(rankBacklogGames(games, backlogOrder));
-
-    setDraftRecords({ ...draftRecords, games: nextGames });
+    orderedBacklogNames.splice(insertAt, 0, currentGame.name);
+    setDraftRecords({
+      ...draftRecords,
+      games: groupGames(reorderGamesByName(games, orderedBacklogNames)),
+    });
     setNotice(
       `“${currentGame.name}” added to Backlog. Save to JSON when you’re ready to write it.`,
     );
