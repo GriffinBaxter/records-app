@@ -1,6 +1,7 @@
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
 import { TitleDialog } from "./TitleDialog";
+import { MergeReviewDialog } from "./MergeReviewDialog";
 import { LibrarySections } from "./LibrarySections";
 import { useLibraryController } from "./useLibraryController";
 import { LIBRARY_CATEGORIES } from "./library-types";
@@ -73,6 +74,8 @@ function App() {
     playthroughDialogGame,
     initialPlaythrough,
     saveTitle,
+    reviewMerge,
+    confirmMerge,
     savePlaythrough,
     deletePlaythrough,
     reorderCompleted,
@@ -310,7 +313,7 @@ function App() {
         </div>
       )}
 
-      {dialog && dialog.kind !== "title" && (
+      {dialog && dialog.kind !== "title" && dialog.kind !== "merge-review" && (
         <GameDialog
           game={playthroughDialogGame}
           initialPlaythrough={initialPlaythrough}
@@ -346,6 +349,17 @@ function App() {
           onSave={(name, rating, backlogDetails) =>
             saveTitle(dialog.titleName, name, rating, backlogDetails)
           }
+          onMerge={(name) => reviewMerge(dialog.titleName, name)}
+        />
+      )}
+      {dialog?.kind === "merge-review" && (
+        <MergeReviewDialog
+          canonical={draftRecords.games.find(
+            (game) => game.name === dialog.canonicalTitleName,
+          )!}
+          onCancel={() => setDialog(null)}
+          onConfirm={confirmMerge}
+          source={dialog.source}
         />
       )}
       {showCatalogDialog && (

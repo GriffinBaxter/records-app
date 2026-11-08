@@ -55,6 +55,115 @@ export function groupGames(games: Game[]): Game[] {
   ];
 }
 
+export function completedGames(games: Game[]): Game[] {
+  return games.filter((game) =>
+    game.playthroughs.some((playthrough) => playthrough.status === "completed"),
+  );
+}
+
+export function backlogGames(games: Game[]): Game[] {
+  return games
+    .map((game, index) => ({ game, index }))
+    .filter(({ game }) => Boolean(game.backlog))
+    .sort(
+      (left, right) =>
+        (left.game.backlog?.rank ?? left.index + 1) -
+          (right.game.backlog?.rank ?? right.index + 1) ||
+        left.index - right.index,
+    )
+    .map(({ game }) => game);
+}
+
+export function rankBacklogGames(
+  games: Game[],
+  orderedNames: string[],
+): Game[] {
+  const ranks = new Map(orderedNames.map((name, index) => [name, index + 1]));
+  return games.map((game) =>
+    game.backlog
+      ? {
+          ...game,
+          backlog: {
+            ...game.backlog,
+            rank: ranks.get(game.name) ?? game.backlog.rank,
+          },
+        }
+      : game,
+  );
+}
+
+export function updateGamePlaythroughs(
+  game: Game,
+  playthroughs: Playthrough[],
+  rating: number | undefined,
+): Game {
+  const updated: Game = { ...game, playthroughs };
+  if (rating === undefined) {
+    delete updated.rating;
+  } else {
+    updated.rating = rating;
+  }
+  return updated;
+}
+
+export function initialMergeBacklogNote(
+  canonicalNote: string | undefined,
+  sourceNote: string | undefined,
+): string {
+  if (canonicalNote && sourceNote && canonicalNote !== sourceNote) {
+    return "";
+  }
+  return canonicalNote || sourceNote || "";
+}
+
+export function initialMergeRating(
+  canonicalRating: number | undefined,
+  sourceRating: number | undefined,
+): number | undefined {
+  return canonicalRating ?? sourceRating;
+}
+
+export function mergeGames(
+  canonical: Game,
+  source: Game,
+  rating: number | undefined,
+  backlogNotes: string | undefined,
+): Game {
+  const backlog =
+    canonical.backlog || source.backlog
+      ? {
+          platforms: [
+            ...new Set([
+              ...(canonical.backlog?.platforms ?? []),
+              ...(source.backlog?.platforms ?? []),
+            ]),
+          ],
+          acquisitions: [
+            ...new Set([
+              ...(canonical.backlog?.acquisitions ?? []),
+              ...(source.backlog?.acquisitions ?? []),
+            ]),
+          ],
+          ...(canonical.backlog?.rank !== undefined ||
+          source.backlog?.rank !== undefined
+            ? {
+                rank: canonical.backlog?.rank ?? source.backlog?.rank,
+              }
+            : {}),
+          ...(backlogNotes ? { notes: backlogNotes } : {}),
+        }
+      : undefined;
+  const merged: Game = {
+    name: canonical.name,
+    playthroughs: [...canonical.playthroughs, ...source.playthroughs],
+    ...(backlog ? { backlog } : {}),
+  };
+  if (rating !== undefined) {
+    merged.rating = rating;
+  }
+  return merged;
+}
+
 export function defaultPlaythrough(game: Game): Playthrough {
   const dated = game.playthroughs
     .map((playthrough, index) => ({

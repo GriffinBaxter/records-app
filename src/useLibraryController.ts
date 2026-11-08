@@ -22,8 +22,13 @@ import type {
 import {
   defaultPlaythrough,
   dateOrder,
+  backlogGames,
+  completedGames,
   groupGames,
+  mergeGames,
+  rankBacklogGames,
   sameJsonValue,
+  updateGamePlaythroughs,
 } from "./library-utils";
 
 type ThemePreference = "auto" | "light" | "dark";
@@ -124,14 +129,10 @@ export function useLibraryController() {
       Boolean(records && draftRecords && !sameJsonValue(records, draftRecords)),
     [records, draftRecords],
   );
-  const completedTitles =
-    draftRecords?.games.filter((game) =>
-      game.playthroughs.some(
-        (playthrough) => playthrough.status === "completed",
-      ),
-    ) ?? [];
-  const backlogTitles =
-    draftRecords?.games.filter((game) => game.playthroughs.length === 0) ?? [];
+  const completedTitles = draftRecords
+    ? completedGames(draftRecords.games)
+    : [];
+  const backlogTitles = draftRecords ? backlogGames(draftRecords.games) : [];
 
   function saveTitle(
     titleName: string,
@@ -161,7 +162,12 @@ export function useLibraryController() {
         updated.rating = rating;
       }
       if (backlog) {
-        updated.backlog = backlog;
+        updated.backlog = {
+          ...backlog,
+          ...(game.backlog?.rank !== undefined
+            ? { rank: game.backlog.rank }
+            : {}),
+        };
       }
       return updated;
     });
@@ -172,8 +178,78 @@ export function useLibraryController() {
     return true;
   }
 
+  function reviewMerge(sourceTitleName: string, canonicalTitleName: string) {
+    if (!draftRecords) return;
+    const sourceGame = draftRecords.games.find(
+      (game) => game.name === sourceTitleName,
+    );
+    const canonicalGame = draftRecords.games.find(
+      (game) => game.name === canonicalTitleName,
+    );
+    if (!sourceGame || !canonicalGame || sourceGame === canonicalGame) {
+      setError("Both games must still exist to review their merge.");
+      return;
+    }
+    setDialog({
+      kind: "merge-review",
+      sourceTitleName,
+      canonicalTitleName,
+      source: sourceGame,
+    });
+    setError("");
+  }
+
+  function confirmMerge(rating: number | undefined, backlogNotes: string) {
+    if (!draftRecords || dialog?.kind !== "merge-review") return;
+    const canonical = draftRecords.games.find(
+      (game) => game.name === dialog.canonicalTitleName,
+    );
+    const source = draftRecords.games.find(
+      (game) => game.name === dialog.sourceTitleName,
+    );
+    if (!canonical || !source) {
+      setError("Both games must still exist to complete their merge.");
+      setDialog(null);
+      return;
+    }
+    const merged = mergeGames(
+      canonical,
+      source,
+      rating,
+      backlogNotes || undefined,
+    );
+    let games = draftRecords.games
+      .filter((game) => game.name !== source.name)
+      .map((game) => (game.name === canonical.name ? merged : game));
+    const sourceBacklogRank = backlogTitles.findIndex(
+      (game) => game.name === source.name,
+    );
+    const backlogOrder = backlogTitles
+      .filter((game) => game.name !== source.name)
+      .map((game) => game.name);
+    if (merged.backlog && !backlogOrder.includes(merged.name)) {
+      backlogOrder.splice(
+        Math.min(Math.max(sourceBacklogRank, 0), backlogOrder.length),
+        0,
+        merged.name,
+      );
+    }
+    games = rankBacklogGames(games, backlogOrder);
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
+    setDialog(null);
+    setError("");
+    setNotice(
+      `“${source.name}” merged into “${canonical.name}”. Save to JSON when you’re ready to write it.`,
+    );
+  }
+
   function savePlaythrough(result: GameDialogResult): boolean {
-    if (!draftRecords || !dialog || dialog.kind === "title") {
+    if (
+      !draftRecords ||
+      !dialog ||
+      dialog.kind === "title" ||
+      dialog.kind === "merge-review"
+    ) {
       return false;
     }
     if (dialog.kind === "new-title") {
@@ -196,9 +272,15 @@ export function useLibraryController() {
           playthroughs: [],
           backlog: result.backlog,
         };
+        const backlogOrder = [
+          ...backlogTitles.map((entry) => entry.name),
+          name,
+        ];
         setDraftRecords({
           ...draftRecords,
-          games: groupGames([...draftRecords.games, game]),
+          games: groupGames(
+            rankBacklogGames([...draftRecords.games, game], backlogOrder),
+          ),
         });
         setDialog(null);
         setError("");
@@ -237,60 +319,37 @@ export function useLibraryController() {
         : undefined;
 
     if (result.kind === "backlog") {
-      const fields: string[] = [];
-      if (currentGame.playthroughs.length > 0) {
-        fields.push(
-          `${currentGame.playthroughs.length} playthrough${
-            currentGame.playthroughs.length > 1 ? "s" : ""
-          } (${currentGame.playthroughs
-            .map((p) => p.status.replace("_", " "))
-            .join(", ")})`,
-        );
-      }
-      if (currentGame.rating !== undefined) {
-        fields.push(`Overall rating (${currentGame.rating}/10)`);
-      }
-      if (
-        fields.length > 0 &&
-        !window.confirm(
-          `Moving “${currentGame.name}” to Backlog will remove:\n\n${fields
-            .map((field) => `• ${field}`)
-            .join("\n")}\n\nContinue?`,
-        )
-      ) {
-        return false;
-      }
-
       const nextGame: Game = {
-        name: currentGame.name,
-        playthroughs: [],
-        backlog: result.backlog,
+        ...currentGame,
+        backlog: {
+          ...result.backlog,
+          ...(currentGame.backlog?.rank !== undefined
+            ? { rank: currentGame.backlog.rank }
+            : {}),
+        },
       };
-      const otherGames = draftRecords.games.filter(
-        (g) => g.name !== currentGame.name,
+      const games = [...draftRecords.games];
+      games[gameIndex] = nextGame;
+      const backlogOrder = backlogTitles
+        .filter((game) => game.name !== currentGame.name)
+        .map((game) => game.name);
+      const existingRank = backlogTitles.findIndex(
+        (game) => game.name === currentGame.name,
       );
-      let nextGames: Game[];
-      if (targetRank !== undefined) {
-        const currentBacklog = otherGames.filter(
-          (g) => g.playthroughs.length === 0,
-        );
-        const insertIndex = Math.min(
-          Math.max(0, targetRank),
-          currentBacklog.length,
-        );
-        currentBacklog.splice(insertIndex, 0, nextGame);
-        const nonBacklog = otherGames.filter((g) => g.playthroughs.length > 0);
-        nextGames = groupGames([...nonBacklog, ...currentBacklog]);
-      } else {
-        const games = [...draftRecords.games];
-        games[gameIndex] = nextGame;
-        nextGames = groupGames(games);
-      }
+      const insertAt =
+        existingRank >= 0
+          ? existingRank
+          : Math.min(
+              Math.max(0, targetRank ?? backlogOrder.length),
+              backlogOrder.length,
+            );
+      backlogOrder.splice(insertAt, 0, currentGame.name);
+      const nextGames = groupGames(rankBacklogGames(games, backlogOrder));
       setDraftRecords({ ...draftRecords, games: nextGames });
       setDialog(null);
       setError("");
       setNotice(
-        `“${currentGame.name}” moved to Backlog. Save to JSON when you’re ready to write it.`,
+        `“${currentGame.name}” added to Backlog. Save to JSON when you’re ready to write it.`,
       );
       return true;
     }
@@ -339,14 +398,13 @@ export function useLibraryController() {
       return false;
     }
 
-    const nextGame: Game = {
-      ...currentGame,
-      playthroughs: nextPlaythroughs,
-      ...(result.rating !== undefined ? { rating: result.rating } : {}),
-      ...(result.clearRating || clearsRating ? { rating: undefined } : {}),
-    };
-    delete nextGame.backlog;
-
+    const nextGame = updateGamePlaythroughs(
+      currentGame,
+      nextPlaythroughs,
+      result.clearRating || clearsRating
+        ? undefined
+        : (result.rating ?? currentGame.rating),
+    );
     const otherGames = draftRecords.games.filter(
       (g) => g.name !== currentGame.name,
     );
@@ -402,7 +460,7 @@ export function useLibraryController() {
       !nextPlaythroughs.some(
         (playthrough) => playthrough.status === "completed",
       );
-    const removesTitle = nextPlaythroughs.length === 0;
+    const removesTitle = nextPlaythroughs.length === 0 && !game.backlog;
     const warning = [
       `Delete playthrough ${runNumber} of “${game.name}”?`,
       ...(removesTitle
@@ -474,11 +532,9 @@ export function useLibraryController() {
     const reordered = [...backlogTitles];
     const [moved] = reordered.splice(sourceIndex, 1);
     reordered.splice(targetIndex, 0, moved);
-    const games = [...draftRecords.games];
-    games.splice(
-      games.length - backlogTitles.length,
-      backlogTitles.length,
-      ...reordered,
+    const games = rankBacklogGames(
+      draftRecords.games,
+      reordered.map((game) => game.name),
     );
     setDraftRecords({ ...draftRecords, games });
     setNotice(
@@ -487,16 +543,26 @@ export function useLibraryController() {
   }
 
   function removeBacklogTitle(game: Game) {
-    if (!draftRecords || game.playthroughs.length !== 0) {
+    if (!draftRecords || !game.backlog) {
       return;
     }
     if (!window.confirm(`Remove “${game.name}” from your backlog?`)) {
       return;
     }
-    setDraftRecords({
-      ...draftRecords,
-      games: draftRecords.games.filter((entry) => entry.name !== game.name),
-    });
+    let games =
+      game.playthroughs.length === 0
+        ? draftRecords.games.filter((entry) => entry.name !== game.name)
+        : draftRecords.games.map((entry) => {
+            if (entry.name !== game.name) return entry;
+            const updated = { ...entry };
+            delete updated.backlog;
+            return updated;
+          });
+    const backlogOrder = backlogTitles
+      .filter((entry) => entry.name !== game.name)
+      .map((entry) => entry.name);
+    games = rankBacklogGames(games, backlogOrder);
+    setDraftRecords({ ...draftRecords, games: groupGames(games) });
     setNotice(
       "Game removed from the backlog draft. Save to JSON to confirm the deletion.",
     );
@@ -592,31 +658,7 @@ export function useLibraryController() {
     const gameIndex = draftRecords.games.findIndex((g) => g.name === game.name);
     if (gameIndex < 0) return;
     const currentGame = draftRecords.games[gameIndex];
-    if (currentGame.playthroughs.length === 0 && currentGame.backlog) {
-      return;
-    }
-
-    const fields: string[] = [];
-    if (currentGame.playthroughs.length > 0) {
-      fields.push(
-        `${currentGame.playthroughs.length} playthrough${
-          currentGame.playthroughs.length > 1 ? "s" : ""
-        } (${currentGame.playthroughs
-          .map((p) => p.status.replace("_", " "))
-          .join(", ")})`,
-      );
-    }
-    if (currentGame.rating !== undefined) {
-      fields.push(`Overall rating (${currentGame.rating}/10)`);
-    }
-    if (
-      fields.length > 0 &&
-      !window.confirm(
-        `Moving “${currentGame.name}” to Backlog will remove:\n\n${fields
-          .map((field) => `• ${field}`)
-          .join("\n")}\n\nContinue?`,
-      )
-    ) {
+    if (currentGame.backlog) {
       return;
     }
 
@@ -629,39 +671,26 @@ export function useLibraryController() {
       : (options?.acquisitions.slice(0, 1).map((a) => a.key) ?? []);
 
     const nextGame: Game = {
-      name: currentGame.name,
-      playthroughs: [],
+      ...currentGame,
       backlog: {
         platforms,
         acquisitions,
         ...(firstRun?.notes ? { notes: firstRun.notes } : {}),
       },
     };
-
-    const otherGames = draftRecords.games.filter(
-      (g) => g.name !== currentGame.name,
+    const games = [...draftRecords.games];
+    games[gameIndex] = nextGame;
+    const backlogOrder = backlogTitles.map((entry) => entry.name);
+    const insertAt = Math.min(
+      Math.max(0, targetRank ?? backlogOrder.length),
+      backlogOrder.length,
     );
-    let nextGames: Game[];
-    if (targetRank !== undefined) {
-      const currentBacklog = otherGames.filter(
-        (g) => g.playthroughs.length === 0,
-      );
-      const insertIndex = Math.min(
-        Math.max(0, targetRank),
-        currentBacklog.length,
-      );
-      currentBacklog.splice(insertIndex, 0, nextGame);
-      const nonBacklog = otherGames.filter((g) => g.playthroughs.length > 0);
-      nextGames = groupGames([...nonBacklog, ...currentBacklog]);
-    } else {
-      const games = [...draftRecords.games];
-      games[gameIndex] = nextGame;
-      nextGames = groupGames(games);
-    }
+    backlogOrder.splice(insertAt, 0, currentGame.name);
+    const nextGames = groupGames(rankBacklogGames(games, backlogOrder));
 
     setDraftRecords({ ...draftRecords, games: nextGames });
     setNotice(
-      `“${currentGame.name}” moved to Backlog. Save to JSON when you’re ready to write it.`,
+      `“${currentGame.name}” added to Backlog. Save to JSON when you’re ready to write it.`,
     );
   }
 
@@ -878,7 +907,10 @@ export function useLibraryController() {
       ? draftRecords?.games.find((game) => game.name === dialog.titleName)
       : undefined;
   const playthroughDialogGame =
-    dialog && dialog.kind !== "new-title" && dialog.kind !== "title"
+    dialog &&
+    dialog.kind !== "new-title" &&
+    dialog.kind !== "title" &&
+    dialog.kind !== "merge-review"
       ? draftRecords?.games.find((game) => game.name === dialog.titleName)
       : undefined;
   const initialPlaythrough =
@@ -930,6 +962,8 @@ export function useLibraryController() {
     playthroughDialogGame,
     initialPlaythrough,
     saveTitle,
+    reviewMerge,
+    confirmMerge,
     savePlaythrough,
     deletePlaythrough,
     reorderCompleted,

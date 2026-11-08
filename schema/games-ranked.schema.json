@@ -83,6 +83,10 @@
         "notes": {
           "type": "string",
           "pattern": "^[^\\r\\n]*$"
+        },
+        "rank": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": ["platforms", "acquisitions"],
@@ -147,27 +151,7 @@
               "playthroughs": { "type": "array", "maxItems": 0 }
             }
           },
-          "then": { "required": ["backlog"] },
-          "else": { "not": { "required": ["backlog"] } }
-        },
-        {
-          "if": {
-            "properties": {
-              "playthroughs": {
-                "type": "array",
-                "contains": {
-                  "type": "object",
-                  "properties": { "status": { "const": "abandoned" } },
-                  "required": ["status"]
-                }
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "playthroughs": { "type": "array", "maxItems": 1 }
-            }
-          }
+          "then": { "required": ["backlog"] }
         },
         {
           "if": {

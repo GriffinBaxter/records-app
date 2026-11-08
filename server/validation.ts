@@ -122,8 +122,19 @@ export function validateGameData(
     const hasAbandoned = game.playthroughs.some(
       (playthrough) => playthrough.status === "abandoned",
     );
+    const hasInProgress = game.playthroughs.some(
+      (playthrough) => playthrough.status === "in_progress",
+    );
     const isBacklog = game.playthroughs.length === 0;
-    const group = isBacklog ? 3 : hasCompleted ? 0 : hasAbandoned ? 2 : 1;
+    const group = isBacklog
+      ? 3
+      : hasCompleted
+        ? 0
+        : hasInProgress
+          ? 1
+          : hasAbandoned
+            ? 2
+            : 1;
     if (group < previousGroup) {
       errors.push(
         `games[${gameIndex}] is out of order; completed titles must come before in-progress, abandoned-only, and backlog titles.`,
@@ -133,11 +144,6 @@ export function validateGameData(
     if (game.rating !== undefined && !hasCompleted) {
       errors.push(
         `games[${gameIndex}].rating requires a completed playthrough.`,
-      );
-    }
-    if (hasAbandoned && game.playthroughs.length > 1) {
-      errors.push(
-        `games[${gameIndex}] cannot combine an abandoned run with other playthroughs.`,
       );
     }
     if (game.backlog) {

@@ -232,7 +232,7 @@ test("ratings require a completed run", () => {
   assert.ok(validateGameData(data, options).errors.length > 0);
 });
 
-test("abandoned titles cannot have other runs", () => {
+test("abandoned playthroughs can be preserved alongside other runs", () => {
   const data = validData();
   const abandonedGame: GameData["games"][number] = {
     name: "Abandoned with history",
@@ -249,9 +249,14 @@ test("abandoned titles cannot have other runs", () => {
       },
     ],
   };
-  data.games.push(abandonedGame);
+  data.games.unshift(abandonedGame);
 
-  assert.ok(validateGameData(data, options).errors.length > 0);
+  const result = validateGameData(data, options);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    result.data?.games.find((game) => game.name === abandonedGame.name),
+    abandonedGame,
+  );
 });
 
 test("backlog titles validate and preserve their owned platform and source", () => {
@@ -262,6 +267,7 @@ test("backlog titles validate and preserve their owned platform and source", () 
     backlog: {
       platforms: [platformKey],
       acquisitions: [acquisitionKey],
+      rank: 42,
     },
   };
   data.games.push(backlogGame);
@@ -271,7 +277,7 @@ test("backlog titles validate and preserve their owned platform and source", () 
   assert.deepEqual(result.data?.games.at(-1), backlogGame);
 });
 
-test("backlog entries require zero runs and nonempty registered selections", () => {
+test("backlog entries allow runs and require nonempty registered selections", () => {
   const missingBacklog = validData();
   missingBacklog.games.push({
     name: "Missing backlog details",
@@ -284,7 +290,7 @@ test("backlog entries require zero runs and nonempty registered selections", () 
   );
 
   const backlogWithRun = validData();
-  backlogWithRun.games.push({
+  const dualStatusGame: GameData["games"][number] = {
     name: "Backlog with run",
     playthroughs: [
       {
@@ -293,9 +299,17 @@ test("backlog entries require zero runs and nonempty registered selections", () 
         acquisitions: [acquisitionKey],
       },
     ],
-    backlog: { platforms: [platformKey], acquisitions: [acquisitionKey] },
-  });
-  assert.ok(validateGameData(backlogWithRun, options).errors.length > 0);
+    backlog: {
+      platforms: [platformKey],
+      acquisitions: [acquisitionKey],
+      rank: 3,
+    },
+  };
+  const firstNonCompletedIndex = backlogWithRun.games.findIndex((game) =>
+    game.playthroughs.every((run) => run.status !== "completed"),
+  );
+  backlogWithRun.games.splice(firstNonCompletedIndex, 0, dualStatusGame);
+  assert.deepEqual(validateGameData(backlogWithRun, options).errors, []);
 
   const emptySelections = validData();
   emptySelections.games.push({

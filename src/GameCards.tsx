@@ -620,11 +620,12 @@ export function BacklogCard({
             Start playing
           </button>
           <button
+            aria-label={`Remove ${game.name} from backlog`}
             className="text-button action-delete"
             onClick={() => onRemove(game)}
             type="button"
           >
-            Remove
+            Remove from backlog
           </button>
         </div>
       </div>

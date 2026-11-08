@@ -12,6 +12,7 @@ interface TitleDialogProps {
     rating: number | undefined,
     backlog?: BacklogDetails,
   ) => boolean;
+  onMerge: (name: string) => void;
 }
 
 export function TitleDialog({
@@ -20,16 +21,23 @@ export function TitleDialog({
   options,
   onClose,
   onSave,
+  onMerge,
 }: TitleDialogProps) {
   const [name, setName] = useState(game.name);
   const [rating, setRating] = useState(game.rating?.toString() ?? "");
-  const [platforms, setPlatforms] = useState(game.backlog?.platforms ?? []);
+  const [includeBacklog, setIncludeBacklog] = useState(
+    Boolean(game.backlog) || game.playthroughs.length === 0,
+  );
+  const [platforms, setPlatforms] = useState(
+    game.backlog?.platforms ?? game.playthroughs.at(-1)?.platforms ?? [],
+  );
   const [acquisitions, setAcquisitions] = useState(
-    game.backlog?.acquisitions ?? [],
+    game.backlog?.acquisitions ?? game.playthroughs.at(-1)?.acquisitions ?? [],
   );
   const [notes, setNotes] = useState(game.backlog?.notes ?? "");
   const [error, setError] = useState("");
-  const isBacklog = game.playthroughs.length === 0;
+  const [duplicateTitle, setDuplicateTitle] = useState("");
+  const hasBacklog = includeBacklog;
   const canRate = game.playthroughs.some(
     (playthrough) => playthrough.status === "completed",
   );
@@ -44,16 +52,6 @@ export function TitleDialog({
       return;
     }
     if (
-      existingNames.some(
-        (existingName) =>
-          existingName !== game.name &&
-          existingName.toLowerCase() === cleanName.toLowerCase(),
-      )
-    ) {
-      setError(`A game named “${cleanName}” already exists.`);
-      return;
-    }
-    if (
       numericRating !== undefined &&
       (!Number.isInteger(numericRating) ||
         numericRating < 1 ||
@@ -62,27 +60,32 @@ export function TitleDialog({
       setError("Rating must be a whole number from 1 to 10.");
       return;
     }
-    if (isBacklog && platforms.length === 0) {
+    if (hasBacklog && platforms.length === 0) {
       setError("Select at least one platform.");
       return;
     }
-    if (isBacklog && acquisitions.length === 0) {
+    if (hasBacklog && acquisitions.length === 0) {
       setError("Select at least one acquisition source.");
       return;
     }
-    if (
-      onSave(
-        cleanName,
-        numericRating,
-        isBacklog
-          ? {
-              platforms,
-              acquisitions,
-              ...(cleanNotes ? { notes: cleanNotes } : {}),
-            }
-          : undefined,
-      )
-    ) {
+    const duplicate = existingNames.find(
+      (existingName) =>
+        existingName !== game.name &&
+        existingName.toLowerCase() === cleanName.toLowerCase(),
+    );
+    if (duplicate) {
+      setDuplicateTitle(duplicate);
+      setError(`A game named “${duplicate}” already exists.`);
+      return;
+    }
+    const backlog = hasBacklog
+      ? {
+          platforms,
+          acquisitions,
+          ...(cleanNotes ? { notes: cleanNotes } : {}),
+        }
+      : undefined;
+    if (onSave(cleanName, numericRating, backlog)) {
       onClose();
     }
   }
@@ -120,12 +123,26 @@ export function TitleDialog({
             <span>Game name</span>
             <input
               autoFocus
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                setDuplicateTitle("");
+                setError("");
+              }}
               required
               value={name}
             />
           </label>
-          {isBacklog && (
+          {game.playthroughs.length > 0 && !game.backlog && (
+            <label className="check-label">
+              <input
+                checked={includeBacklog}
+                onChange={(event) => setIncludeBacklog(event.target.checked)}
+                type="checkbox"
+              />
+              Also add this game to Backlog
+            </label>
+          )}
+          {hasBacklog && (
             <>
               <CatalogChoices
                 emptyMessage="Add platform values in Manage options."
@@ -187,6 +204,22 @@ export function TitleDialog({
               Save changes
             </button>
           </div>
+          {duplicateTitle && (
+            <div className="merge-prompt">
+              <p>
+                Keep “{duplicateTitle}” as the canonical title and review a
+                merge using this game’s saved data? Other edits in this form
+                will not be applied.
+              </p>
+              <button
+                className="button button-quiet"
+                onClick={() => onMerge(duplicateTitle)}
+                type="button"
+              >
+                Review merge
+              </button>
+            </div>
+          )}
         </form>
       </section>
     </div>

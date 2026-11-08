@@ -8,18 +8,23 @@ development server and writes approved changes directly to the JSON files in
 `Games`.
 
 Game edits are staged in the interface until **Save to JSON** is pressed.
-`Games/games-ranked.json` stores a `games` array. Each uniquely named title is
-either in the backlog with no playthroughs, or has one or more playthroughs
-with status, platform, acquisition, and dates saved per run. Backlog titles
-store their platform and acquisition selections, plus an optional single-line
-note for the planned run. When play begins, that note moves onto the new
-playthrough; notes on other playthroughs remain attached to those runs. The
-optional 1–10 rating belongs to the title and requires at least one completed
-run. An abandoned title can only have its single abandoned run. Completed-title
-order is the ranking, with the favorite first; backlog order is also ranked,
-with the next game to play first. Platform and acquisition keys are stored on
-playthroughs or backlog titles; their display labels are in
+`Games/games-ranked.json` stores a `games` array. Each uniquely named title can
+have one or more playthroughs with status, platform, acquisition, and dates
+saved per run, plus an independent backlog item. A title can therefore appear
+in both its playthrough section and Backlog. Backlog items store their platform
+and acquisition selections, plus an optional single-line note. Starting a
+playthrough does not remove that backlog item or its note. The optional 1–10
+rating belongs to the title and requires at least one completed run. Completed
+titles are ranked with the favourite first, and backlog items are ranked with
+the next game to play first, independently of playthrough ranking. Platform and acquisition keys are stored on
+playthroughs or backlog items; their display labels are in
 `Games/game-options.json`.
+
+When a title is renamed to a name already in use, the app offers a separate
+merge review. The existing title remains canonical, and no records are
+combined until the review is confirmed. Playthroughs are retained without
+deduplication. Backlog selections are combined, and conflicting ratings or
+notes are resolved in the review.
 
 For a production-style local run, use `npm run build` followed by `npm start`.
 The server listens on `127.0.0.1:3001` by default. Set `HOST` and `PORT` to

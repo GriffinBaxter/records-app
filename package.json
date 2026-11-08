@@ -6,7 +6,7 @@
     "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite --host 127.0.0.1\"",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "node dist-server/server/index.js",
-    "test": "tsx --test server/validation.test.ts server/storage.test.ts server/data-export.test.ts",
+    "test": "tsx --test server/validation.test.ts server/storage.test.ts server/data-export.test.ts src/library-utils.test.ts",
     "validate": "ajv validate --spec=draft2020 -s Games/games-ranked.schema.json -d Games/games-ranked.json",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
