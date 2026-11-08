@@ -76,6 +76,11 @@ export function useLibraryController() {
   useEffect(() => {
     function clearDragHighlight() {
       setDragOverSection(null);
+      document
+        .querySelectorAll(".game-card.is-drop-before, .game-card.is-drop-after")
+        .forEach((card) =>
+          card.classList.remove("is-drop-before", "is-drop-after"),
+        );
     }
     window.addEventListener("dragend", clearDragHighlight);
     window.addEventListener("drop", clearDragHighlight);

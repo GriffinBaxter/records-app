@@ -176,6 +176,25 @@ export function GameCard({
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
+        const card = event.currentTarget;
+        if (status !== "completed" || card.classList.contains("is-dragging")) {
+          return;
+        }
+        const bounds = card.getBoundingClientRect();
+        const position =
+          event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+        card.classList.remove(
+          position === "before" ? "is-drop-after" : "is-drop-before",
+        );
+        card.classList.add(`is-drop-${position}`);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          event.currentTarget.classList.remove(
+            "is-drop-before",
+            "is-drop-after",
+          );
+        }
       }}
       onDrop={(event) => {
         event.preventDefault();
@@ -196,17 +215,25 @@ export function GameCard({
           }
         }
         if (!payload) return;
+        event.currentTarget.classList.add("is-drop-settling");
+        const dropAfter =
+          event.currentTarget.classList.contains("is-drop-after");
         if (payload.sourceStatus === status && status === "completed") {
           if (canReorder && payload.rank !== undefined) {
-            onReorder(payload.rank, rank);
+            let targetRank = rank + (dropAfter ? 1 : 0);
+            if (payload.rank < targetRank) targetRank -= 1;
+            onReorder(payload.rank, targetRank);
           }
         } else if (payload.sourceStatus !== status) {
           onDropToSection(
             payload,
             status,
-            status === "completed" ? rank : undefined,
+            status === "completed" ? rank + (dropAfter ? 1 : 0) : undefined,
           );
         }
+      }}
+      onAnimationEnd={(event) => {
+        event.currentTarget.classList.remove("is-drop-settling");
       }}
     >
       {status === "completed" && (
@@ -448,6 +475,23 @@ export function BacklogCard({
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
+        const card = event.currentTarget;
+        if (card.classList.contains("is-dragging")) return;
+        const bounds = card.getBoundingClientRect();
+        const position =
+          event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+        card.classList.remove(
+          position === "before" ? "is-drop-after" : "is-drop-before",
+        );
+        card.classList.add(`is-drop-${position}`);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          event.currentTarget.classList.remove(
+            "is-drop-before",
+            "is-drop-after",
+          );
+        }
       }}
       onDrop={(event) => {
         event.preventDefault();
@@ -468,13 +512,21 @@ export function BacklogCard({
           }
         }
         if (!payload) return;
+        event.currentTarget.classList.add("is-drop-settling");
+        const dropAfter =
+          event.currentTarget.classList.contains("is-drop-after");
         if (payload.sourceStatus === "backlog") {
           if (canReorder && payload.rank !== undefined) {
-            onReorder(payload.rank, rank);
+            let targetRank = rank + (dropAfter ? 1 : 0);
+            if (payload.rank < targetRank) targetRank -= 1;
+            onReorder(payload.rank, targetRank);
           }
         } else {
-          onDropToSection(payload, "backlog", rank);
+          onDropToSection(payload, "backlog", rank + (dropAfter ? 1 : 0));
         }
+      }}
+      onAnimationEnd={(event) => {
+        event.currentTarget.classList.remove("is-drop-settling");
       }}
     >
       <div className="rank-controls">

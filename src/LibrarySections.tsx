@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import type { Game, GameStatus, OptionsCatalog } from "../shared/types";
 import { BacklogCard, GameCard } from "./GameCards";
 import type { DragData, GameLocation, LibraryCategory } from "./library-types";
@@ -59,6 +59,10 @@ export function LibrarySections({
   reorderBacklog,
   removeBacklogTitle,
 }: LibrarySectionsProps) {
+  const [settledSection, setSettledSection] = useState<LibraryCategory | null>(
+    null,
+  );
+
   return (
     <div className="library-columns" data-active-category={activeCategory}>
       <div className="library-left-column">
@@ -67,6 +71,8 @@ export function LibrarySections({
             aria-labelledby="in-progress-title"
             className={`library-section in-progress-section ${
               dragOverSection === "in_progress" ? "section-drag-over" : ""
+            } ${
+              settledSection === "in_progress" ? "section-drop-settling" : ""
             }`}
             data-category="in_progress"
             onDragEnter={(event) => {
@@ -94,6 +100,15 @@ export function LibrarySections({
               } catch {}
               if (payload && payload.sourceStatus !== "in_progress") {
                 handleDropToSection(payload, "in_progress");
+                setSettledSection("in_progress");
+              }
+            }}
+            onAnimationEnd={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                event.animationName === "section-drop-settle"
+              ) {
+                setSettledSection(null);
               }
             }}
           >
@@ -148,7 +163,7 @@ export function LibrarySections({
             aria-labelledby="abandoned-title"
             className={`library-section abandoned-section ${
               dragOverSection === "abandoned" ? "section-drag-over" : ""
-            }`}
+            } ${settledSection === "abandoned" ? "section-drop-settling" : ""}`}
             data-category="abandoned"
             onDragEnter={(event) => {
               event.preventDefault();
@@ -175,6 +190,15 @@ export function LibrarySections({
               } catch {}
               if (payload && payload.sourceStatus !== "abandoned") {
                 handleDropToSection(payload, "abandoned");
+                setSettledSection("abandoned");
+              }
+            }}
+            onAnimationEnd={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                event.animationName === "section-drop-settle"
+              ) {
+                setSettledSection(null);
               }
             }}
           >
@@ -232,7 +256,7 @@ export function LibrarySections({
           aria-labelledby="backlog-title"
           className={`library-section backlog-section ${
             dragOverSection === "backlog" ? "section-drag-over" : ""
-          }`}
+          } ${settledSection === "backlog" ? "section-drop-settling" : ""}`}
           data-category="backlog"
           onDragEnter={(event) => {
             event.preventDefault();
@@ -259,6 +283,15 @@ export function LibrarySections({
             } catch {}
             if (payload && payload.sourceStatus !== "backlog") {
               handleDropToSection(payload, "backlog");
+              setSettledSection("backlog");
+            }
+          }}
+          onAnimationEnd={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              event.animationName === "section-drop-settle"
+            ) {
+              setSettledSection(null);
             }
           }}
         >
@@ -321,7 +354,7 @@ export function LibrarySections({
         aria-labelledby="completed-title"
         className={`library-section completed-section ${
           dragOverSection === "completed" ? "section-drag-over" : ""
-        }`}
+        } ${settledSection === "completed" ? "section-drop-settling" : ""}`}
         data-category="completed"
         onDragEnter={(event) => {
           event.preventDefault();
@@ -348,6 +381,15 @@ export function LibrarySections({
           } catch {}
           if (payload && payload.sourceStatus !== "completed") {
             handleDropToSection(payload, "completed");
+            setSettledSection("completed");
+          }
+        }}
+        onAnimationEnd={(event) => {
+          if (
+            event.target === event.currentTarget &&
+            event.animationName === "section-drop-settle"
+          ) {
+            setSettledSection(null);
           }
         }}
       >
