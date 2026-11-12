@@ -19,6 +19,12 @@ const options: OptionsCatalog = parsedOptions;
 const platformKey = options.platforms[0].key;
 const acquisitionKey = options.acquisitions[0].key;
 
+function nextRank(data: GameData, section: "completed" | "backlog"): number {
+  return (
+    Math.max(0, ...data.games.map((game) => game.rankings?.[section] ?? 0)) + 1
+  );
+}
+
 function validData(): GameData {
   const result = validateGameData(sourceGames, options);
   assert.ok(result.data);
@@ -152,7 +158,7 @@ test("notes are supported on every playthrough status and backlog entries", () =
   assert.ok(validateGameData(inProgressWithNotes, options).errors.length > 0);
 });
 
-test("section ranks are optional positive integers", () => {
+test("section ranks are required for their lists and must be positive", () => {
   const data = validData();
   const completedGame = data.games.find((entry) =>
     entry.playthroughs.some((run) => run.status === "completed"),
@@ -161,23 +167,62 @@ test("section ranks are optional positive integers", () => {
   assert.ok(completedGame);
   assert.ok(backlogGame);
 
-  const maxCompletedRank = Math.max(
-    ...data.games.map((game) => game.rankings?.completed ?? 0),
+  const missingCompletedRank = structuredClone(data);
+  const completedWithoutRank = missingCompletedRank.games.find((game) =>
+    game.playthroughs.some((run) => run.status === "completed"),
   );
-  completedGame.rankings = { completed: maxCompletedRank + 1 };
-  const maxBacklogRank = Math.max(
-    ...data.games.map((game) => game.rankings?.backlog ?? 0),
+  assert.ok(completedWithoutRank?.rankings);
+  delete completedWithoutRank.rankings.completed;
+  if (Object.keys(completedWithoutRank.rankings).length === 0) {
+    delete completedWithoutRank.rankings;
+  }
+  assert.ok(
+    validateGameData(missingCompletedRank, options).errors.some(
+      (error) => error.includes("rankings") || error.includes("completed"),
+    ),
   );
-  backlogGame.rankings = {
-    ...backlogGame.rankings,
-    backlog: maxBacklogRank + 1,
-  };
-  assert.deepEqual(validateGameData(data, options).errors, []);
 
-  backlogGame.rankings.backlog = 0;
+  const missingBacklogRank = structuredClone(data);
+  const backlogWithoutRank = missingBacklogRank.games.find(
+    (game) => game.backlog,
+  );
+  assert.ok(backlogWithoutRank?.rankings);
+  delete backlogWithoutRank.rankings.backlog;
+  if (Object.keys(backlogWithoutRank.rankings).length === 0) {
+    delete backlogWithoutRank.rankings;
+  }
+  assert.ok(
+    validateGameData(missingBacklogRank, options).errors.some(
+      (error) => error.includes("rankings") || error.includes("backlog"),
+    ),
+  );
+
+  const nonPositiveRank = structuredClone(data);
+  const backlogWithRank = nonPositiveRank.games.find((game) => game.backlog);
+  assert.ok(backlogWithRank?.rankings);
+  backlogWithRank.rankings.backlog = 0;
+  assert.ok(
+    validateGameData(nonPositiveRank, options).errors.some((error) =>
+      error.includes("rankings"),
+    ),
+  );
+
+  assert.deepEqual(validateGameData(data, options).errors, []);
+});
+
+test("rankings are rejected for sections a game is not in", () => {
+  const data = validData();
+  const backlogOnlyGame = data.games.find(
+    (game) =>
+      game.backlog &&
+      !game.playthroughs.some((run) => run.status === "completed"),
+  );
+  assert.ok(backlogOnlyGame?.rankings);
+  backlogOnlyGame.rankings.completed = 1;
+
   assert.ok(
     validateGameData(data, options).errors.some((error) =>
-      error.includes("rankings"),
+      error.includes("completed entry"),
     ),
   );
 });
@@ -186,8 +231,8 @@ test("section ranks are unique within each ranked list", () => {
   const data = validData();
   const backlogGames = data.games.filter((game) => game.backlog);
   assert.ok(backlogGames.length > 1);
-  backlogGames[0].rankings = { backlog: 1 };
-  backlogGames[1].rankings = { backlog: 1 };
+  backlogGames[0].rankings = { ...backlogGames[0].rankings, backlog: 1 };
+  backlogGames[1].rankings = { ...backlogGames[1].rankings, backlog: 1 };
 
   assert.ok(
     validateGameData(data, options).errors.some((error) =>
@@ -285,6 +330,7 @@ test("abandoned playthroughs can be preserved alongside other runs", () => {
   const data = validData();
   const abandonedGame: GameData["games"][number] = {
     name: "Abandoned with history",
+    rankings: { completed: nextRank(data, "completed") },
     playthroughs: [
       {
         status: "abandoned",
@@ -313,6 +359,7 @@ test("backlog titles validate and preserve their owned platform and source", () 
   const backlogGame: GameData["games"][number] = {
     name: "Backlog game",
     playthroughs: [],
+    rankings: { backlog: nextRank(data, "backlog") },
     backlog: {
       platforms: [platformKey],
       acquisitions: [acquisitionKey],
@@ -340,6 +387,7 @@ test("backlog entries allow runs and require nonempty registered selections", ()
   const backlogWithRun = validData();
   const dualStatusGame: GameData["games"][number] = {
     name: "Backlog with run",
+    rankings: { backlog: nextRank(backlogWithRun, "backlog") },
     playthroughs: [
       {
         status: "in_progress",
@@ -362,6 +410,7 @@ test("backlog entries allow runs and require nonempty registered selections", ()
   emptySelections.games.push({
     name: "Empty backlog selections",
     playthroughs: [],
+    rankings: { backlog: nextRank(emptySelections, "backlog") },
     backlog: { platforms: [], acquisitions: [acquisitionKey] },
   });
   assert.ok(validateGameData(emptySelections, options).errors.length > 0);
@@ -370,6 +419,7 @@ test("backlog entries allow runs and require nonempty registered selections", ()
   unregisteredSelection.games.push({
     name: "Unregistered backlog option",
     playthroughs: [],
+    rankings: { backlog: nextRank(unregisteredSelection, "backlog") },
     backlog: {
       platforms: ["unregistered-platform"],
       acquisitions: [acquisitionKey],

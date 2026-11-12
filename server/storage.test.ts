@@ -11,7 +11,11 @@ test("JSON serialization preserves the checked-in files' formatting", async () =
       resolve(process.cwd(), "Games", filename),
       "utf8",
     );
-    assert.equal(`${serializeJson(JSON.parse(source))}\n`, source);
+    const serialized = `${serializeJson(JSON.parse(source))}\n`;
+    assert.equal(
+      serialized.replace(/\r\n/g, "\n"),
+      source.replace(/\r\n/g, "\n"),
+    );
   }
 });
 

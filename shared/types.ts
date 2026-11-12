@@ -19,10 +19,9 @@ export interface BacklogDetails {
   notes?: string;
 }
 
-export interface GameRankings {
-  completed?: number;
-  backlog?: number;
-}
+export type GameRankings =
+  | { completed: number; backlog?: number }
+  | { completed?: number; backlog: number };
 
 export interface Game {
   name: string;

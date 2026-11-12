@@ -50,8 +50,12 @@ function rankedGames(games: Game[], section: keyof GameRankings): Game[] {
   return games.sort((left, right) => {
     const leftRank = left.rankings?.[section];
     const rightRank = right.rankings?.[section];
-    if (leftRank === undefined) return rightRank === undefined ? 0 : 1;
-    if (rightRank === undefined) return -1;
+    if (leftRank === undefined) {
+      throw new Error(`Missing ${section} rank for "${left.name}".`);
+    }
+    if (rightRank === undefined) {
+      throw new Error(`Missing ${section} rank for "${right.name}".`);
+    }
     return leftRank - rightRank;
   });
 }
@@ -64,13 +68,19 @@ export function rankGameAtEnd(
   const game = games.find((entry) => entry.name === gameName);
   if (!game || game.rankings?.[section] !== undefined) return games;
 
-  const orderedNames = (
-    section === "completed" ? completedGames(games) : backlogGames(games)
-  )
-    .filter((entry) => entry.name !== gameName)
-    .map((entry) => entry.name);
-  orderedNames.push(gameName);
-  return reorderGamesByRank(games, orderedNames, section);
+  const nextRank =
+    Math.max(0, ...games.map((entry) => entry.rankings?.[section] ?? 0)) + 1;
+  return games.map((entry) =>
+    entry.name === gameName
+      ? {
+          ...entry,
+          rankings:
+            section === "completed"
+              ? { ...entry.rankings, completed: nextRank }
+              : { ...entry.rankings, backlog: nextRank },
+        }
+      : entry,
+  );
 }
 
 export function clearGameRank(game: Game, section: keyof GameRankings): Game {
@@ -97,7 +107,10 @@ export function reorderGamesByRank(
     if (rank === undefined) return game;
     return {
       ...game,
-      rankings: { ...game.rankings, [section]: rank },
+      rankings:
+        section === "completed"
+          ? { ...game.rankings, completed: rank }
+          : { ...game.rankings, backlog: rank },
     };
   });
 }
@@ -162,13 +175,14 @@ export function mergeGames(
   const completedRank =
     canonical.rankings?.completed ?? source.rankings?.completed;
   const backlogRank = canonical.rankings?.backlog ?? source.rankings?.backlog;
-  const rankings: GameRankings | undefined =
-    completedRank !== undefined || backlogRank !== undefined
-      ? {
-          ...(completedRank !== undefined ? { completed: completedRank } : {}),
-          ...(backlogRank !== undefined ? { backlog: backlogRank } : {}),
-        }
-      : undefined;
+  let rankings: GameRankings | undefined;
+  if (completedRank !== undefined && backlogRank !== undefined) {
+    rankings = { completed: completedRank, backlog: backlogRank };
+  } else if (completedRank !== undefined) {
+    rankings = { completed: completedRank };
+  } else if (backlogRank !== undefined) {
+    rankings = { backlog: backlogRank };
+  }
   const merged: Game = {
     name: canonical.name,
     playthroughs: [...canonical.playthroughs, ...source.playthroughs],

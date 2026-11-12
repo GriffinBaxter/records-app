@@ -17,7 +17,8 @@ playthrough does not remove that backlog item or its note. The optional 1–10
 rating belongs to the title and requires at least one completed run. Completed
 titles are ranked with the favourite first, and backlog items are ranked with
 the next game to play first. Their positions are stored as per-title ranks, so
-the `games` array order is not significant. In-progress and abandoned entries
+every completed title and backlog item must have its corresponding rank. The
+`games` array order is not significant. In-progress and abandoned entries
 remain date-sorted. Platform and acquisition keys are stored on
 playthroughs or backlog items; their display labels are in
 `Games/game-options.json`.

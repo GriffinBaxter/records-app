@@ -195,15 +195,18 @@ test("completed reorder persists rank independently of game category order", () 
   const firstCompleted: Game = {
     name: "First completed",
     playthroughs: [completedRun],
+    rankings: { completed: 1 },
   };
   const secondCompleted: Game = {
     name: "Second completed",
     playthroughs: [{ ...completedRun, started: "2022" }],
+    rankings: { completed: 2 },
   };
   const backlogOnly: Game = {
     name: "Backlog-only title",
     playthroughs: [],
     backlog,
+    rankings: { backlog: 1 },
   };
   const games = [firstCompleted, secondCompleted, backlogOnly];
   const reordered = reorderGamesByRank(
@@ -243,6 +246,7 @@ test("new backlog titles rank last without changing the games array order", () =
     name: "Backlog-only title",
     playthroughs: [],
     backlog,
+    rankings: { backlog: 2 },
   };
   const newBacklog: Game = {
     name: "New backlog title",
@@ -277,6 +281,7 @@ test("backlog reorder persists rank independently of game category order", () =>
     name: "Backlog-only title",
     playthroughs: [],
     backlog,
+    rankings: { backlog: 2 },
   };
   const games = [completedWithBacklog, backlogOnly];
   const reordered = reorderGamesByRank(

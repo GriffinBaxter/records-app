@@ -180,6 +180,36 @@
             }
           },
           "then": { "not": { "required": ["rating"] } }
+        },
+        {
+          "if": {
+            "properties": {
+              "playthroughs": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": { "status": { "const": "completed" } },
+                  "required": ["status"]
+                }
+              }
+            },
+            "required": ["playthroughs"]
+          },
+          "then": {
+            "required": ["rankings"],
+            "properties": {
+              "rankings": { "type": "object", "required": ["completed"] }
+            }
+          }
+        },
+        {
+          "if": { "required": ["backlog"] },
+          "then": {
+            "required": ["rankings"],
+            "properties": {
+              "rankings": { "type": "object", "required": ["backlog"] }
+            }
+          }
         }
       ],
       "additionalProperties": false

@@ -133,15 +133,21 @@ export function validateGameData(
     };
     for (const section of ["completed", "backlog"] as const) {
       const rank = ranks[section];
-      if (rank === undefined) continue;
-
       const belongsToSection =
         section === "completed" ? hasCompleted : Boolean(game.backlog);
+      if (belongsToSection && rank === undefined) {
+        errors.push(
+          `games[${gameIndex}].rankings.${section} is required for a ${section} entry.`,
+        );
+        continue;
+      }
       if (!belongsToSection) {
+        if (rank === undefined) continue;
         errors.push(
           `games[${gameIndex}].rankings.${section} requires a ${section} entry.`,
         );
       }
+      if (rank === undefined) continue;
 
       const previousName = rankOwners[section].get(rank);
       if (previousName) {
