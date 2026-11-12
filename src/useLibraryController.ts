@@ -26,6 +26,7 @@ import {
   completedGames,
   groupGames,
   mergeGames,
+  reorderBacklogGames,
   reorderGamesByName,
   sameJsonValue,
   updateGamePlaythroughs,
@@ -501,11 +502,9 @@ export function useLibraryController() {
     reordered.splice(targetIndex, 0, moved);
     setDraftRecords({
       ...draftRecords,
-      games: groupGames(
-        reorderGamesByName(
-          draftRecords.games,
-          reordered.map((game) => game.name),
-        ),
+      games: reorderBacklogGames(
+        draftRecords.games,
+        reordered.map((game) => game.name),
       ),
     });
     setNotice(

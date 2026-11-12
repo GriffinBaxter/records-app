@@ -79,6 +79,13 @@ export function reorderGamesByName(
   );
 }
 
+export function reorderBacklogGames(
+  games: Game[],
+  orderedNames: string[],
+): Game[] {
+  return reorderGamesByName(games, orderedNames);
+}
+
 export function updateGamePlaythroughs(
   game: Game,
   playthroughs: Playthrough[],

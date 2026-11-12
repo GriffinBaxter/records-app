@@ -7,7 +7,7 @@ import {
   initialMergeBacklogNote,
   initialMergeRating,
   mergeGames,
-  reorderGamesByName,
+  reorderBacklogGames,
   updateGamePlaythroughs,
 } from "./library-utils";
 
@@ -146,7 +146,7 @@ test("either conflicting rating can be retained", () => {
   assert.equal(canonicalChoice.rating, 7);
 });
 
-test("backlog order follows the shared game array order", () => {
+test("backlog reorder preserves rank across game categories", () => {
   const completedWithBacklog: Game = {
     name: "Completed title",
     playthroughs: [completedRun],
@@ -158,7 +158,7 @@ test("backlog order follows the shared game array order", () => {
     backlog,
   };
   const games = [completedWithBacklog, backlogOnly];
-  const reordered = reorderGamesByName(games, [
+  const reordered = reorderBacklogGames(games, [
     backlogOnly.name,
     completedWithBacklog.name,
   ]);
