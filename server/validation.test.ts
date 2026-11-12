@@ -8,7 +8,7 @@ import { isOptionsCatalog, validateGameData } from "./validation.js";
 
 const gamesPath = resolve(process.cwd(), "Games", "games-ranked.json");
 const optionsPath = resolve(process.cwd(), "Games", "game-options.json");
-const sourceGames: unknown = JSON.parse(readFileSync(gamesPath, "utf8"));
+const sourceGames: GameData = JSON.parse(readFileSync(gamesPath, "utf8"));
 const parsedOptions: unknown = JSON.parse(readFileSync(optionsPath, "utf8"));
 
 if (!isOptionsCatalog(parsedOptions)) {
@@ -152,6 +152,50 @@ test("notes are supported on every playthrough status and backlog entries", () =
   assert.ok(validateGameData(inProgressWithNotes, options).errors.length > 0);
 });
 
+test("section ranks are optional positive integers", () => {
+  const data = validData();
+  const completedGame = data.games.find((entry) =>
+    entry.playthroughs.some((run) => run.status === "completed"),
+  );
+  const backlogGame = data.games.find((entry) => entry.backlog);
+  assert.ok(completedGame);
+  assert.ok(backlogGame);
+
+  const maxCompletedRank = Math.max(
+    ...data.games.map((game) => game.rankings?.completed ?? 0),
+  );
+  completedGame.rankings = { completed: maxCompletedRank + 1 };
+  const maxBacklogRank = Math.max(
+    ...data.games.map((game) => game.rankings?.backlog ?? 0),
+  );
+  backlogGame.rankings = {
+    ...backlogGame.rankings,
+    backlog: maxBacklogRank + 1,
+  };
+  assert.deepEqual(validateGameData(data, options).errors, []);
+
+  backlogGame.rankings.backlog = 0;
+  assert.ok(
+    validateGameData(data, options).errors.some((error) =>
+      error.includes("rankings"),
+    ),
+  );
+});
+
+test("section ranks are unique within each ranked list", () => {
+  const data = validData();
+  const backlogGames = data.games.filter((game) => game.backlog);
+  assert.ok(backlogGames.length > 1);
+  backlogGames[0].rankings = { backlog: 1 };
+  backlogGames[1].rankings = { backlog: 1 };
+
+  assert.ok(
+    validateGameData(data, options).errors.some((error) =>
+      error.includes("duplicate backlog rank"),
+    ),
+  );
+});
+
 test("game validation rejects status-incompatible fields", () => {
   const data = validData();
   data.games[0].playthroughs[0].lastPlayed = "2025";
@@ -204,20 +248,25 @@ test("title names must be unique without regard to case or surrounding spaces", 
   );
 });
 
-test("completed title ranking remains grouped before non-completed titles", () => {
+test("game array order is independent of completed and backlog ranks", () => {
   const data = validData();
-  const completed = data.games[0];
-  const inProgressIndex = data.games.findIndex((game) =>
-    game.playthroughs.some((run) => run.status === "in_progress"),
+  const completedIndex = data.games.findIndex((game) =>
+    game.playthroughs.some((run) => run.status === "completed"),
   );
-  assert.notEqual(inProgressIndex, -1);
-  data.games[0] = data.games[inProgressIndex];
-  data.games[inProgressIndex] = completed;
+  const backlogIndex = data.games.findIndex((game) => game.backlog);
+  assert.notEqual(completedIndex, -1);
+  assert.notEqual(backlogIndex, -1);
+  assert.notEqual(completedIndex, backlogIndex);
+  [data.games[completedIndex], data.games[backlogIndex]] = [
+    data.games[backlogIndex],
+    data.games[completedIndex],
+  ];
 
-  assert.ok(
-    validateGameData(data, options).errors.some((error) =>
-      error.includes("out of order"),
-    ),
+  const result = validateGameData(data, options);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    result.data?.games.map((game) => game.name),
+    data.games.map((game) => game.name),
   );
 });
 
@@ -338,26 +387,4 @@ test("playthroughs require at least one platform and acquisition source", () => 
   data.games[0].playthroughs[0].platforms = [];
 
   assert.ok(validateGameData(data, options).errors.length > 0);
-});
-
-test("backlog entries are ranked after played titles", () => {
-  const data = validData();
-  data.games.push({
-    name: "Backlog game",
-    playthroughs: [],
-    backlog: {
-      platforms: [platformKey],
-      acquisitions: [acquisitionKey],
-    },
-  });
-  [data.games[0], data.games[data.games.length - 1]] = [
-    data.games[data.games.length - 1],
-    data.games[0],
-  ];
-
-  assert.ok(
-    validateGameData(data, options).errors.some((error) =>
-      error.includes("out of order"),
-    ),
-  );
 });

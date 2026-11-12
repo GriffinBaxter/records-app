@@ -88,6 +88,20 @@
       "required": ["platforms", "acquisitions"],
       "additionalProperties": false
     },
+    "rankings": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "backlog": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
     "inProgressPlaythrough": {
       "type": "object",
       "allOf": [{ "$ref": "#/$defs/playthroughCommon" }],
@@ -134,6 +148,7 @@
           "maximum": 10
         },
         "backlog": { "$ref": "#/$defs/backlog" },
+        "rankings": { "$ref": "#/$defs/rankings" },
         "playthroughs": {
           "type": "array",
           "items": { "$ref": "#/$defs/playthrough" }

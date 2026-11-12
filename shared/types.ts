@@ -19,11 +19,17 @@ export interface BacklogDetails {
   notes?: string;
 }
 
+export interface GameRankings {
+  completed?: number;
+  backlog?: number;
+}
+
 export interface Game {
   name: string;
   rating?: number;
   playthroughs: Playthrough[];
   backlog?: BacklogDetails;
+  rankings?: GameRankings;
 }
 
 export interface GameData {

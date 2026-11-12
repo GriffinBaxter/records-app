@@ -7,7 +7,8 @@ import {
   initialMergeBacklogNote,
   initialMergeRating,
   mergeGames,
-  reorderBacklogGames,
+  rankGameAtEnd,
+  reorderGamesByRank,
   updateGamePlaythroughs,
 } from "./library-utils";
 
@@ -79,6 +80,25 @@ test("merge combines backlog selections as ordered de-duplicated unions", () => 
   assert.equal(merged.rating, undefined);
 });
 
+test("merge preserves canonical ranks and carries over missing section ranks", () => {
+  const canonical: Game = {
+    name: "Canonical title",
+    playthroughs: [completedRun],
+    backlog,
+    rankings: { completed: 1 },
+  };
+  const source: Game = {
+    name: "Alternate title",
+    playthroughs: [completedRun],
+    backlog,
+    rankings: { completed: 2, backlog: 4 },
+  };
+
+  const merged = mergeGames(canonical, source, undefined, undefined);
+
+  assert.deepEqual(merged.rankings, { completed: 1, backlog: 4 });
+});
+
 test("merge note defaults retain one unique note but leave different notes blank", () => {
   assert.equal(initialMergeBacklogNote("Only note", undefined), "Only note");
   assert.equal(initialMergeBacklogNote("Same note", "Same note"), "Same note");
@@ -110,6 +130,7 @@ test("editing playthroughs leaves independent backlog details unchanged", () => 
     rating: 9,
     playthroughs: [completedRun],
     backlog,
+    rankings: { completed: 1, backlog: 2 },
   };
   const editedRun = { ...completedRun, notes: "Edited run note" };
 
@@ -117,7 +138,31 @@ test("editing playthroughs leaves independent backlog details unchanged", () => 
 
   assert.deepEqual(updated.playthroughs, [editedRun]);
   assert.deepEqual(updated.backlog, backlog);
+  assert.deepEqual(updated.rankings, { completed: 1, backlog: 2 });
   assert.equal(updated.rating, 9);
+});
+
+test("removing the last completed run clears only its completed rank", () => {
+  const game: Game = {
+    name: "Dual-status title",
+    playthroughs: [completedRun],
+    backlog,
+    rankings: { completed: 1, backlog: 2 },
+  };
+
+  const updated = updateGamePlaythroughs(
+    game,
+    [
+      {
+        status: "abandoned",
+        platforms: ["pc"],
+        acquisitions: ["steam"],
+      },
+    ],
+    undefined,
+  );
+
+  assert.deepEqual(updated.rankings, { backlog: 2 });
 });
 
 test("either conflicting rating can be retained", () => {
@@ -146,11 +191,87 @@ test("either conflicting rating can be retained", () => {
   assert.equal(canonicalChoice.rating, 7);
 });
 
-test("backlog reorder preserves rank across game categories", () => {
+test("completed reorder persists rank independently of game category order", () => {
+  const firstCompleted: Game = {
+    name: "First completed",
+    playthroughs: [completedRun],
+  };
+  const secondCompleted: Game = {
+    name: "Second completed",
+    playthroughs: [{ ...completedRun, started: "2022" }],
+  };
+  const backlogOnly: Game = {
+    name: "Backlog-only title",
+    playthroughs: [],
+    backlog,
+  };
+  const games = [firstCompleted, secondCompleted, backlogOnly];
+  const reordered = reorderGamesByRank(
+    games,
+    [secondCompleted.name, firstCompleted.name],
+    "completed",
+  );
+
+  assert.deepEqual(
+    reordered.map((game) => game.name),
+    ["First completed", "Second completed", "Backlog-only title"],
+  );
+  assert.deepEqual(
+    completedGames(reordered).map((game) => game.name),
+    ["Second completed", "First completed"],
+  );
+  assert.equal(
+    reordered.find((game) => game.name === secondCompleted.name)?.rankings
+      ?.completed,
+    1,
+  );
+  assert.equal(
+    reordered.find((game) => game.name === firstCompleted.name)?.rankings
+      ?.completed,
+    2,
+  );
+});
+
+test("new backlog titles rank last without changing the games array order", () => {
+  const first: Game = {
+    name: "First backlog title",
+    playthroughs: [completedRun],
+    backlog,
+    rankings: { completed: 1, backlog: 1 },
+  };
+  const backlogOnly: Game = {
+    name: "Backlog-only title",
+    playthroughs: [],
+    backlog,
+  };
+  const newBacklog: Game = {
+    name: "New backlog title",
+    playthroughs: [],
+    backlog,
+  };
+  const games = [first, backlogOnly, newBacklog];
+  const ranked = rankGameAtEnd(games, newBacklog.name, "backlog");
+
+  assert.deepEqual(
+    ranked.map((game) => game.name),
+    games.map((game) => game.name),
+  );
+  assert.equal(
+    ranked.find((game) => game.name === newBacklog.name)?.rankings?.backlog,
+    3,
+  );
+  assert.deepEqual(
+    backlogGames(ranked).map((game) => game.name),
+    ["First backlog title", "Backlog-only title", "New backlog title"],
+  );
+});
+
+test("backlog reorder persists rank independently of game category order", () => {
   const completedWithBacklog: Game = {
     name: "Completed title",
     playthroughs: [completedRun],
     backlog,
+    rankings: { completed: 4 },
   };
   const backlogOnly: Game = {
     name: "Backlog-only title",
@@ -158,19 +279,36 @@ test("backlog reorder preserves rank across game categories", () => {
     backlog,
   };
   const games = [completedWithBacklog, backlogOnly];
-  const reordered = reorderBacklogGames(games, [
-    backlogOnly.name,
-    completedWithBacklog.name,
-  ]);
+  const reordered = reorderGamesByRank(
+    games,
+    [backlogOnly.name, completedWithBacklog.name],
+    "backlog",
+  );
 
   assert.deepEqual(
     reordered.map((game) => game.name),
+    ["Completed title", "Backlog-only title"],
+  );
+  assert.deepEqual(
+    backlogGames(reordered).map((game) => game.name),
     ["Backlog-only title", "Completed title"],
   );
-  assert.deepEqual(backlogGames(reordered), [
-    backlogOnly,
-    completedWithBacklog,
-  ]);
-  assert.deepEqual(completedGames(reordered), [completedWithBacklog]);
-  assert.equal("rank" in (reordered[1].backlog ?? {}), false);
+  assert.deepEqual(
+    completedGames(reordered).map((game) => game.name),
+    ["Completed title"],
+  );
+  assert.equal(
+    reordered.find((game) => game.name === backlogOnly.name)?.rankings?.backlog,
+    1,
+  );
+  assert.equal(
+    reordered.find((game) => game.name === completedWithBacklog.name)?.rankings
+      ?.backlog,
+    2,
+  );
+  assert.equal(
+    reordered.find((game) => game.name === completedWithBacklog.name)?.rankings
+      ?.completed,
+    4,
+  );
 });

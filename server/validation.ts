@@ -103,7 +103,10 @@ export function validateGameData(
   };
 
   const names = new Set<string>();
-  let previousGroup = 0;
+  const rankOwners = {
+    completed: new Map<number, string>(),
+    backlog: new Map<number, string>(),
+  };
   value.games.forEach((game, gameIndex) => {
     const normalizedName = game.name.trim().toLowerCase();
     if (!normalizedName || game.name !== game.name.trim()) {
@@ -119,32 +122,35 @@ export function validateGameData(
     const hasCompleted = game.playthroughs.some(
       (playthrough) => playthrough.status === "completed",
     );
-    const hasAbandoned = game.playthroughs.some(
-      (playthrough) => playthrough.status === "abandoned",
-    );
-    const hasInProgress = game.playthroughs.some(
-      (playthrough) => playthrough.status === "in_progress",
-    );
-    const isBacklog = game.playthroughs.length === 0;
-    const group = isBacklog
-      ? 3
-      : hasCompleted
-        ? 0
-        : hasInProgress
-          ? 1
-          : hasAbandoned
-            ? 2
-            : 1;
-    if (group < previousGroup) {
-      errors.push(
-        `games[${gameIndex}] is out of order; completed titles must come before in-progress, abandoned-only, and backlog titles.`,
-      );
-    }
-    previousGroup = group;
     if (game.rating !== undefined && !hasCompleted) {
       errors.push(
         `games[${gameIndex}].rating requires a completed playthrough.`,
       );
+    }
+    const ranks = {
+      completed: game.rankings?.completed,
+      backlog: game.rankings?.backlog,
+    };
+    for (const section of ["completed", "backlog"] as const) {
+      const rank = ranks[section];
+      if (rank === undefined) continue;
+
+      const belongsToSection =
+        section === "completed" ? hasCompleted : Boolean(game.backlog);
+      if (!belongsToSection) {
+        errors.push(
+          `games[${gameIndex}].rankings.${section} requires a ${section} entry.`,
+        );
+      }
+
+      const previousName = rankOwners[section].get(rank);
+      if (previousName) {
+        errors.push(
+          `games contains duplicate ${section} rank ${rank} for "${previousName}" and "${game.name}".`,
+        );
+      } else {
+        rankOwners[section].set(rank, game.name);
+      }
     }
     if (game.backlog) {
       for (const group of ["platforms", "acquisitions"] as const) {
@@ -184,5 +190,9 @@ export function validateGameData(
     });
   });
 
-  return errors.length > 0 ? { errors } : { errors, data: value };
+  if (errors.length > 0) {
+    return { errors };
+  }
+
+  return { errors, data: value };
 }
