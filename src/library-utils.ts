@@ -83,6 +83,30 @@ export function rankGameAtEnd(
   );
 }
 
+export function rankGameAtPosition(
+  games: Game[],
+  gameName: string,
+  section: keyof GameRankings,
+  targetIndex: number,
+): Game[] {
+  if (!games.some((game) => game.name === gameName)) return games;
+
+  const rankedGames = rankGameAtEnd(games, gameName, section);
+  const orderedNames = (
+    section === "completed"
+      ? completedGames(rankedGames)
+      : backlogGames(rankedGames)
+  )
+    .filter((game) => game.name !== gameName)
+    .map((game) => game.name);
+  orderedNames.splice(
+    Math.min(Math.max(targetIndex, 0), orderedNames.length),
+    0,
+    gameName,
+  );
+  return reorderGamesByRank(rankedGames, orderedNames, section);
+}
+
 export function clearGameRank(game: Game, section: keyof GameRankings): Game {
   if (!game.rankings || game.rankings[section] === undefined) return game;
   const updated: Game = { ...game };

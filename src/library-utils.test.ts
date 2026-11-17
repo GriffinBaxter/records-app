@@ -8,6 +8,7 @@ import {
   initialMergeRating,
   mergeGames,
   rankGameAtEnd,
+  rankGameAtPosition,
   reorderGamesByRank,
   updateGamePlaythroughs,
 } from "./library-utils";
@@ -232,6 +233,40 @@ test("completed reorder persists rank independently of game category order", () 
     reordered.find((game) => game.name === firstCompleted.name)?.rankings
       ?.completed,
     2,
+  );
+});
+
+test("a newly completed game can be inserted directly at a ranked position", () => {
+  const existing: Game = {
+    name: "Existing completed game",
+    playthroughs: [completedRun],
+    rankings: { completed: 1 },
+  };
+  const moved: Game = {
+    name: "Split Fiction",
+    playthroughs: [
+      {
+        status: "completed",
+        platforms: ["pc"],
+        acquisitions: ["steam"],
+      },
+    ],
+  };
+
+  const reordered = rankGameAtPosition(
+    [existing, moved],
+    moved.name,
+    "completed",
+    0,
+  );
+
+  assert.deepEqual(
+    completedGames(reordered).map((game) => game.name),
+    ["Split Fiction", "Existing completed game"],
+  );
+  assert.equal(
+    reordered.find((game) => game.name === moved.name)?.rankings?.completed,
+    1,
   );
 });
 

@@ -28,6 +28,7 @@ import {
   mergeGames,
   reorderGamesByRank,
   rankGameAtEnd,
+  rankGameAtPosition,
   sameJsonValue,
   updateGamePlaythroughs,
 } from "./library-utils";
@@ -412,15 +413,12 @@ export function useLibraryController() {
       targetRank !== undefined &&
       nextPlaythroughs.some((p) => p.status === "completed")
     ) {
-      const completedOrder = completedGames(nextGames)
-        .filter((game) => game.name !== nextGame.name)
-        .map((game) => game.name);
-      completedOrder.splice(
-        Math.min(Math.max(targetRank, 0), completedOrder.length),
-        0,
+      nextGames = rankGameAtPosition(
+        nextGames,
         nextGame.name,
+        "completed",
+        targetRank,
       );
-      nextGames = reorderGamesByRank(nextGames, completedOrder, "completed");
     } else if (
       nextPlaythroughs.some((p) => p.status === "completed") &&
       currentGame.rankings?.completed === undefined
