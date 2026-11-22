@@ -408,10 +408,7 @@ export function useLibraryController() {
         ? undefined
         : (result.rating ?? currentGame.rating),
     );
-    if (
-      dialog.kind === "add-playthrough" &&
-      dialog.moveFromBacklog
-    ) {
+    if (dialog.kind === "add-playthrough" && dialog.moveFromBacklog) {
       nextGame = removeBacklogEntry(nextGame);
     }
     let nextGames = [...draftRecords.games];
