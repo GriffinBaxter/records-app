@@ -1216,6 +1216,21 @@ p {
   width: min(760px, 100%);
 }
 
+.commit-diff {
+  max-height: 55vh;
+  overflow: auto;
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
 .merge-review-content {
   display: flex;
   flex-direction: column;

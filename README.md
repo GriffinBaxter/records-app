@@ -33,25 +33,53 @@ For a production-style local run, use `npm run build` followed by `npm start`.
 The server listens on `127.0.0.1:3001` by default. Set `HOST` and `PORT` to
 change the bind address and port when needed.
 
-## Host on Unraid
+## LAN hosting and automatic updates
 
-Clone this repository to a persistent folder on Unraid, then use Docker Compose
-Manager to add a project/stack from the repository's `docker-compose.yml`.
-Build and start the stack in the plugin. The app is available on port `4179`,
-for example `http://<unraid-server-address>:4179` on your local network.
+For an always-on Unraid installation, bind the server to the Unraid LAN address
+and start it with Node. For example:
 
-The container serves the built dashboard and API together. Its host port `4179`
-maps to port `3001` inside the container; the `Games` folder is mounted
-separately so changes made in the dashboard persist across container rebuilds.
+```text
+HOST=0.0.0.0 PORT=4179 npm start
+```
 
-The **Download data ZIP** button saves pending game edits, then downloads
-timestamped full snapshots of both JSON files under their `Games/` paths.
-Extract the ZIP into your PC checkout and review `git diff` before committing;
-reconcile any independent PC edits to those files first because the archive
-contains complete replacements, not a Git merge.
+Configure the service with environment variables from a file outside the Git
+repository. Do not add credentials or private keys to `Games` or commit them.
 
-To update the app after pulling newer repository code onto Unraid, rebuild and
-recreate the project in Docker Compose Manager.
+The hosted configuration requires both authentication variables and all three
+GitHub App variables:
+
+```text
+RECORDS_USERNAME=myname
+RECORDS_PASSWORD_HASH=scrypt$<salt hex>$<hash hex>
+GITHUB_APP_ID=<app id>
+GITHUB_APP_INSTALLATION_ID=<installation id>
+GITHUB_APP_PRIVATE_KEY_PATH=/mnt/user/appdata/records/github-app.pem
+```
+
+Create a password hash from a shell outside the repository:
+
+```text
+npm run hash-password -- 'replace-with-a-strong-password'
+```
+
+Create a GitHub App owned by your account or
+organisation, grant it read/write access to this repository's Contents
+permission, and install it on the repository. Store the App private key outside
+the repository.
+
+Any missing or partially configured hosted variable is invalid and the
+server will not start:
+
+```text
+RECORDS_GIT_AUTHOR_NAME=<your GitHub name>
+RECORDS_GIT_AUTHOR_EMAIL=<your GitHub noreply address>
+```
+
+Every update check fetches `origin/main`. JSON-only changes are loaded into the
+running app. Application changes are installed, rebuilt, and followed by a
+detached replacement process starting the rebuilt server. GitHub main remains
+the source of truth. If local JSON differs from origin/main, an origin update
+discards local JSON changes and reloads the latest JSON from GitHub main.
 
 ## Checks
 

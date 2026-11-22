@@ -8,6 +8,7 @@
     "start": "node dist-server/server/index.js",
     "test": "tsx --test server/validation.test.ts server/storage.test.ts server/data-export.test.ts src/library-utils.test.ts",
     "validate": "ajv validate --spec=draft2020 -s Games/games-ranked.schema.json -d Games/games-ranked.json",
+    "hash-password": "node scripts/hash-password.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

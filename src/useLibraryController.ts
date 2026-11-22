@@ -1,10 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
+  commitJson,
   downloadDataArchive,
+  loadGitStatus,
+  loadJsonDiff,
   loadRecords,
+  reloadFromGit,
   saveOptions,
   saveRecords,
 } from "./api";
+import type { GitStatus } from "./api";
 import type { GameDialogResult } from "./GameDialog";
 import type {
   BacklogDetails,
@@ -49,6 +54,10 @@ export function useLibraryController() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
+  const [commitDiff, setCommitDiff] = useState("");
+  const [showCommitDialog, setShowCommitDialog] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
@@ -124,6 +133,28 @@ export function useLibraryController() {
       });
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function refreshGitStatus() {
+      try {
+        const status = await loadGitStatus();
+        if (active) {
+          setGitStatus(status);
+        }
+      } catch {
+        if (active) {
+          setGitStatus(null);
+        }
+      }
+    }
+    void refreshGitStatus();
+    const interval = window.setInterval(refreshGitStatus, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
     };
   }, []);
 
@@ -594,6 +625,74 @@ export function useLibraryController() {
     }
   }
 
+  async function refreshGitStatus() {
+    try {
+      setGitStatus(await loadGitStatus());
+    } catch {
+      setGitStatus(null);
+    }
+  }
+
+  async function openCommitDialog() {
+    setError("");
+    try {
+      const [status, result] = await Promise.all([
+        loadGitStatus(),
+        loadJsonDiff(),
+      ]);
+      setGitStatus(status);
+      setCommitDiff(result.diff);
+      setShowCommitDialog(true);
+    } catch (commitError) {
+      setError(
+        commitError instanceof Error
+          ? commitError.message
+          : "Git status could not be loaded.",
+      );
+    }
+  }
+
+  async function handleCommitJson() {
+    setCommitting(true);
+    setError("");
+    try {
+      const result = await commitJson();
+      setShowCommitDialog(false);
+      setCommitDiff("");
+      await refreshGitStatus();
+      setNotice(`Committed and pushed ${result.sha.slice(0, 7)}.`);
+    } catch (commitError) {
+      setError(
+        commitError instanceof Error
+          ? commitError.message
+          : "The JSON commit could not be created.",
+      );
+    } finally {
+      setCommitting(false);
+    }
+  }
+
+  async function handleReloadFromGit() {
+    setSaving(true);
+    setError("");
+    try {
+      const response = await reloadFromGit();
+      setRecords(response.records);
+      setDraftRecords(response.records);
+      setOptions(response.options);
+      await refreshGitStatus();
+      setNotice("Reloaded JSON and application state from origin/main.");
+    } catch (reloadError) {
+      setError(
+        reloadError instanceof Error
+          ? reloadError.message
+          : "Records could not be reloaded from Git.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleDownloadData() {
     if (!draftRecords) {
       return;
@@ -938,6 +1037,11 @@ export function useLibraryController() {
     loading,
     saving,
     exporting,
+    committing,
+    gitStatus,
+    commitDiff,
+    showCommitDialog,
+    setShowCommitDialog,
     error,
     notice,
     setNotice,
@@ -982,6 +1086,9 @@ export function useLibraryController() {
     handleSaveRecords,
     handleDownloadData,
     handleSaveOptions,
+    openCommitDialog,
+    handleCommitJson,
+    handleReloadFromGit,
     openEditTitle,
     openEditPlaythrough,
     handleDropToSection,
