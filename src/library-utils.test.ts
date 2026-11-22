@@ -9,6 +9,7 @@ import {
   mergeGames,
   rankGameAtEnd,
   rankGameAtPosition,
+  removeBacklogEntry,
   reorderGamesByRank,
   updateGamePlaythroughs,
 } from "./library-utils";
@@ -27,6 +28,21 @@ const backlog = {
   acquisitions: ["steam"],
   notes: "Try the expansions",
 };
+
+test("removing a backlog entry preserves playthroughs and other section ranks", () => {
+  const game: Game = {
+    name: "Backlog title",
+    playthroughs: [completedRun],
+    backlog,
+    rankings: { completed: 3, backlog: 2 },
+  };
+
+  assert.deepEqual(removeBacklogEntry(game), {
+    name: "Backlog title",
+    playthroughs: [completedRun],
+    rankings: { completed: 3 },
+  });
+});
 
 test("merge retains every full playthrough without deduplicating runs", () => {
   const canonical: Game = {

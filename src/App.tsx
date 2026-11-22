@@ -329,7 +329,7 @@ function App() {
             dialog.kind === "edit-playthrough"
               ? `${dialog.kind}-${dialog.titleName}-${dialog.playthroughIndex}-${dialog.initialStatus}-${dialog.targetRank ?? "none"}`
               : dialog.kind === "add-playthrough"
-                ? `${dialog.kind}-${dialog.titleName}-${dialog.initialStatus ?? "in_progress"}-${dialog.targetRank ?? "none"}`
+                ? `${dialog.kind}-${dialog.titleName}-${dialog.initialStatus ?? "in_progress"}-${dialog.targetRank ?? "none"}-${dialog.moveFromBacklog ?? false}`
                 : `${dialog.kind}-new`
           }
           mode={

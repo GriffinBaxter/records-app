@@ -29,6 +29,7 @@ import {
   reorderGamesByRank,
   rankGameAtEnd,
   rankGameAtPosition,
+  removeBacklogEntry,
   sameJsonValue,
   updateGamePlaythroughs,
 } from "./library-utils";
@@ -400,13 +401,19 @@ export function useLibraryController() {
       return false;
     }
 
-    const nextGame = updateGamePlaythroughs(
+    let nextGame = updateGamePlaythroughs(
       currentGame,
       nextPlaythroughs,
       result.clearRating || clearsRating
         ? undefined
         : (result.rating ?? currentGame.rating),
     );
+    if (
+      dialog.kind === "add-playthrough" &&
+      dialog.moveFromBacklog
+    ) {
+      nextGame = removeBacklogEntry(nextGame);
+    }
     let nextGames = [...draftRecords.games];
     nextGames[gameIndex] = nextGame;
     if (
@@ -719,6 +726,7 @@ export function useLibraryController() {
           kind: "add-playthrough",
           titleName: game.name,
           initialStatus: "in_progress",
+          moveFromBacklog: true,
         });
       } else {
         openEditPlaythrough(
@@ -738,6 +746,7 @@ export function useLibraryController() {
           titleName: game.name,
           initialStatus: "completed",
           targetRank,
+          moveFromBacklog: true,
         });
       } else {
         openEditPlaythrough(
@@ -757,6 +766,7 @@ export function useLibraryController() {
           kind: "add-playthrough",
           titleName: game.name,
           initialStatus: "abandoned",
+          moveFromBacklog: true,
         });
       } else {
         openEditPlaythrough(

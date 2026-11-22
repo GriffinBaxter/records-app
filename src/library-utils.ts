@@ -120,6 +120,12 @@ export function clearGameRank(game: Game, section: keyof GameRankings): Game {
   return updated;
 }
 
+export function removeBacklogEntry(game: Game): Game {
+  const updated = { ...game };
+  delete updated.backlog;
+  return clearGameRank(updated, "backlog");
+}
+
 export function reorderGamesByRank(
   games: Game[],
   orderedNames: string[],
