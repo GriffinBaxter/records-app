@@ -31,6 +31,7 @@ import {
   completedGames,
   clearGameRank,
   mergeGames,
+  normalizeSectionRanks,
   reorderGamesByRank,
   rankGameAtStart,
   rankGameAtPosition,
@@ -270,6 +271,10 @@ export function useLibraryController() {
     if (merged.backlog) {
       games = rankGameAtStart(games, merged.name, "backlog");
     }
+    games = normalizeSectionRanks(
+      normalizeSectionRanks(games, "completed"),
+      "backlog",
+    );
     setDraftRecords({ ...draftRecords, games });
     setDialog(null);
     setError("");
@@ -467,6 +472,10 @@ export function useLibraryController() {
     ) {
       nextGames = rankGameAtStart(nextGames, nextGame.name, "completed");
     }
+    nextGames = normalizeSectionRanks(
+      normalizeSectionRanks(nextGames, "completed"),
+      "backlog",
+    );
 
     setDraftRecords({ ...draftRecords, games: nextGames });
     setDialog(null);
@@ -528,7 +537,10 @@ export function useLibraryController() {
               )
             : entry,
         );
-    setDraftRecords({ ...draftRecords, games });
+    setDraftRecords({
+      ...draftRecords,
+      games: normalizeSectionRanks(games, "completed"),
+    });
     setNotice(
       "Playthrough removed from the draft. Save to JSON to confirm the deletion.",
     );
@@ -604,7 +616,10 @@ export function useLibraryController() {
             delete updated.backlog;
             return clearGameRank(updated, "backlog");
           });
-    setDraftRecords({ ...draftRecords, games });
+    setDraftRecords({
+      ...draftRecords,
+      games: normalizeSectionRanks(games, "backlog"),
+    });
     setNotice(
       "Game removed from the backlog draft. Save to JSON to confirm the deletion.",
     );

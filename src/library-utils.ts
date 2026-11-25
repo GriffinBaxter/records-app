@@ -155,6 +155,19 @@ export function reorderGamesByRank(
   });
 }
 
+export function normalizeSectionRanks(
+  games: Game[],
+  section: keyof GameRankings,
+): Game[] {
+  const sectionGames =
+    section === "completed" ? completedGames(games) : backlogGames(games);
+  return reorderGamesByRank(
+    games,
+    sectionGames.map((game) => game.name),
+    section,
+  );
+}
+
 export function updateGamePlaythroughs(
   game: Game,
   playthroughs: Playthrough[],

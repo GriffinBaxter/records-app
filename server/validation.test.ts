@@ -241,6 +241,25 @@ test("section ranks are unique within each ranked list", () => {
   );
 });
 
+test("section ranks must be contiguous from one", () => {
+  const data = validData();
+  const backlogRanks = data.games
+    .map((game) => game.rankings?.backlog)
+    .filter((rank): rank is number => rank !== undefined);
+  const lastRank = Math.max(...backlogRanks);
+  const lastRankedBacklog = data.games.find(
+    (game) => game.rankings?.backlog === lastRank,
+  );
+  assert.ok(lastRankedBacklog?.rankings);
+  lastRankedBacklog.rankings.backlog = lastRank + 1;
+
+  assert.ok(
+    validateGameData(data, options).errors.some((error) =>
+      error.includes(`missing backlog rank ${lastRank}`),
+    ),
+  );
+});
+
 test("game validation rejects status-incompatible fields", () => {
   const data = validData();
   data.games[0].playthroughs[0].lastPlayed = "2025";

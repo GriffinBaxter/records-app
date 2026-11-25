@@ -358,7 +358,7 @@ function App() {
               ? dialog.initialStatus
               : dialog.kind === "new-title"
                 ? "backlog"
-                : dialog.initialStatus ?? "in_progress"
+                : (dialog.initialStatus ?? "in_progress")
           }
           key={
             dialog.kind === "edit-playthrough"

@@ -196,6 +196,21 @@ export function validateGameData(
     });
   });
 
+  for (const section of ["completed", "backlog"] as const) {
+    const ranks = [...rankOwners[section].keys()].sort(
+      (left, right) => left - right,
+    );
+    for (const [index, rank] of ranks.entries()) {
+      const expectedRank = index + 1;
+      if (rank !== expectedRank) {
+        errors.push(
+          `games contains missing ${section} rank ${expectedRank}; ranks must be contiguous starting at 1.`,
+        );
+        break;
+      }
+    }
+  }
+
   if (errors.length > 0) {
     return { errors };
   }

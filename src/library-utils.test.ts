@@ -7,6 +7,7 @@ import {
   initialMergeBacklogNote,
   initialMergeRating,
   mergeGames,
+  normalizeSectionRanks,
   rankGameAtEnd,
   rankGameAtStart,
   rankGameAtPosition,
@@ -43,6 +44,31 @@ test("removing a backlog entry preserves playthroughs and other section ranks", 
     playthroughs: [completedRun],
     rankings: { completed: 3 },
   });
+});
+
+test("normalizing a section closes the gap left by removing its first entry", () => {
+  const removed: Game = {
+    name: "Former first",
+    playthroughs: [],
+    backlog,
+    rankings: { backlog: 1 },
+  };
+  const remaining: Game = {
+    name: "Former second",
+    playthroughs: [],
+    backlog,
+    rankings: { backlog: 2 },
+  };
+
+  const games = normalizeSectionRanks(
+    [removeBacklogEntry(removed), remaining],
+    "backlog",
+  );
+
+  assert.equal(
+    games.find((game) => game.name === remaining.name)?.rankings?.backlog,
+    1,
+  );
 });
 
 test("merge retains every full playthrough without deduplicating runs", () => {
