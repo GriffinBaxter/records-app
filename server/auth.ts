@@ -27,6 +27,25 @@ export function isLoopbackHost(host: string): boolean {
   );
 }
 
+export function isAllowedRequestOrigin(
+  origin: string,
+  protocol: string,
+  hostHeader: string,
+  serverHost: string,
+): boolean {
+  if (origin === `${protocol}://${hostHeader}`) {
+    return true;
+  }
+
+  if (!isLoopbackHost(serverHost)) {
+    return false;
+  }
+
+  return (
+    origin === "http://127.0.0.1:5173" || origin === "http://localhost:5173"
+  );
+}
+
 export function validateHostedBinding(host: string): void {
   if (isLoopbackHost(host)) {
     return;

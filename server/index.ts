@@ -9,6 +9,7 @@ import { readGames, readOptions, writeGames, writeOptions } from "./storage.js";
 import {
   basicAuth,
   isAuthenticationConfigured,
+  isAllowedRequestOrigin,
   validateAuthenticationConfiguration,
   validateHostedBinding,
 } from "./auth.js";
@@ -54,7 +55,12 @@ app.use((request, response, next) => {
   const origin = request.headers.origin;
   if (
     typeof origin === "string" &&
-    origin !== `${request.protocol}://${request.get("host")}`
+    !isAllowedRequestOrigin(
+      origin,
+      request.protocol,
+      request.get("host") ?? "",
+      host,
+    )
   ) {
     response.status(403).json({ error: "Cross-origin request rejected." });
     return;
