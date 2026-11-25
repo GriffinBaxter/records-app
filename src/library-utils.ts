@@ -83,6 +83,16 @@ export function rankGameAtEnd(
   );
 }
 
+export function rankGameAtStart(
+  games: Game[],
+  gameName: string,
+  section: keyof GameRankings,
+): Game[] {
+  const game = games.find((entry) => entry.name === gameName);
+  if (!game || game.rankings?.[section] !== undefined) return games;
+  return rankGameAtPosition(games, gameName, section, 0);
+}
+
 export function rankGameAtPosition(
   games: Game[],
   gameName: string,

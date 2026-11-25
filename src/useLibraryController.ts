@@ -32,7 +32,7 @@ import {
   clearGameRank,
   mergeGames,
   reorderGamesByRank,
-  rankGameAtEnd,
+  rankGameAtStart,
   rankGameAtPosition,
   removeBacklogEntry,
   sameJsonValue,
@@ -208,7 +208,7 @@ export function useLibraryController() {
       return updated;
     });
     if (backlog && !alreadyInBacklog) {
-      games = rankGameAtEnd(games, name, "backlog");
+      games = rankGameAtStart(games, name, "backlog");
     }
     setDraftRecords({ ...draftRecords, games });
     setDialog(null);
@@ -265,10 +265,10 @@ export function useLibraryController() {
         (playthrough) => playthrough.status === "completed",
       )
     ) {
-      games = rankGameAtEnd(games, merged.name, "completed");
+      games = rankGameAtStart(games, merged.name, "completed");
     }
     if (merged.backlog) {
-      games = rankGameAtEnd(games, merged.name, "backlog");
+      games = rankGameAtStart(games, merged.name, "backlog");
     }
     setDraftRecords({ ...draftRecords, games });
     setDialog(null);
@@ -310,7 +310,12 @@ export function useLibraryController() {
             backlog: result.backlog,
           },
         ];
-        games = rankGameAtEnd(games, name, "backlog");
+        games = rankGameAtPosition(
+          games,
+          name,
+          "backlog",
+          (result.position ?? 1) - 1,
+        );
         setDraftRecords({
           ...draftRecords,
           games,
@@ -329,7 +334,12 @@ export function useLibraryController() {
       };
       let games = [...draftRecords.games, game];
       if (result.playthrough.status === "completed") {
-        games = rankGameAtEnd(games, name, "completed");
+        games = rankGameAtPosition(
+          games,
+          name,
+          "completed",
+          (result.position ?? 1) - 1,
+        );
       }
       setDraftRecords({
         ...draftRecords,
@@ -371,10 +381,7 @@ export function useLibraryController() {
       const insertAt =
         existingRank >= 0
           ? existingRank
-          : Math.min(
-              Math.max(0, targetRank ?? orderedBacklogNames.length),
-              orderedBacklogNames.length,
-            );
+          : Math.min(Math.max(0, targetRank ?? 0), orderedBacklogNames.length);
       orderedBacklogNames.splice(insertAt, 0, currentGame.name);
       setDraftRecords({
         ...draftRecords,
@@ -458,7 +465,7 @@ export function useLibraryController() {
       nextPlaythroughs.some((p) => p.status === "completed") &&
       currentGame.rankings?.completed === undefined
     ) {
-      nextGames = rankGameAtEnd(nextGames, nextGame.name, "completed");
+      nextGames = rankGameAtStart(nextGames, nextGame.name, "completed");
     }
 
     setDraftRecords({ ...draftRecords, games: nextGames });
@@ -787,7 +794,7 @@ export function useLibraryController() {
       .filter((entry) => entry.name !== currentGame.name)
       .map((entry) => entry.name);
     const insertAt = Math.min(
-      Math.max(0, targetRank ?? orderedBacklogNames.length),
+      Math.max(0, targetRank ?? 0),
       orderedBacklogNames.length,
     );
     orderedBacklogNames.splice(insertAt, 0, currentGame.name);

@@ -8,6 +8,7 @@ import {
   initialMergeRating,
   mergeGames,
   rankGameAtEnd,
+  rankGameAtStart,
   rankGameAtPosition,
   removeBacklogEntry,
   reorderGamesByRank,
@@ -318,6 +319,47 @@ test("new backlog titles rank last without changing the games array order", () =
   assert.deepEqual(
     backlogGames(ranked).map((game) => game.name),
     ["First backlog title", "Backlog-only title", "New backlog title"],
+  );
+});
+
+test("new ranked entries default to the top without moving existing entries", () => {
+  const first: Game = {
+    name: "First completed title",
+    playthroughs: [completedRun],
+    backlog,
+    rankings: { completed: 1, backlog: 1 },
+  };
+  const second: Game = {
+    name: "Second completed title",
+    playthroughs: [completedRun],
+    rankings: { completed: 2 },
+  };
+  const added: Game = {
+    name: "New title",
+    playthroughs: [completedRun],
+    backlog,
+  };
+  const games = [first, second, added];
+
+  const rankedCompleted = rankGameAtStart(games, added.name, "completed");
+  assert.deepEqual(
+    completedGames(rankedCompleted).map((game) => game.name),
+    ["New title", "First completed title", "Second completed title"],
+  );
+  assert.equal(
+    rankedCompleted.find((game) => game.name === added.name)?.rankings
+      ?.completed,
+    1,
+  );
+
+  const rankedBacklog = rankGameAtStart(games, added.name, "backlog");
+  assert.deepEqual(
+    backlogGames(rankedBacklog).map((game) => game.name),
+    ["New title", "First completed title"],
+  );
+  assert.equal(
+    rankedBacklog.find((game) => game.name === added.name)?.rankings?.backlog,
+    1,
   );
 });
 

@@ -351,6 +351,8 @@ function App() {
           game={playthroughDialogGame}
           initialPlaythrough={initialPlaythrough}
           existingNames={draftRecords.games.map((game) => game.name)}
+          completedCount={completedTitles.length}
+          backlogCount={backlogTitles.length}
           initialStatus={
             dialog.kind === "edit-playthrough"
               ? dialog.initialStatus

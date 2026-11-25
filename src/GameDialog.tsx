@@ -108,17 +108,25 @@ interface GameDialogProps {
   mode: "new-title" | "new-playthrough" | "edit-playthrough";
   initialStatus: GameStatus | "backlog";
   existingNames: string[];
+  completedCount: number;
+  backlogCount: number;
   options: OptionsCatalog;
   onClose: () => void;
   onSave: (result: GameDialogResult) => boolean;
 }
 
 export type GameDialogResult =
-  | { kind: "backlog"; name: string; backlog: BacklogDetails }
+  | {
+      kind: "backlog";
+      name: string;
+      backlog: BacklogDetails;
+      position?: number;
+    }
   | {
       kind: "playthrough";
       name?: string;
       playthrough: Playthrough;
+      position?: number;
       rating?: number;
       clearRating?: boolean;
       fieldsToClear: string[];
@@ -130,6 +138,8 @@ export function GameDialog({
   mode,
   initialStatus,
   existingNames,
+  completedCount,
+  backlogCount,
   options,
   onClose,
   onSave,
@@ -137,6 +147,8 @@ export function GameDialog({
   const [name, setName] = useState(game?.name ?? "");
   const [status, setStatus] = useState<GameStatus | "backlog">(initialStatus);
   const isBacklog = status === "backlog";
+  const positionLimit = (isBacklog ? backlogCount : completedCount) + 1;
+  const [position, setPosition] = useState(1);
   const [platforms, setPlatforms] = useState(
     initialPlaythrough?.platforms ?? game?.backlog?.platforms ?? [],
   );
@@ -180,6 +192,7 @@ export function GameDialog({
     const cleanLastPlayed = lastPlayed.trim();
     const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
     const numericRating = rating.trim() === "" ? undefined : Number(rating);
+    const numericPosition = Number(position);
     const playthroughStatus: GameStatus =
       status === "backlog" ? "in_progress" : status;
 
@@ -195,6 +208,16 @@ export function GameDialog({
       )
     ) {
       setError(`A game named “${cleanName}” already exists.`);
+      return;
+    }
+    if (
+      mode === "new-title" &&
+      (isBacklog || status === "completed") &&
+      (!Number.isInteger(numericPosition) ||
+        numericPosition < 1 ||
+        numericPosition > positionLimit)
+    ) {
+      setError(`Choose a position from 1 to ${positionLimit}.`);
       return;
     }
     if (platforms.length === 0) {
@@ -214,6 +237,7 @@ export function GameDialog({
           acquisitions,
           ...(cleanNotes ? { notes: cleanNotes } : {}),
         },
+        ...(mode === "new-title" ? { position: numericPosition } : {}),
       });
       return;
     }
@@ -299,6 +323,9 @@ export function GameDialog({
       kind: "playthrough" as const,
       ...(mode === "new-title" ? { name: cleanName } : {}),
       playthrough: nextPlaythrough,
+      ...(mode === "new-title" && status === "completed"
+        ? { position: numericPosition }
+        : {}),
       ...(playthroughStatus === "completed" && numericRating !== undefined
         ? { rating: numericRating }
         : {}),
@@ -373,6 +400,7 @@ export function GameDialog({
               onChange={(event) => {
                 const nextStatus = event.target.value as GameStatus | "backlog";
                 setStatus(nextStatus);
+                setPosition(1);
                 if (nextStatus !== "completed") {
                   setRating("");
                 }
@@ -396,6 +424,22 @@ export function GameDialog({
               <option value="abandoned">Abandoned</option>
             </select>
           </label>
+
+          {mode === "new-title" && (isBacklog || status === "completed") && (
+            <label className="field">
+              <span>
+                Position <small>1 is the top of the list</small>
+              </span>
+              <input
+                max={positionLimit}
+                min="1"
+                onChange={(event) => setPosition(Number(event.target.value))}
+                step="1"
+                type="number"
+                value={position}
+              />
+            </label>
+          )}
 
           <CatalogChoices
             emptyMessage="Add platform values in Manage options."
