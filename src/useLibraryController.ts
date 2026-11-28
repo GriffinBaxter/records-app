@@ -31,16 +31,19 @@ import {
   dateOrder,
   backlogGames,
   completedGames,
-  clearGameRank,
-  mergeGames,
-  normalizeSectionRanks,
-  reorderGamesByRank,
-  rankGameAtStart,
-  rankGameAtPosition,
-  removeBacklogEntry,
   sameJsonValue,
-  updateGamePlaythroughs,
 } from "./library-utils";
+import {
+  createGameWithPlaythrough,
+  mergeTitleIntoGames,
+  moveGameToBacklog as planMoveGameToBacklog,
+  planPlaythroughChange,
+  planPlaythroughDelete,
+  removeBacklogFromGames,
+  reorderSectionGames,
+  saveBacklogToGames,
+  saveTitleToGames,
+} from "./library-actions";
 
 type ThemePreference = "auto" | "light" | "dark";
 const THEME_STORAGE_KEY = "records-theme";
@@ -316,36 +319,17 @@ export function useLibraryController() {
     if (!draftRecords) {
       return false;
     }
-    const duplicate = draftRecords.games.some(
-      (game) =>
-        game.name.toLowerCase() === name.toLowerCase() &&
-        game.name !== titleName,
-    );
-    if (duplicate) {
-      setError(`A game named “${name}” already exists.`);
+    const result = saveTitleToGames(draftRecords.games, {
+      titleName,
+      name,
+      rating,
+      backlog,
+    });
+    if ("error" in result) {
+      setError(result.error);
       return false;
     }
-    const alreadyInBacklog = draftRecords.games.some(
-      (game) => game.name === titleName && game.backlog,
-    );
-    let games = draftRecords.games.map((game) => {
-      if (game.name !== titleName) {
-        return game;
-      }
-      const updated: Game = { ...game, name };
-      delete updated.rating;
-      if (rating !== undefined) {
-        updated.rating = rating;
-      }
-      if (backlog) {
-        updated.backlog = backlog;
-      }
-      return updated;
-    });
-    if (backlog && !alreadyInBacklog) {
-      games = rankGameAtStart(games, name, "backlog");
-    }
-    applyDraft({ ...draftRecords, games }, "Game updated.");
+    applyDraft({ ...draftRecords, games: result.data }, "Game updated.");
     setDialog(null);
     setError("");
     return true;
@@ -374,43 +358,20 @@ export function useLibraryController() {
 
   function confirmMerge(rating: number | undefined, backlogNotes: string) {
     if (!draftRecords || dialog?.kind !== "merge-review") return;
-    const canonical = draftRecords.games.find(
-      (game) => game.name === dialog.canonicalTitleName,
-    );
-    const source = draftRecords.games.find(
-      (game) => game.name === dialog.sourceTitleName,
-    );
-    if (!canonical || !source) {
-      setError("Both games must still exist to complete their merge.");
+    const result = mergeTitleIntoGames(draftRecords.games, {
+      sourceTitleName: dialog.sourceTitleName,
+      canonicalTitleName: dialog.canonicalTitleName,
+      rating,
+      backlogNotes: backlogNotes || undefined,
+    });
+    if ("error" in result) {
+      setError(result.error);
       setDialog(null);
       return;
     }
-    const merged = mergeGames(
-      canonical,
-      source,
-      rating,
-      backlogNotes || undefined,
-    );
-    let games = draftRecords.games
-      .filter((game) => game.name !== source.name)
-      .map((game) => (game.name === canonical.name ? merged : game));
-    if (
-      merged.playthroughs.some(
-        (playthrough) => playthrough.status === "completed",
-      )
-    ) {
-      games = rankGameAtStart(games, merged.name, "completed");
-    }
-    if (merged.backlog) {
-      games = rankGameAtStart(games, merged.name, "backlog");
-    }
-    games = normalizeSectionRanks(
-      normalizeSectionRanks(games, "completed"),
-      "backlog",
-    );
     applyDraft(
-      { ...draftRecords, games },
-      `“${source.name}” merged into “${canonical.name}”.`,
+      { ...draftRecords, games: result.data },
+      `“${dialog.sourceTitleName}” merged into “${dialog.canonicalTitleName}”.`,
     );
     setDialog(null);
     setError("");
@@ -425,187 +386,88 @@ export function useLibraryController() {
     ) {
       return false;
     }
+    if (result.kind === "backlog") {
+      const titleName =
+        dialog.kind === "new-title" ? undefined : dialog.titleName;
+      const name = result.name?.trim() ?? "";
+      if (!titleName && !name) {
+        setError("Enter a game name.");
+        return false;
+      }
+      const backlogResult = saveBacklogToGames(draftRecords.games, {
+        titleName,
+        name: titleName ?? name,
+        backlog: result.backlog,
+        position: result.position,
+      });
+      if ("error" in backlogResult) {
+        setError(backlogResult.error);
+        return false;
+      }
+      applyDraft(
+        { ...draftRecords, games: backlogResult.data },
+        titleName
+          ? `“${titleName}” added to Backlog.`
+          : "Game added to backlog.",
+      );
+      setDialog(null);
+      setError("");
+      return true;
+    }
+
     if (dialog.kind === "new-title") {
       const name = result.name?.trim() ?? "";
       if (!name) {
         setError("Enter a game name.");
         return false;
       }
-      if (
-        draftRecords.games.some(
-          (game) => game.name.toLowerCase() === name.toLowerCase(),
-        )
-      ) {
-        setError(`A game named “${name}” already exists.`);
+      const createResult = createGameWithPlaythrough(draftRecords.games, {
+        name,
+        playthrough: result.playthrough,
+        rating: result.rating,
+        position: result.position,
+      });
+      if ("error" in createResult) {
+        setError(createResult.error);
         return false;
       }
-      if (result.kind === "backlog") {
-        let games = [
-          ...draftRecords.games,
-          {
-            name,
-            playthroughs: [],
-            backlog: result.backlog,
-          },
-        ];
-        games = rankGameAtPosition(
-          games,
-          name,
-          "backlog",
-          (result.position ?? 1) - 1,
-        );
-        applyDraft({ ...draftRecords, games }, "Game added to backlog.");
-        setDialog(null);
-        setError("");
-        return true;
-      }
-      const game: Game = {
-        name,
-        playthroughs: [result.playthrough],
-        ...(result.rating !== undefined ? { rating: result.rating } : {}),
-      };
-      let games = [...draftRecords.games, game];
-      if (result.playthrough.status === "completed") {
-        games = rankGameAtPosition(
-          games,
-          name,
-          "completed",
-          (result.position ?? 1) - 1,
-        );
-      }
-      applyDraft({ ...draftRecords, games }, "Game added.");
+      applyDraft({ ...draftRecords, games: createResult.data }, "Game added.");
       setDialog(null);
       setError("");
       return true;
     }
 
-    const gameIndex = draftRecords.games.findIndex(
-      (game) => game.name === dialog.titleName,
-    );
-    if (gameIndex < 0) {
-      setError("That game could not be found in the current draft.");
+    const plan = planPlaythroughChange(draftRecords.games, {
+      titleName: dialog.titleName,
+      kind: dialog.kind,
+      playthroughIndex:
+        dialog.kind === "edit-playthrough"
+          ? dialog.playthroughIndex
+          : undefined,
+      playthrough: result.playthrough,
+      rating: result.rating,
+      clearRating: result.clearRating,
+      fieldsToClear: result.fieldsToClear,
+      targetRank:
+        dialog.kind === "add-playthrough" || dialog.kind === "edit-playthrough"
+          ? dialog.targetRank
+          : undefined,
+      moveFromBacklog:
+        dialog.kind === "add-playthrough" ? dialog.moveFromBacklog : undefined,
+    });
+    if ("error" in plan) {
+      setError(plan.error);
       return false;
     }
-    const currentGame = draftRecords.games[gameIndex];
-
-    const targetRank =
-      dialog.kind === "add-playthrough" || dialog.kind === "edit-playthrough"
-        ? dialog.targetRank
-        : undefined;
-
-    if (result.kind === "backlog") {
-      const nextGame: Game = {
-        ...currentGame,
-        backlog: result.backlog,
-      };
-      const games = [...draftRecords.games];
-      games[gameIndex] = nextGame;
-      const orderedBacklogNames = backlogTitles
-        .filter((game) => game.name !== currentGame.name)
-        .map((game) => game.name);
-      const existingRank = backlogTitles.findIndex(
-        (game) => game.name === currentGame.name,
-      );
-      const insertAt =
-        existingRank >= 0
-          ? existingRank
-          : Math.min(Math.max(0, targetRank ?? 0), orderedBacklogNames.length);
-      orderedBacklogNames.splice(insertAt, 0, currentGame.name);
-      applyDraft(
-        {
-          ...draftRecords,
-          games: reorderGamesByRank(games, orderedBacklogNames, "backlog"),
-        },
-        `“${currentGame.name}” added to Backlog.`,
-      );
-      setDialog(null);
-      setError("");
-      return true;
-    }
-
-    const playthroughs = [...currentGame.playthroughs];
-    let keptIndex: number;
-    if (dialog.kind === "edit-playthrough") {
-      keptIndex = dialog.playthroughIndex;
-      if (keptIndex < 0 || keptIndex >= playthroughs.length) {
-        setError("That playthrough could not be found in the current draft.");
-        return false;
-      }
-      playthroughs[keptIndex] = result.playthrough;
-    } else {
-      playthroughs.push(result.playthrough);
-      keptIndex = playthroughs.length - 1;
-    }
-
-    const deletedRuns =
-      result.playthrough.status === "abandoned" && playthroughs.length > 1
-        ? playthroughs.filter((_, index) => index !== keptIndex)
-        : [];
-    const nextPlaythroughs =
-      deletedRuns.length > 0 ? [result.playthrough] : playthroughs;
-    const clearsRating =
-      currentGame.rating !== undefined &&
-      !nextPlaythroughs.some(
-        (playthrough) => playthrough.status === "completed",
-      );
-    const fields = [
-      ...result.fieldsToClear,
-      ...deletedRuns.map(
-        (playthrough) =>
-          `Other ${playthrough.status.replace("_", " ")} playthrough${
-            playthrough.started ? ` started ${playthrough.started}` : ""
-          }`,
-      ),
-      ...(clearsRating ? ["Overall rating"] : []),
-    ];
     if (
-      fields.length > 0 &&
+      plan.data.fields.length > 0 &&
       !window.confirm(
-        `Saving this change will remove:\n\n${fields.map((field) => `• ${field}`).join("\n")}\n\nContinue?`,
+        `Saving this change will remove:\n\n${plan.data.fields.map((field) => `• ${field}`).join("\n")}\n\nContinue?`,
       )
     ) {
       return false;
     }
-
-    let nextGame = updateGamePlaythroughs(
-      currentGame,
-      nextPlaythroughs,
-      result.clearRating || clearsRating
-        ? undefined
-        : (result.rating ?? currentGame.rating),
-    );
-    if (dialog.kind === "add-playthrough" && dialog.moveFromBacklog) {
-      nextGame = removeBacklogEntry(nextGame);
-    }
-    let nextGames = [...draftRecords.games];
-    nextGames[gameIndex] = nextGame;
-    if (
-      targetRank !== undefined &&
-      nextPlaythroughs.some((p) => p.status === "completed")
-    ) {
-      nextGames = rankGameAtPosition(
-        nextGames,
-        nextGame.name,
-        "completed",
-        targetRank,
-      );
-    } else if (
-      nextPlaythroughs.some((p) => p.status === "completed") &&
-      currentGame.rankings?.completed === undefined
-    ) {
-      nextGames = rankGameAtStart(nextGames, nextGame.name, "completed");
-    }
-    nextGames = normalizeSectionRanks(
-      normalizeSectionRanks(nextGames, "completed"),
-      "backlog",
-    );
-
-    applyDraft(
-      { ...draftRecords, games: nextGames },
-      deletedRuns.length > 0
-        ? "Abandoned playthrough saved."
-        : "Playthrough updated.",
-    );
+    applyDraft({ ...draftRecords, games: plan.data.games }, plan.data.message);
     setDialog(null);
     setError("");
     return true;
@@ -620,104 +482,58 @@ export function useLibraryController() {
     if (!draftRecords) {
       return;
     }
-    const nextPlaythroughs = game.playthroughs.filter(
-      (_, index) => index !== playthroughIndex,
-    );
-    const removesRating =
-      game.rating !== undefined &&
-      status === "completed" &&
-      !nextPlaythroughs.some(
-        (playthrough) => playthrough.status === "completed",
-      );
-    const removesTitle = nextPlaythroughs.length === 0 && !game.backlog;
-    const warning = [
-      `Delete playthrough ${runNumber} of “${game.name}”?`,
-      ...(removesTitle
-        ? [
-            "This is the title’s last playthrough; the title will also be removed.",
-          ]
-        : []),
-      ...(removesRating
-        ? [
-            "This is its last completed run; the overall rating will be removed.",
-          ]
-        : []),
-    ].join("\n\n");
-    if (!window.confirm(warning)) {
+    const plan = planPlaythroughDelete(draftRecords.games, {
+      titleName: game.name,
+      playthroughIndex,
+      status,
+      runNumber,
+    });
+    if ("error" in plan) {
+      setError(plan.error);
       return;
     }
-    const games = removesTitle
-      ? draftRecords.games.filter((entry) => entry.name !== game.name)
-      : draftRecords.games.map((entry) =>
-          entry.name === game.name
-            ? clearGameRank(
-                {
-                  ...entry,
-                  playthroughs: nextPlaythroughs,
-                  ...(removesRating ? { rating: undefined } : {}),
-                },
-                "completed",
-              )
-            : entry,
-        );
+    if (!window.confirm(plan.data.warning)) {
+      return;
+    }
     applyDraft(
-      {
-        ...draftRecords,
-        games: normalizeSectionRanks(games, "completed"),
-      },
+      { ...draftRecords, games: plan.data.games },
       "Playthrough removed.",
     );
+    setError("");
   }
 
   function reorderCompleted(sourceIndex: number, targetIndex: number) {
     setDragOverSection(null);
-    if (
-      !draftRecords ||
-      sourceIndex < 0 ||
-      targetIndex < 0 ||
-      sourceIndex >= completedTitles.length ||
-      targetIndex >= completedTitles.length ||
-      sourceIndex === targetIndex
-    ) {
+    if (!draftRecords) {
       return;
     }
-    const reordered = [...completedTitles];
-    const [moved] = reordered.splice(sourceIndex, 1);
-    reordered.splice(targetIndex, 0, moved);
-    const games = reorderGamesByRank(
+    const games = reorderSectionGames(
       draftRecords.games,
-      reordered.map((game) => game.name),
       "completed",
+      sourceIndex,
+      targetIndex,
     );
+    if (games === draftRecords.games) {
+      return;
+    }
     applyDraft({ ...draftRecords, games }, "Ranking updated.");
   }
 
   function reorderBacklog(sourceIndex: number, targetIndex: number) {
     setDragOverSection(null);
-    if (
-      !draftRecords ||
-      sourceIndex < 0 ||
-      targetIndex < 0 ||
-      sourceIndex >= backlogTitles.length ||
-      targetIndex >= backlogTitles.length ||
-      sourceIndex === targetIndex
-    ) {
+    if (!draftRecords) {
       return;
     }
-    const reordered = [...backlogTitles];
-    const [moved] = reordered.splice(sourceIndex, 1);
-    reordered.splice(targetIndex, 0, moved);
-    applyDraft(
-      {
-        ...draftRecords,
-        games: reorderGamesByRank(
-          draftRecords.games,
-          reordered.map((game) => game.name),
-          "backlog",
-        ),
-      },
-      "Backlog order updated.",
+    const games = reorderSectionGames(
+      draftRecords.games,
+      "backlog",
+      sourceIndex,
+      targetIndex,
     );
+    if (games === draftRecords.games) {
+      return;
+    }
+    applyDraft({ ...draftRecords, games }, "Backlog order updated.");
   }
 
   function removeBacklogTitle(game: Game) {
@@ -727,22 +543,16 @@ export function useLibraryController() {
     if (!window.confirm(`Remove “${game.name}” from your backlog?`)) {
       return;
     }
-    const games =
-      game.playthroughs.length === 0
-        ? draftRecords.games.filter((entry) => entry.name !== game.name)
-        : draftRecords.games.map((entry) => {
-            if (entry.name !== game.name) return entry;
-            const updated = { ...entry };
-            delete updated.backlog;
-            return clearGameRank(updated, "backlog");
-          });
+    const result = removeBacklogFromGames(draftRecords.games, game.name);
+    if ("error" in result) {
+      setError(result.error);
+      return;
+    }
     applyDraft(
-      {
-        ...draftRecords,
-        games: normalizeSectionRanks(games, "backlog"),
-      },
+      { ...draftRecords, games: result.data },
       "Game removed from the backlog.",
     );
+    setError("");
   }
 
   async function persistRecords(draft: GameData): Promise<void> {
@@ -1053,45 +863,25 @@ export function useLibraryController() {
   ) {
     setDragOverSection(null);
     if (!draftRecords) return;
-    const gameIndex = draftRecords.games.findIndex((g) => g.name === game.name);
-    if (gameIndex < 0) return;
-    const currentGame = draftRecords.games[gameIndex];
-    if (currentGame.backlog) {
+    const result = planMoveGameToBacklog(draftRecords.games, {
+      titleName: game.name,
+      sourcePlaythroughIndex,
+      targetRank,
+      fallbackPlatforms:
+        options?.platforms.slice(0, 1).map((entry) => entry.key) ?? [],
+      fallbackAcquisitions:
+        options?.acquisitions.slice(0, 1).map((entry) => entry.key) ?? [],
+    });
+    if ("error" in result) {
+      setError(result.error);
       return;
     }
-
-    const firstRun = currentGame.playthroughs[sourcePlaythroughIndex];
-    const platforms = firstRun?.platforms?.length
-      ? [...firstRun.platforms]
-      : (options?.platforms.slice(0, 1).map((p) => p.key) ?? []);
-    const acquisitions = firstRun?.acquisitions?.length
-      ? [...firstRun.acquisitions]
-      : (options?.acquisitions.slice(0, 1).map((a) => a.key) ?? []);
-
-    const nextGame: Game = {
-      ...currentGame,
-      backlog: {
-        platforms,
-        acquisitions,
-        ...(firstRun?.notes ? { notes: firstRun.notes } : {}),
-      },
-    };
-    const games = [...draftRecords.games];
-    games[gameIndex] = nextGame;
-    const orderedBacklogNames = backlogTitles
-      .filter((entry) => entry.name !== currentGame.name)
-      .map((entry) => entry.name);
-    const insertAt = Math.min(
-      Math.max(0, targetRank ?? 0),
-      orderedBacklogNames.length,
-    );
-    orderedBacklogNames.splice(insertAt, 0, currentGame.name);
+    if (result.data === draftRecords.games) {
+      return;
+    }
     applyDraft(
-      {
-        ...draftRecords,
-        games: reorderGamesByRank(games, orderedBacklogNames, "backlog"),
-      },
-      `“${currentGame.name}” added to Backlog.`,
+      { ...draftRecords, games: result.data },
+      `“${game.name}” added to Backlog.`,
     );
   }
 
