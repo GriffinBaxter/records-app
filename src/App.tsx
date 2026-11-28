@@ -70,6 +70,7 @@ function App() {
     themePreference,
     setThemePreference,
     hasUnsavedChanges,
+    canUndo,
     completedTitles,
     backlogTitles,
     inProgress,
@@ -94,6 +95,7 @@ function App() {
     removeBacklogTitle,
     handleSaveRecords,
     discardDraftChanges,
+    undo,
     resolveConflictWithLatest,
     resolveConflictWithMine,
     handleSaveOptions,
@@ -387,6 +389,16 @@ function App() {
             </span>
           </div>
           <div className="save-actions">
+            {canUndo && (
+              <button
+                className="button button-quiet"
+                onClick={undo}
+                title="Undo the last change (Ctrl+Z)"
+                type="button"
+              >
+                Undo
+              </button>
+            )}
             <button
               className="button button-quiet"
               onClick={discardDraftChanges}
@@ -405,9 +417,19 @@ function App() {
         </aside>
       )}
 
-      {!hasUnsavedChanges && notice && (
+      {!hasUnsavedChanges && (notice || canUndo) && (
         <div aria-live="polite" className="saved-notice">
-          {notice}
+          <span>{notice}</span>
+          {canUndo && (
+            <button
+              className="text-button undo-button"
+              onClick={undo}
+              title="Undo the last change (Ctrl+Z)"
+              type="button"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
 

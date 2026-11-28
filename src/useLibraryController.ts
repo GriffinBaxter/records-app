@@ -80,6 +80,7 @@ export function useLibraryController() {
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [commitDiff, setCommitDiff] = useState("");
@@ -109,6 +110,8 @@ export function useLibraryController() {
   const failedSavePayload = useRef<GameData | null>(null);
   const recordsRevision = useRef("");
   const conflictResponse = useRef<RecordsResponse | null>(null);
+  const historyRef = useRef<GameData[]>([]);
+  const undoRef = useRef<() => void>(() => {});
 
   useLayoutEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -143,6 +146,34 @@ export function useLibraryController() {
       window.removeEventListener("dragend", clearDragHighlight);
       window.removeEventListener("drop", clearDragHighlight);
     };
+  }, []);
+
+  useEffect(() => {
+    function handleUndoShortcut(event: KeyboardEvent) {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== "z"
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("input, textarea, select, [contenteditable='true']")
+      ) {
+        return;
+      }
+      if (document.querySelector(".modal") || historyRef.current.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      undoRef.current();
+    }
+
+    window.addEventListener("keydown", handleUndoShortcut);
+    return () => window.removeEventListener("keydown", handleUndoShortcut);
   }, []);
 
   useEffect(() => {
@@ -266,6 +297,16 @@ export function useLibraryController() {
     [draftRecords],
   );
 
+  function applyDraft(nextDraft: GameData, message: string) {
+    const current = draftRecordsRef.current;
+    if (current && !sameJsonValue(current, nextDraft)) {
+      historyRef.current = [...historyRef.current.slice(-29), current];
+      setCanUndo(true);
+    }
+    setDraftRecords(nextDraft);
+    setNotice(message);
+  }
+
   function saveTitle(
     titleName: string,
     name: string,
@@ -304,10 +345,9 @@ export function useLibraryController() {
     if (backlog && !alreadyInBacklog) {
       games = rankGameAtStart(games, name, "backlog");
     }
-    setDraftRecords({ ...draftRecords, games });
+    applyDraft({ ...draftRecords, games }, "Game updated.");
     setDialog(null);
     setError("");
-    setNotice("Game updated.");
     return true;
   }
 
@@ -368,10 +408,12 @@ export function useLibraryController() {
       normalizeSectionRanks(games, "completed"),
       "backlog",
     );
-    setDraftRecords({ ...draftRecords, games });
+    applyDraft(
+      { ...draftRecords, games },
+      `“${source.name}” merged into “${canonical.name}”.`,
+    );
     setDialog(null);
     setError("");
-    setNotice(`“${source.name}” merged into “${canonical.name}”.`);
   }
 
   function savePlaythrough(result: GameDialogResult): boolean {
@@ -412,13 +454,9 @@ export function useLibraryController() {
           "backlog",
           (result.position ?? 1) - 1,
         );
-        setDraftRecords({
-          ...draftRecords,
-          games,
-        });
+        applyDraft({ ...draftRecords, games }, "Game added to backlog.");
         setDialog(null);
         setError("");
-        setNotice("Game added to backlog.");
         return true;
       }
       const game: Game = {
@@ -435,13 +473,9 @@ export function useLibraryController() {
           (result.position ?? 1) - 1,
         );
       }
-      setDraftRecords({
-        ...draftRecords,
-        games,
-      });
+      applyDraft({ ...draftRecords, games }, "Game added.");
       setDialog(null);
       setError("");
-      setNotice("Game added.");
       return true;
     }
 
@@ -477,13 +511,15 @@ export function useLibraryController() {
           ? existingRank
           : Math.min(Math.max(0, targetRank ?? 0), orderedBacklogNames.length);
       orderedBacklogNames.splice(insertAt, 0, currentGame.name);
-      setDraftRecords({
-        ...draftRecords,
-        games: reorderGamesByRank(games, orderedBacklogNames, "backlog"),
-      });
+      applyDraft(
+        {
+          ...draftRecords,
+          games: reorderGamesByRank(games, orderedBacklogNames, "backlog"),
+        },
+        `“${currentGame.name}” added to Backlog.`,
+      );
       setDialog(null);
       setError("");
-      setNotice(`“${currentGame.name}” added to Backlog.`);
       return true;
     }
 
@@ -564,14 +600,14 @@ export function useLibraryController() {
       "backlog",
     );
 
-    setDraftRecords({ ...draftRecords, games: nextGames });
-    setDialog(null);
-    setError("");
-    setNotice(
+    applyDraft(
+      { ...draftRecords, games: nextGames },
       deletedRuns.length > 0
         ? "Abandoned playthrough saved."
         : "Playthrough updated.",
     );
+    setDialog(null);
+    setError("");
     return true;
   }
 
@@ -624,11 +660,13 @@ export function useLibraryController() {
               )
             : entry,
         );
-    setDraftRecords({
-      ...draftRecords,
-      games: normalizeSectionRanks(games, "completed"),
-    });
-    setNotice("Playthrough removed.");
+    applyDraft(
+      {
+        ...draftRecords,
+        games: normalizeSectionRanks(games, "completed"),
+      },
+      "Playthrough removed.",
+    );
   }
 
   function reorderCompleted(sourceIndex: number, targetIndex: number) {
@@ -651,8 +689,7 @@ export function useLibraryController() {
       reordered.map((game) => game.name),
       "completed",
     );
-    setDraftRecords({ ...draftRecords, games });
-    setNotice("Ranking updated.");
+    applyDraft({ ...draftRecords, games }, "Ranking updated.");
   }
 
   function reorderBacklog(sourceIndex: number, targetIndex: number) {
@@ -670,15 +707,17 @@ export function useLibraryController() {
     const reordered = [...backlogTitles];
     const [moved] = reordered.splice(sourceIndex, 1);
     reordered.splice(targetIndex, 0, moved);
-    setDraftRecords({
-      ...draftRecords,
-      games: reorderGamesByRank(
-        draftRecords.games,
-        reordered.map((game) => game.name),
-        "backlog",
-      ),
-    });
-    setNotice("Backlog order updated.");
+    applyDraft(
+      {
+        ...draftRecords,
+        games: reorderGamesByRank(
+          draftRecords.games,
+          reordered.map((game) => game.name),
+          "backlog",
+        ),
+      },
+      "Backlog order updated.",
+    );
   }
 
   function removeBacklogTitle(game: Game) {
@@ -697,11 +736,13 @@ export function useLibraryController() {
             delete updated.backlog;
             return clearGameRank(updated, "backlog");
           });
-    setDraftRecords({
-      ...draftRecords,
-      games: normalizeSectionRanks(games, "backlog"),
-    });
-    setNotice("Game removed from the backlog.");
+    applyDraft(
+      {
+        ...draftRecords,
+        games: normalizeSectionRanks(games, "backlog"),
+      },
+      "Game removed from the backlog.",
+    );
   }
 
   async function persistRecords(draft: GameData): Promise<void> {
@@ -767,8 +808,26 @@ export function useLibraryController() {
     setConflict(false);
     failedSavePayload.current = null;
     conflictResponse.current = null;
+    historyRef.current = [];
+    setCanUndo(false);
     setError("");
   }
+
+  function performUndo() {
+    const previous = historyRef.current.at(-1);
+    if (!previous) {
+      return;
+    }
+    historyRef.current = historyRef.current.slice(0, -1);
+    setCanUndo(historyRef.current.length > 0);
+    setDraftRecords(previous);
+    failedSavePayload.current = null;
+    setSaveFailed(false);
+    setError("");
+    setNotice("Undid the last change.");
+  }
+
+  undoRef.current = performUndo;
 
   async function resolveConflictWithLatest() {
     saveRequestId.current += 1;
@@ -780,6 +839,8 @@ export function useLibraryController() {
       recordsRevision.current = latest.revision;
       conflictResponse.current = null;
       failedSavePayload.current = null;
+      historyRef.current = [];
+      setCanUndo(false);
       setRecords(latest.records);
       setDraftRecords(latest.records);
       setOptions(latest.options);
@@ -871,6 +932,8 @@ export function useLibraryController() {
       }
       recordsRevision.current = response.revision;
       if (recordsChanged) {
+        historyRef.current = [];
+        setCanUndo(false);
         setRecords(response.records);
         setDraftRecords(response.records);
       }
@@ -936,6 +999,8 @@ export function useLibraryController() {
       recordsRevision.current = response.revision;
       failedSavePayload.current = null;
       conflictResponse.current = null;
+      historyRef.current = [];
+      setCanUndo(false);
       setSaveFailed(false);
       setConflict(false);
       setRecords(response.records);
@@ -1021,11 +1086,13 @@ export function useLibraryController() {
       orderedBacklogNames.length,
     );
     orderedBacklogNames.splice(insertAt, 0, currentGame.name);
-    setDraftRecords({
-      ...draftRecords,
-      games: reorderGamesByRank(games, orderedBacklogNames, "backlog"),
-    });
-    setNotice(`“${currentGame.name}” added to Backlog.`);
+    applyDraft(
+      {
+        ...draftRecords,
+        games: reorderGamesByRank(games, orderedBacklogNames, "backlog"),
+      },
+      `“${currentGame.name}” added to Backlog.`,
+    );
   }
 
   function handleDropToSection(
@@ -1291,6 +1358,7 @@ export function useLibraryController() {
     themePreference,
     setThemePreference,
     hasUnsavedChanges,
+    canUndo,
     completedTitles,
     backlogTitles,
     inProgress,
@@ -1315,6 +1383,7 @@ export function useLibraryController() {
     removeBacklogTitle,
     handleSaveRecords,
     discardDraftChanges,
+    undo: performUndo,
     resolveConflictWithLatest,
     resolveConflictWithMine,
     handleSaveOptions,
