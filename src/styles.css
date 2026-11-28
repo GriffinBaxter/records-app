@@ -103,7 +103,9 @@ select:focus-visible {
 
 .header-download-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
   padding-top: 10px;
 }
 
@@ -2249,6 +2251,14 @@ p {
     padding: 0 9px;
     font-size: 12px;
     white-space: nowrap;
+  }
+
+  .header-download-row {
+    justify-content: stretch;
+  }
+
+  .header-download-row .button {
+    flex: 1 1 100%;
   }
 
   .desktop-only {

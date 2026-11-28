@@ -211,6 +211,16 @@ export async function reloadFromOrigin(): Promise<void> {
   );
 }
 
+export async function restoreJsonFromLocalMain(): Promise<void> {
+  await git(
+    "restore",
+    "--source=main",
+    "--worktree",
+    "Games/games-ranked.json",
+    "Games/game-options.json",
+  );
+}
+
 export async function applyOriginUpdate(): Promise<{
   updated: boolean;
   applicationChanged: boolean;

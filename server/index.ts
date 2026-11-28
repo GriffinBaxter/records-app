@@ -20,6 +20,7 @@ import {
   getGitStatus,
   isGitHubAppConfigured,
   reloadFromOrigin,
+  restoreJsonFromLocalMain,
   rollbackOriginUpdate,
   validateGitHubAppConfiguration,
 } from "./git.js";
@@ -221,6 +222,17 @@ app.post("/api/git/reload", async (_request, response, next) => {
   try {
     await withRepositoryLock(async () => {
       await reloadFromOrigin();
+      response.json(await currentData());
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/git/reset-json", async (_request, response, next) => {
+  try {
+    await withRepositoryLock(async () => {
+      await restoreJsonFromLocalMain();
       response.json(await currentData());
     });
   } catch (error) {

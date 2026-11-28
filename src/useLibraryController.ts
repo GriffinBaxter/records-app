@@ -6,6 +6,7 @@ import {
   loadJsonDiff,
   loadRecords,
   reloadFromGit,
+  resetJsonToLocalMain,
   saveOptions,
   saveRecords,
 } from "./api";
@@ -636,6 +637,7 @@ export function useLibraryController() {
       setRecords(response.records);
       setDraftRecords(response.records);
       setNotice("Saved directly to Games/games-ranked.json.");
+      await refreshGitStatus();
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -715,6 +717,35 @@ export function useLibraryController() {
     }
   }
 
+  async function handleResetJsonToMain() {
+    if (
+      !window.confirm(
+        "Restore Games/games-ranked.json and Games/game-options.json from your local main branch? This will discard saved local JSON changes and any unsaved edits in Records.",
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      const response = await resetJsonToLocalMain();
+      setRecords(response.records);
+      setDraftRecords(response.records);
+      setOptions(response.options);
+      await refreshGitStatus();
+      setNotice("Restored JSON from local main. Local changes were discarded.");
+    } catch (resetError) {
+      setError(
+        resetError instanceof Error
+          ? resetError.message
+          : "JSON could not be restored from local main.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleDownloadData() {
     if (!draftRecords) {
       return;
@@ -751,6 +782,7 @@ export function useLibraryController() {
     const response = await saveOptions(nextOptions);
     setOptions(response.options);
     setNotice("Saved catalog to Games/game-options.json.");
+    await refreshGitStatus();
   }
 
   function openEditTitle(game: Game) {
@@ -1111,6 +1143,7 @@ export function useLibraryController() {
     openCommitDialog,
     handleCommitJson,
     handleReloadFromGit,
+    handleResetJsonToMain,
     openEditTitle,
     openEditPlaythrough,
     handleDropToSection,

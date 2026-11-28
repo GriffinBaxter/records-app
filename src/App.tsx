@@ -92,6 +92,7 @@ function App() {
     openCommitDialog,
     handleCommitJson,
     handleReloadFromGit,
+    handleResetJsonToMain,
     openEditTitle,
     openEditPlaythrough,
     handleDropToSection,
@@ -160,6 +161,16 @@ function App() {
               type="button"
             >
               Reload from GitHub
+            </button>
+          )}
+          {gitStatus?.gitConfigured && (
+            <button
+              className="button button-quiet"
+              disabled={saving || committing}
+              onClick={handleResetJsonToMain}
+              type="button"
+            >
+              Restore JSON to local main
             </button>
           )}
           {gitStatus?.gitConfigured && (

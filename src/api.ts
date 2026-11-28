@@ -95,3 +95,9 @@ export function reloadFromGit(): Promise<RecordsResponse> {
     method: "POST",
   });
 }
+
+export function resetJsonToLocalMain(): Promise<RecordsResponse> {
+  return request<RecordsResponse>("/api/git/reset-json", {
+    method: "POST",
+  });
+}
