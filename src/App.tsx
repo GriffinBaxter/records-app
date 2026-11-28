@@ -159,6 +159,26 @@ function App() {
           </div>
         </div>
         <div className="header-download-row">
+          <span
+            aria-live="polite"
+            className={`save-state${
+              saveFailed || conflict
+                ? " is-failed"
+                : saving || hasUnsavedChanges
+                  ? " is-saving"
+                  : ""
+            }`}
+            role="status"
+          >
+            <span aria-hidden="true" className="save-state-dot" />
+            {saveFailed
+              ? "Not saved"
+              : conflict
+                ? "Conflict"
+                : saving || hasUnsavedChanges
+                  ? "Saving…"
+                  : "Saved"}
+          </span>
           {gitStatus?.gitConfigured && (
             <button
               className="button button-quiet"

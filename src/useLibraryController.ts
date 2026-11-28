@@ -307,7 +307,7 @@ export function useLibraryController() {
     setDraftRecords({ ...draftRecords, games });
     setDialog(null);
     setError("");
-    setNotice("Game updated. Save to JSON when you’re ready to write it.");
+    setNotice("Game updated.");
     return true;
   }
 
@@ -371,9 +371,7 @@ export function useLibraryController() {
     setDraftRecords({ ...draftRecords, games });
     setDialog(null);
     setError("");
-    setNotice(
-      `“${source.name}” merged into “${canonical.name}”. Save to JSON when you’re ready to write it.`,
-    );
+    setNotice(`“${source.name}” merged into “${canonical.name}”.`);
   }
 
   function savePlaythrough(result: GameDialogResult): boolean {
@@ -420,9 +418,7 @@ export function useLibraryController() {
         });
         setDialog(null);
         setError("");
-        setNotice(
-          "Game added to backlog. Save to JSON when you’re ready to write it.",
-        );
+        setNotice("Game added to backlog.");
         return true;
       }
       const game: Game = {
@@ -445,7 +441,7 @@ export function useLibraryController() {
       });
       setDialog(null);
       setError("");
-      setNotice("Game added. Save to JSON when you’re ready to write it.");
+      setNotice("Game added.");
       return true;
     }
 
@@ -487,9 +483,7 @@ export function useLibraryController() {
       });
       setDialog(null);
       setError("");
-      setNotice(
-        `“${currentGame.name}” added to Backlog. Save to JSON when you’re ready to write it.`,
-      );
+      setNotice(`“${currentGame.name}” added to Backlog.`);
       return true;
     }
 
@@ -575,8 +569,8 @@ export function useLibraryController() {
     setError("");
     setNotice(
       deletedRuns.length > 0
-        ? "Abandoned playthrough saved in the draft. Save to JSON when you’re ready to write it."
-        : "Playthrough updated. Save to JSON when you’re ready to write it.",
+        ? "Abandoned playthrough saved."
+        : "Playthrough updated.",
     );
     return true;
   }
@@ -634,9 +628,7 @@ export function useLibraryController() {
       ...draftRecords,
       games: normalizeSectionRanks(games, "completed"),
     });
-    setNotice(
-      "Playthrough removed from the draft. Save to JSON to confirm the deletion.",
-    );
+    setNotice("Playthrough removed.");
   }
 
   function reorderCompleted(sourceIndex: number, targetIndex: number) {
@@ -660,9 +652,7 @@ export function useLibraryController() {
       "completed",
     );
     setDraftRecords({ ...draftRecords, games });
-    setNotice(
-      "Ranking updated in this draft. Save to JSON to keep the new order.",
-    );
+    setNotice("Ranking updated.");
   }
 
   function reorderBacklog(sourceIndex: number, targetIndex: number) {
@@ -688,9 +678,7 @@ export function useLibraryController() {
         "backlog",
       ),
     });
-    setNotice(
-      "Backlog order updated in this draft. Save to JSON to keep the new order.",
-    );
+    setNotice("Backlog order updated.");
   }
 
   function removeBacklogTitle(game: Game) {
@@ -713,9 +701,7 @@ export function useLibraryController() {
       ...draftRecords,
       games: normalizeSectionRanks(games, "backlog"),
     });
-    setNotice(
-      "Game removed from the backlog draft. Save to JSON to confirm the deletion.",
-    );
+    setNotice("Game removed from the backlog.");
   }
 
   async function persistRecords(draft: GameData): Promise<void> {
@@ -1039,9 +1025,7 @@ export function useLibraryController() {
       ...draftRecords,
       games: reorderGamesByRank(games, orderedBacklogNames, "backlog"),
     });
-    setNotice(
-      `“${currentGame.name}” added to Backlog. Save to JSON when you’re ready to write it.`,
-    );
+    setNotice(`“${currentGame.name}” added to Backlog.`);
   }
 
   function handleDropToSection(

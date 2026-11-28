@@ -4,10 +4,12 @@
 
 Install dependencies with `npm install`, then run `npm run dev`. Open
 http://127.0.0.1:5173 in your browser. The local API runs alongside the
-development server and writes approved changes directly to the JSON files in
-`Games`.
+development server and writes changes directly to the JSON files in `Games`.
 
-Game edits are staged in the interface until **Save to JSON** is pressed.
+Game edits save to the JSON files automatically. A save indicator in the header
+shows whether data is saving, saved, or could not be saved. Use **Commit data**
+to commit and push the JSON to GitHub. If another device changes the data while
+you are editing, Records offers to load the latest data or keep your changes.
 `Games/games-ranked.json` stores a `games` array. Each uniquely named title can
 have one or more playthroughs with status, platform, acquisition, and dates
 saved per run, plus an independent backlog item. A title can therefore appear

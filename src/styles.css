@@ -104,9 +104,53 @@ select:focus-visible {
 .header-download-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 10px;
+}
+
+.save-state {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.save-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.save-state.is-saving .save-state-dot {
+  background: #c08440;
+  animation: save-dot-pulse 1s ease-in-out infinite;
+}
+
+.save-state.is-failed {
+  border-color: #e4cdb2;
+  color: #984e45;
+}
+
+.save-state.is-failed .save-state-dot {
+  background: #a4571f;
+}
+
+@keyframes save-dot-pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .brand {
@@ -1900,6 +1944,19 @@ p {
 
 :root[data-theme="dark"] .save-bar {
   background: rgba(34, 34, 34, 0.97);
+}
+
+:root[data-theme="dark"] .save-state {
+  background: var(--surface-subtle);
+}
+
+:root[data-theme="dark"] .save-state.is-failed {
+  border-color: #6f4b2f;
+  color: #f0c0b8;
+}
+
+:root[data-theme="dark"] .save-state.is-failed .save-state-dot {
+  background: #e0a267;
 }
 
 :root[data-theme="dark"] .saved-notice {
