@@ -52,11 +52,15 @@ export function validateGitHubAppConfiguration(required: boolean): void {
 }
 
 async function git(...args: string[]): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    cwd: repoRoot,
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-  });
+  const result = await execFileAsync(
+    "git",
+    ["-c", `safe.directory=${repoRoot}`, ...args],
+    {
+      cwd: repoRoot,
+      encoding: "utf8",
+      maxBuffer: 10 * 1024 * 1024,
+    },
+  );
   return result.stdout.trim();
 }
 
@@ -164,9 +168,18 @@ async function githubAppInstallationToken(): Promise<string> {
   return result.token;
 }
 
+export function createGithubTokenHttpAuthHeader(token: string): string {
+  const credentials = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return `AUTHORIZATION: basic ${credentials}`;
+}
+
 async function gitWithGithubToken(args: string[]): Promise<string> {
   const token = await githubAppInstallationToken();
-  return git("-c", `http.extraheader=AUTHORIZATION: bearer ${token}`, ...args);
+  return git(
+    "-c",
+    `http.extraheader=${createGithubTokenHttpAuthHeader(token)}`,
+    ...args,
+  );
 }
 
 export async function fetchOrigin(): Promise<void> {

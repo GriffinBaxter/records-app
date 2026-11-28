@@ -19,9 +19,11 @@ in Community Applications. In the Unraid WebGUI, open **Docker** and click
    and disable webhooks. After creating the app, open **Install App** in its
    sidebar, click **Install** for the account that owns
    `OWNER/Records`, select that repository, then confirm **Install**.
-   Generate and download a private key, then copy it to
-   `/mnt/user/appdata/records/secrets/records-app.pem`. Keep the key out of the
-   repository.
+   Generate and download a private key. Copy the downloaded `.pem` file to
+   `/mnt/user/appdata/records/secrets/records-app.pem`, keeping it outside the
+   repository. This path must be a file, not a directory. If you keep GitHub's
+   generated filename, use that exact filename as the Host Path in the
+   container mapping below.
 5. In PowerShell, run this from your local Records checkout:
 
    ```powershell
@@ -66,8 +68,13 @@ Mode values together on each corresponding entry:
    - **Access Mode:** `Read/Write`
 2. GitHub App private key:
    - **Container Path:** `/run/secrets/records-app.pem`
-   - **Host Path:** `/mnt/user/appdata/records/secrets/records-app.pem`
+   - **Host Path:** the path to the actual downloaded `.pem` file, for example `/mnt/user/appdata/records/secrets/records-app.pem`
    - **Access Mode:** `Read Only`
+
+The host path must point to the key file itself, not its containing folder.
+Restrict the key file so other Unraid users cannot read it. For the example
+path above, run `chmod 600 /mnt/user/appdata/records/secrets/records-app.pem`
+in the Unraid terminal. Use the actual host filename if it differs.
 
 Add each of these as a **Variable** entry:
 
