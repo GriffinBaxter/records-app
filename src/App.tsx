@@ -368,6 +368,13 @@ function App() {
         onAddPlaythrough={(game) =>
           setDialog({ kind: "add-playthrough", titleName: game.name })
         }
+        onStartPlaythrough={(game) =>
+          setDialog({
+            kind: "add-playthrough",
+            titleName: game.name,
+            moveFromBacklog: true,
+          })
+        }
         deletePlaythrough={deletePlaythrough}
         handleDropToSection={handleDropToSection}
         openEditPlaythrough={(game, index, status) =>

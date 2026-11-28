@@ -53,6 +53,6 @@ export type DialogState =
       kind: "edit-playthrough";
       titleName: string;
       playthroughIndex: number;
-      initialStatus: GameStatus | "backlog";
+      initialStatus: GameStatus;
       targetRank?: number;
     };

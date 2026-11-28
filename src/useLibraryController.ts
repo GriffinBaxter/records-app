@@ -844,7 +844,7 @@ export function useLibraryController() {
     game: Game,
     playthroughIndex: number,
     status: GameStatus,
-    targetStatus: GameStatus | "backlog" = status,
+    targetStatus: GameStatus = status,
     targetRank?: number,
   ) {
     setDialog({

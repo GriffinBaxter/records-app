@@ -15,8 +15,9 @@ have one or more playthroughs with status, platform, acquisition, and dates
 saved per run, plus an independent backlog item. A title can therefore appear
 in both its playthrough section and Backlog. Backlog items store their platform
 and acquisition selections, plus an optional single-line note. Starting a
-playthrough does not remove that backlog item or its note. The optional 1–10
-rating belongs to the title and requires at least one completed run. Completed
+playthrough from the backlog removes that backlog item, with its platform,
+acquisition and note values carried into the new run. The optional 1–10 rating
+belongs to the title and requires at least one completed run. Completed
 titles are ranked with the favourite first, and backlog items are ranked with
 the next game to play first. Their positions are stored as per-title ranks, so
 every completed title and backlog item must have its corresponding rank. The

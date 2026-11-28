@@ -16,6 +16,7 @@ interface LibrarySectionsProps {
   hasActiveFilters: boolean;
   options: OptionsCatalog;
   onAddPlaythrough: (game: Game) => void;
+  onStartPlaythrough: (game: Game) => void;
   deletePlaythrough: (
     game: Game,
     playthroughIndex: number,
@@ -51,6 +52,7 @@ export function LibrarySections({
   hasActiveFilters,
   options,
   onAddPlaythrough,
+  onStartPlaythrough,
   deletePlaythrough,
   handleDropToSection,
   openEditPlaythrough,
@@ -327,7 +329,7 @@ export function LibrarySections({
                   onEditTitle={openEditTitle}
                   onRemove={removeBacklogTitle}
                   onReorder={reorderBacklog}
-                  onStartPlaythrough={onAddPlaythrough}
+                  onStartPlaythrough={onStartPlaythrough}
                   options={options}
                   rank={backlogTitles.findIndex(
                     (title) => title.name === game.name,

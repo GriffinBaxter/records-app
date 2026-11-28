@@ -410,9 +410,7 @@ export function GameDialog({
             }}
             value={status}
           >
-            {mode !== "new-playthrough" && (
-              <option value="backlog">Backlog</option>
-            )}
+            {mode === "new-title" && <option value="backlog">Backlog</option>}
             <option value="in_progress">In Progress</option>
             <option value="completed">Completed</option>
             <option value="abandoned">Abandoned</option>

@@ -2155,16 +2155,11 @@ p {
     z-index: 4;
     top: 0;
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
-    overflow-x: auto;
     margin: 0 0 12px;
     padding: 8px 0;
     background: var(--canvas);
-    scrollbar-width: none;
-  }
-
-  .category-tabs::-webkit-scrollbar {
-    display: none;
   }
 
   .category-tabs button {
