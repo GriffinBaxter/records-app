@@ -96,9 +96,30 @@ select:focus-visible {
 .topbar {
   min-height: 76px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 10px 18px;
   border-bottom: 1px solid var(--line);
+}
+
+.topbar-primary {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.topbar-context,
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-context {
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
 }
 
 .header-download-row {
@@ -188,11 +209,19 @@ select:focus-visible {
   color: #79a787;
 }
 
-.topbar-actions,
 .save-actions {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .theme-control select {
@@ -2379,6 +2408,10 @@ p {
     row-gap: 8px;
   }
 
+  .topbar-primary {
+    gap: 12px;
+  }
+
   .brand {
     gap: 8px;
     font-size: 11px;
@@ -2391,6 +2424,10 @@ p {
 
   .topbar-actions {
     flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .topbar-context {
     gap: 6px;
   }
 
@@ -3040,11 +3077,6 @@ p {
 }
 
 @media (max-width: 760px) {
-  .topbar-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
   .view-switch button {
     min-height: 34px;
     padding: 0 10px;

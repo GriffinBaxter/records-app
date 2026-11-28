@@ -185,13 +185,13 @@ function App() {
     <main className="app-shell">
       <header className="app-header">
         <div className="topbar">
-          <a className="brand" href="/" aria-label="Records home">
-            <span className="brand-mark">R</span>
-            <span>
-              RECORDS<span className="brand-period">.</span>
-            </span>
-          </a>
-          <div className="topbar-actions">
+          <div className="topbar-primary">
+            <a className="brand" href="/" aria-label="Records home">
+              <span className="brand-mark">R</span>
+              <span>
+                RECORDS<span className="brand-period">.</span>
+              </span>
+            </a>
             <nav aria-label="Records sections" className="view-switch">
               <button
                 aria-current={view === "library" ? "page" : undefined}
@@ -210,40 +210,10 @@ function App() {
                 Stats
               </button>
             </nav>
-            <label className="theme-control">
-              <span className="visually-hidden">Color theme</span>
-              <span aria-hidden="true" className="theme-label">
-                Theme
-              </span>
-              <select
-                aria-label="Color theme"
-                onChange={(event) => {
-                  const preference = event.target.value;
-                  if (
-                    preference === "auto" ||
-                    preference === "light" ||
-                    preference === "dark"
-                  ) {
-                    setThemePreference(preference);
-                  }
-                }}
-                value={themePreference}
-              >
-                <option value="auto">Auto</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
-            </label>
-            <button
-              className="button button-quiet"
-              onClick={() => void signOut()}
-              title="Sign out of Records"
-              type="button"
-            >
-              Sign out
-            </button>
+          </div>
+          <div className="topbar-actions">
             {view === "library" && (
-              <>
+              <div className="topbar-context">
                 <button
                   className="button button-quiet"
                   onClick={() => setShowCatalogDialog(true)}
@@ -259,8 +229,42 @@ function App() {
                 >
                   <span className="button-plus">+</span> Add game
                 </button>
-              </>
+              </div>
             )}
+            <div className="topbar-tools">
+              <label className="theme-control">
+                <span className="visually-hidden">Color theme</span>
+                <span aria-hidden="true" className="theme-label">
+                  Theme
+                </span>
+                <select
+                  aria-label="Color theme"
+                  onChange={(event) => {
+                    const preference = event.target.value;
+                    if (
+                      preference === "auto" ||
+                      preference === "light" ||
+                      preference === "dark"
+                    ) {
+                      setThemePreference(preference);
+                    }
+                  }}
+                  value={themePreference}
+                >
+                  <option value="auto">Auto</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </label>
+              <button
+                className="button button-quiet"
+                onClick={() => void signOut()}
+                title="Sign out of Records"
+                type="button"
+              >
+                Sign out
+              </button>
+            </div>
           </div>
         </div>
         <div className="header-download-row">
