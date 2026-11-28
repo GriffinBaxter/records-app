@@ -1107,6 +1107,22 @@ p {
   background: #c08440;
 }
 
+.conflict-bar {
+  border-color: #e4cdb2;
+}
+
+.conflict-dot {
+  background: #a4571f;
+}
+
+:root[data-theme="dark"] .conflict-bar {
+  border-color: #6f4b2f;
+}
+
+:root[data-theme="dark"] .conflict-dot {
+  background: #e0a267;
+}
+
 .save-bar strong {
   font-size: 14px;
 }

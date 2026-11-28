@@ -38,6 +38,7 @@ function App() {
     options,
     saving,
     saveFailed,
+    conflict,
     committing,
     gitStatus,
     commitDiff,
@@ -85,6 +86,8 @@ function App() {
     removeBacklogTitle,
     handleSaveRecords,
     discardDraftChanges,
+    resolveConflictWithLatest,
+    resolveConflictWithMine,
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,
@@ -270,6 +273,40 @@ function App() {
         <div className="error-banner" role="alert">
           {error}
         </div>
+      )}
+
+      {conflict && (
+        <aside
+          aria-live="assertive"
+          className="save-bar conflict-bar"
+          role="alert"
+        >
+          <div>
+            <span className="unsaved-dot conflict-dot" />
+            <strong>Library changed elsewhere</strong>
+            <span className="save-description">
+              Your latest change was not saved.
+            </span>
+          </div>
+          <div className="save-actions">
+            <button
+              className="button button-quiet"
+              disabled={saving}
+              onClick={resolveConflictWithLatest}
+              type="button"
+            >
+              Use latest data
+            </button>
+            <button
+              className="button button-primary"
+              disabled={saving}
+              onClick={resolveConflictWithMine}
+              type="button"
+            >
+              Keep my changes
+            </button>
+          </div>
+        </aside>
       )}
 
       <nav aria-label="Game categories" className="category-tabs">

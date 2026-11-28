@@ -49,4 +49,10 @@ export interface OptionsCatalog {
 export interface RecordsResponse {
   records: GameData;
   options: OptionsCatalog;
+  revision: string;
+}
+
+export interface SaveRecordsResponse {
+  records: GameData;
+  revision: string;
 }

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { GameData, OptionsCatalog } from "../shared/types.js";
@@ -66,8 +66,18 @@ export function serializeJson(value: unknown, depth = 0): string {
     .join(",\n")}\n${indentation}}`;
 }
 
-export async function readGames(): Promise<unknown> {
-  return readJson(gamesPath);
+export interface GamesFile {
+  data: unknown;
+  revision: string;
+}
+
+export function revisionFor(value: unknown): string {
+  return createHash("sha256").update(serializeJson(value)).digest("hex");
+}
+
+export async function readGamesFile(): Promise<GamesFile> {
+  const data = await readJson(gamesPath);
+  return { data, revision: revisionFor(data) };
 }
 
 export async function readOptions(): Promise<OptionsCatalog> {
@@ -98,8 +108,9 @@ export async function writeJsonAtomically(
   }
 }
 
-export async function writeGames(value: GameData): Promise<void> {
+export async function writeGames(value: GameData): Promise<string> {
   await writeJsonAtomically(gamesPath, value);
+  return revisionFor(value);
 }
 
 export async function writeOptions(value: OptionsCatalog): Promise<void> {

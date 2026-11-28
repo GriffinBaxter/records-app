@@ -4,11 +4,13 @@ import {
   loadGitStatus,
   loadJsonDiff,
   loadRecords,
+  overwriteRecords,
   resetJsonToLocalMain,
   saveOptions,
   saveRecords,
 } from "./api";
 import type { GitStatus } from "./api";
+import { ApiError } from "./api-response";
 import type { GameDialogResult } from "./GameDialog";
 import type {
   BacklogDetails,
@@ -16,6 +18,7 @@ import type {
   GameStatus,
   GameData,
   OptionsCatalog,
+  RecordsResponse,
 } from "../shared/types";
 import type {
   DialogState,
@@ -54,6 +57,7 @@ export function useLibraryController() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [commitDiff, setCommitDiff] = useState("");
@@ -81,6 +85,8 @@ export function useLibraryController() {
   const recordsRequestId = useRef(0);
   const saveRequestId = useRef(0);
   const failedSavePayload = useRef<GameData | null>(null);
+  const recordsRevision = useRef("");
+  const conflictResponse = useRef<RecordsResponse | null>(null);
 
   useLayoutEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -122,6 +128,7 @@ export function useLibraryController() {
     loadRecords()
       .then((response) => {
         if (active) {
+          recordsRevision.current = response.revision;
           setRecords(response.records);
           setDraftRecords(response.records);
           setOptions(response.options);
@@ -176,7 +183,7 @@ export function useLibraryController() {
   // always matches what is on screen. A failed save is not retried until the
   // draft changes again or the user retries, so errors cannot loop.
   useEffect(() => {
-    if (loading || saving || !records || !draftRecords) {
+    if (loading || saving || conflict || !records || !draftRecords) {
       return;
     }
     if (sameJsonValue(records, draftRecords)) {
@@ -189,7 +196,7 @@ export function useLibraryController() {
       return;
     }
     void persistRecords(draftRecords);
-  }, [draftRecords, records, loading, saving]);
+  }, [draftRecords, records, loading, saving, conflict]);
 
   const completedTitles = useMemo(
     () => (draftRecords ? completedGames(draftRecords.games) : []),
@@ -661,10 +668,11 @@ export function useLibraryController() {
     setSaving(true);
     setError("");
     try {
-      const response = await saveRecords(draft);
+      const response = await saveRecords(draft, recordsRevision.current);
       if (requestId !== saveRequestId.current) {
         return;
       }
+      recordsRevision.current = response.revision;
       setRecords(response.records);
       // Only replace the draft if the user has not edited again while the save
       // was in flight.
@@ -675,6 +683,17 @@ export function useLibraryController() {
     } catch (saveError) {
       if (requestId === saveRequestId.current) {
         failedSavePayload.current = draft;
+        if (saveError instanceof ApiError && saveError.status === 412) {
+          setConflict(true);
+          setError("");
+          try {
+            conflictResponse.current = await loadRecords();
+          } catch {
+            conflictResponse.current = null;
+          }
+          await refreshGitStatus();
+          return;
+        }
         setSaveFailed(true);
         setError(
           saveError instanceof Error
@@ -700,7 +719,67 @@ export function useLibraryController() {
   function discardDraftChanges() {
     setDraftRecords(records);
     setSaveFailed(false);
+    setConflict(false);
+    failedSavePayload.current = null;
+    conflictResponse.current = null;
     setError("");
+  }
+
+  async function resolveConflictWithLatest() {
+    saveRequestId.current += 1;
+    recordsRequestId.current += 1;
+    setSaving(true);
+    setError("");
+    try {
+      const latest = conflictResponse.current ?? (await loadRecords());
+      recordsRevision.current = latest.revision;
+      conflictResponse.current = null;
+      failedSavePayload.current = null;
+      setRecords(latest.records);
+      setDraftRecords(latest.records);
+      setOptions(latest.options);
+      setConflict(false);
+      setSaveFailed(false);
+      setNotice("Loaded the latest library from disk.");
+      await refreshGitStatus();
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : "The latest data could not be loaded.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function resolveConflictWithMine() {
+    const draft = draftRecordsRef.current;
+    if (!draft) return;
+    saveRequestId.current += 1;
+    recordsRequestId.current += 1;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await overwriteRecords(draft);
+      recordsRevision.current = response.revision;
+      conflictResponse.current = null;
+      failedSavePayload.current = null;
+      setRecords(response.records);
+      setDraftRecords(response.records);
+      setConflict(false);
+      setSaveFailed(false);
+      setNotice("Saved your changes over the newer data.");
+      await refreshGitStatus();
+    } catch (overwriteError) {
+      setError(
+        overwriteError instanceof Error
+          ? overwriteError.message
+          : "Your changes could not be saved.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function refreshGitStatus() {
@@ -745,6 +824,7 @@ export function useLibraryController() {
       if (!recordsChanged && !optionsChanged) {
         return;
       }
+      recordsRevision.current = response.revision;
       if (recordsChanged) {
         setRecords(response.records);
         setDraftRecords(response.records);
@@ -808,8 +888,11 @@ export function useLibraryController() {
     setError("");
     try {
       const response = await resetJsonToLocalMain();
+      recordsRevision.current = response.revision;
       failedSavePayload.current = null;
+      conflictResponse.current = null;
       setSaveFailed(false);
+      setConflict(false);
       setRecords(response.records);
       setDraftRecords(response.records);
       setOptions(response.options);
@@ -1139,6 +1222,7 @@ export function useLibraryController() {
     loading,
     saving,
     saveFailed,
+    conflict,
     committing,
     gitStatus,
     commitDiff,
@@ -1187,6 +1271,8 @@ export function useLibraryController() {
     removeBacklogTitle,
     handleSaveRecords,
     discardDraftChanges,
+    resolveConflictWithLatest,
+    resolveConflictWithMine,
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,

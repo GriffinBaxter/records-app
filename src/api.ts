@@ -2,6 +2,7 @@ import type {
   GameData,
   OptionsCatalog,
   RecordsResponse,
+  SaveRecordsResponse,
 } from "../shared/types";
 import { throwApiResponseError } from "./api-response";
 
@@ -26,9 +27,23 @@ export function loadRecords(): Promise<RecordsResponse> {
   return request<RecordsResponse>("/api/records");
 }
 
-export function saveRecords(records: GameData): Promise<{ records: GameData }> {
-  return request<{ records: GameData }>("/api/records", {
+export function saveRecords(
+  records: GameData,
+  revision: string,
+): Promise<SaveRecordsResponse> {
+  return request<SaveRecordsResponse>("/api/records", {
     method: "PUT",
+    headers: { "If-Match": `"${revision}"` },
+    body: JSON.stringify(records),
+  });
+}
+
+export function overwriteRecords(
+  records: GameData,
+): Promise<SaveRecordsResponse> {
+  return request<SaveRecordsResponse>("/api/records", {
+    method: "PUT",
+    headers: { "X-Records-Force": "1" },
     body: JSON.stringify(records),
   });
 }

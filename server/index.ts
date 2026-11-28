@@ -3,8 +3,13 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import type { GameData, OptionsCatalog } from "../shared/types.js";
-import { readGames, readOptions, writeGames, writeOptions } from "./storage.js";
+import type { RecordsResponse, SaveRecordsResponse } from "../shared/types.js";
+import {
+  readGamesFile,
+  readOptions,
+  writeGames,
+  writeOptions,
+} from "./storage.js";
 import {
   basicAuth,
   isAuthenticationConfigured,
@@ -67,21 +72,31 @@ app.use((request, response, next) => {
   next();
 });
 
-async function currentData(): Promise<{
-  records: GameData;
-  options: OptionsCatalog;
-}> {
-  const [records, options] = await Promise.all([readGames(), readOptions()]);
-  const result = validateGameData(records, options);
+async function currentData(): Promise<RecordsResponse> {
+  const [gamesFile, options] = await Promise.all([
+    readGamesFile(),
+    readOptions(),
+  ]);
+  const result = validateGameData(gamesFile.data, options);
   if (!result.data) {
     throw new Error(`Current game data is invalid: ${result.errors.join(" ")}`);
   }
-  return { records: result.data, options };
+  return {
+    records: result.data,
+    options,
+    revision: gamesFile.revision,
+  };
+}
+
+function normalizeRevision(value: string): string {
+  return value.replace(/^W\//, "").replace(/^"|"$/g, "");
 }
 
 app.get("/api/records", async (_request, response, next) => {
   try {
-    response.json(await currentData());
+    const data = await currentData();
+    response.setHeader("ETag", `"${data.revision}"`);
+    response.json(data);
   } catch (error) {
     next(error);
   }
@@ -90,6 +105,26 @@ app.get("/api/records", async (_request, response, next) => {
 app.put("/api/records", async (request, response, next) => {
   try {
     await withRepositoryLock(async () => {
+      const force = request.get("x-records-force") === "1";
+      const ifMatch = request.get("if-match");
+      if (!force) {
+        if (!ifMatch) {
+          response.status(428).json({
+            error: "A data revision is required to save game data.",
+            code: "revision-required",
+          });
+          return;
+        }
+        const current = await readGamesFile();
+        if (normalizeRevision(ifMatch) !== current.revision) {
+          response.status(412).json({
+            error: "The game data changed since it was loaded.",
+            code: "stale-revision",
+          });
+          return;
+        }
+      }
+
       const options = await readOptions();
       const result = validateGameData(request.body, options);
       if (!result.data) {
@@ -99,8 +134,10 @@ app.put("/api/records", async (request, response, next) => {
         });
         return;
       }
-      await writeGames(result.data);
-      response.json({ records: result.data });
+      const revision = await writeGames(result.data);
+      response.setHeader("ETag", `"${revision}"`);
+      const body: SaveRecordsResponse = { records: result.data, revision };
+      response.json(body);
     });
   } catch (error) {
     next(error);
