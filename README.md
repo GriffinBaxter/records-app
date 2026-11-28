@@ -1,55 +1,88 @@
 # Records
 
-## Run the dashboard locally
+A single-user game library. Records tracks what you have played, what you are
+playing and what is next, ranks completed titles and keeps a backlog. Data lives
+in JSON files in the repository, so it is yours to version and edit.
 
-Install dependencies with `npm install`, then run `npm run dev`. Open
-http://127.0.0.1:5173 in your browser. The local API runs alongside the
-development server and writes changes directly to the JSON files in `Games`.
+## Run locally
 
-Game edits save to the JSON files automatically. A save indicator in the header
-shows whether data is saving, saved, or could not be saved. Use **Commit data**
-to commit and push the JSON to GitHub. If another device changes the data while
-you are editing, Records offers to load the latest data or keep your changes.
-`Games/games-ranked.json` stores a `games` array. Each uniquely named title can
-have one or more playthroughs with status, platform, acquisition, and dates
-saved per run, plus an independent backlog item. A title can therefore appear
-in both its playthrough section and Backlog. Backlog items store their platform
-and acquisition selections, plus an optional single-line note. Starting a
-playthrough from the backlog removes that backlog item, with its platform,
-acquisition and note values carried into the new run. The optional 1–10 rating
-belongs to the title and requires at least one completed run. Completed
-titles are ranked with the favourite first, and backlog items are ranked with
-the next game to play first. Their positions are stored as per-title ranks, so
-every completed title and backlog item must have its corresponding rank. The
-`games` array order is not significant. In-progress and abandoned entries
-remain date-sorted. Platform and acquisition keys are stored on
-playthroughs or backlog items; their display labels are in
-`Games/game-options.json`.
+Requires Node 24 or later.
 
-When a title is renamed to a name already in use, the app offers a separate
-merge review. The existing title remains canonical, and no records are
-combined until the review is confirmed. Playthroughs are retained without
-deduplication. Backlog selections are combined, and conflicting ratings or
-notes are resolved in the review.
+```bash
+npm install
+npm run dev
+```
 
-For a production-style local run, use `npm run build` followed by `npm start`.
-The server listens on `127.0.0.1:3001` by default. Set `HOST` and `PORT` to
-change the bind address and port when needed.
+Open http://127.0.0.1:5173. The API runs alongside the development server and
+writes changes straight to the JSON files in `Games`.
 
-## Unraid hosting
+For a production-style run:
 
-See the separate [Unraid hosting guide](UNRAID.md) for container setup,
-credentials, automatic updates, and maintenance.
+```bash
+npm run build
+npm start
+```
+
+The server listens on `127.0.0.1:3001`. Set `HOST` and `PORT` to change the bind
+address and port.
+
+## Using Records
+
+- **Saving.** Edits save automatically. The header shows whether data is
+  saving, saved or could not be saved.
+- **Conflict handling.** If another device changes the data while you are
+  editing, Records offers to load the latest data or keep your changes.
+- **GitHub.** **Commit data** reviews the JSON diff and commits and pushes it.
+  **Reset JSON** discards uncommitted changes and restores the data from local
+  `main`.
+- **Sections.** In-progress and abandoned entries are date-sorted. Completed
+  titles and backlog items are ranked, with the favourite and the next game to
+  play first. Click a rank or drag to reorder.
+- **Backlog.** Starting a playthrough from the backlog removes the backlog item
+  and carries its platform, acquisition and note into the new run.
+- **Ratings.** An optional 1–10 rating belongs to the title and needs at least
+  one completed playthrough.
+- **Renames.** Renaming a title to a name already in use opens a separate merge
+  review. The existing title stays canonical and nothing is combined until you
+  confirm. Playthroughs are kept without deduplication, backlog selections are
+  combined, and conflicting ratings or notes are resolved in the review.
+- **Options.** **Manage options** edits the platform and acquisition lists.
+
+## Data files
+
+`Games/games-ranked.json` holds a `games` array. Each entry is a title with:
+
+- a unique `name`
+- an optional `rating` and a `backlog` item
+- any number of `playthroughs`, each with a status, platforms, acquisitions,
+  dates and a single-line note
+- `rankings` for the completed and backlog sections
+
+A title can appear in both its playthrough section and the backlog. Ranks are
+stored per title, so every completed title and backlog item needs its matching
+rank. The `games` array order does not matter.
+
+Platform and acquisition keys are stored on playthroughs and backlog items.
+Their display labels live in `Games/game-options.json`. The schema for the game
+data is `Games/games-ranked.schema.json`.
+
+## Hosting
+
+See the [Unraid hosting guide](UNRAID.md) for container setup, credentials,
+automatic updates and maintenance.
+
+## Checks
+
+| Command                | What it does                                       |
+| ---------------------- | -------------------------------------------------- |
+| `npm test`             | Server, storage, validation, API and library tests |
+| `npm run validate`     | Validates the game data against its schema         |
+| `npm run format:check` | Checks formatting                                  |
+| `npm run build`        | Type-checks the server and builds the web app      |
+
+GitHub Actions runs all four on pushes and pull requests.
 
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for deliberate future work and current design
 decisions.
-
-## Checks
-
-Run `npm test` for the server, storage, validation, API and library action
-tests, `npm run validate` to validate the game data against its schema,
-`npm run format:check` to check formatting, and `npm run build` to type-check
-and build the web app. GitHub Actions runs all four checks on pushes and pull
-requests.
