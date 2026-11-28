@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes, scryptSync } from "node:crypto";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, before, beforeEach, test } from "node:test";
+import type {
+  GameData,
+  OptionsCatalog,
+  RecordsResponse,
+} from "../shared/types.js";
+
+let createApp: typeof import("./app.js").createApp;
+let tempRoot: string;
+let dataDirectory: string;
+let server: Server;
+let baseUrl: string;
+let seed: RecordsResponse;
+
+function headers(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    "X-Records-Request": "1",
+    ...extra,
+  };
+}
+
+before(async () => {
+  tempRoot = await mkdtemp(join(tmpdir(), "records-app-"));
+  dataDirectory = join(tempRoot, "Games");
+  await cp(resolve("Games"), dataDirectory, { recursive: true });
+  process.env.RECORDS_DATA_DIR = dataDirectory;
+  process.env.RECORDS_SCHEMA_PATH = resolve(
+    "Games",
+    "games-ranked.schema.json",
+  );
+  process.env.RECORDS_REPO_ROOT = tempRoot;
+  execFileSync("git", ["init", "-b", "main"], { cwd: tempRoot });
+  execFileSync("git", ["add", "Games"], { cwd: tempRoot });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Records Test",
+      "-c",
+      "user.email=records-test@example.com",
+      "commit",
+      "-m",
+      "seed",
+    ],
+    { cwd: tempRoot },
+  );
+
+  ({ createApp } = await import("./app.js"));
+  const app = createApp({ host: "127.0.0.1" });
+  server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolveReady, reject) => {
+    server.once("listening", () => resolveReady());
+    server.once("error", reject);
+  });
+  const address = server.address() as AddressInfo;
+  baseUrl = `http://127.0.0.1:${address.port}`;
+
+  const response = await fetch(`${baseUrl}/api/records`, {
+    headers: { "Cache-Control": "no-store" },
+  });
+  seed = (await response.json()) as RecordsResponse;
+});
+
+beforeEach(async () => {
+  delete process.env.RECORDS_USERNAME;
+  delete process.env.RECORDS_PASSWORD_HASH;
+  delete process.env.GITHUB_APP_ID;
+  delete process.env.GITHUB_APP_INSTALLATION_ID;
+  delete process.env.GITHUB_APP_PRIVATE_KEY_PATH;
+  execFileSync(
+    "git",
+    ["restore", "--source=main", "--worktree", "--", "Games"],
+    { cwd: tempRoot },
+  );
+});
+
+after(async () => {
+  server.closeAllConnections();
+  await new Promise<void>((resolveClose, reject) => {
+    server.close((error) => (error ? reject(error) : resolveClose()));
+  });
+  await rm(tempRoot, { recursive: true, force: true });
+});
+
+test("serves records with options and a revision", async () => {
+  const response = await fetch(`${baseUrl}/api/records`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("etag"), `"${seed.revision}"`);
+  const payload = (await response.json()) as RecordsResponse;
+  assert.equal(payload.revision.length, 64);
+  assert.equal(payload.records.games.length, seed.records.games.length);
+  assert.ok(payload.options.platforms.length > 0);
+});
+
+test("rejects writes without the Records request header", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(seed.records),
+  });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    error: "Missing Records request header.",
+  });
+});
+
+test("rejects cross-origin writes", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({ Origin: "http://evil.example" }),
+    body: JSON.stringify(seed.records),
+  });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    error: "Cross-origin request rejected.",
+  });
+});
+
+test("requires a revision for game data writes", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(seed.records),
+  });
+  assert.equal(response.status, 428);
+  const payload = (await response.json()) as { code: string };
+  assert.equal(payload.code, "revision-required");
+});
+
+test("rejects a stale revision", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({ "If-Match": '"stale"' }),
+    body: JSON.stringify(seed.records),
+  });
+  assert.equal(response.status, 412);
+  const payload = (await response.json()) as { code: string };
+  assert.equal(payload.code, "stale-revision");
+});
+
+test("saves valid data with the current revision", async () => {
+  const renamed = structuredClone(seed.records);
+  const originalName = renamed.games[0].name;
+  renamed.games[0].name = `${originalName} (updated)`;
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({ "If-Match": `"${seed.revision}"` }),
+    body: JSON.stringify(renamed),
+  });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as {
+    records: GameData;
+    revision: string;
+  };
+  assert.equal(payload.records.games[0].name, `${originalName} (updated)`);
+  assert.notEqual(payload.revision, seed.revision);
+
+  const reread = await fetch(`${baseUrl}/api/records`);
+  const rereadPayload = (await reread.json()) as RecordsResponse;
+  assert.equal(rereadPayload.revision, payload.revision);
+  assert.equal(
+    rereadPayload.records.games[0].name,
+    payload.records.games[0].name,
+  );
+});
+
+test("rejects invalid game data", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({ "If-Match": `"${seed.revision}"` }),
+    body: JSON.stringify({ games: "not an array" }),
+  });
+  assert.equal(response.status, 400);
+  const payload = (await response.json()) as {
+    error: string;
+    details: string[];
+  };
+  assert.equal(payload.error, "Game data could not be saved.");
+  assert.ok(payload.details.length > 0);
+});
+
+test("refuses to remove an options key that games use", async () => {
+  const usedPlatform = seed.records.games
+    .flatMap((game) => game.playthroughs.flatMap((run) => run.platforms))
+    .at(0);
+  assert.ok(usedPlatform);
+  const options = structuredClone(seed.options) as OptionsCatalog;
+  options.platforms = options.platforms.filter(
+    (entry) => entry.key !== usedPlatform,
+  );
+
+  const response = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(options),
+  });
+  assert.equal(response.status, 400);
+  const payload = (await response.json()) as { error: string };
+  assert.match(
+    payload.error,
+    new RegExp(`In-use platforms values cannot be deleted: ${usedPlatform}`),
+  );
+});
+
+test("restores JSON from local main", async () => {
+  const renamed = structuredClone(seed.records);
+  const originalName = renamed.games[0].name;
+  renamed.games[0].name = `${originalName} (temporary)`;
+  const save = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({ "If-Match": `"${seed.revision}"` }),
+    body: JSON.stringify(renamed),
+  });
+  assert.equal(save.status, 200);
+
+  const response = await fetch(`${baseUrl}/api/git/reset-json`, {
+    method: "POST",
+    headers: headers(),
+  });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as RecordsResponse;
+  assert.equal(payload.records.games[0].name, originalName);
+  assert.equal(payload.revision, seed.revision);
+});
+
+test("reports a missing GitHub App for commits", async () => {
+  const response = await fetch(`${baseUrl}/api/git/commit`, {
+    method: "POST",
+    headers: headers(),
+  });
+  assert.equal(response.status, 500);
+  const payload = (await response.json()) as { error: string };
+  assert.match(payload.error, /GitHub App integration is not configured/);
+});
+
+test("reports Git status for the repository", async () => {
+  const response = await fetch(`${baseUrl}/api/git/status`);
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as {
+    gitConfigured: boolean;
+    branch: string;
+  };
+  assert.equal(payload.gitConfigured, true);
+  assert.equal(payload.branch, "main");
+});
+
+test("requires Basic authentication when credentials are configured", async () => {
+  const username = "records-user";
+  const password = "secret";
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 64);
+  process.env.RECORDS_USERNAME = username;
+  process.env.RECORDS_PASSWORD_HASH = `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
+
+  const unauthorized = await fetch(`${baseUrl}/api/records`);
+  assert.equal(unauthorized.status, 401);
+  assert.match(unauthorized.headers.get("www-authenticate") ?? "", /Basic/);
+
+  const authorized = await fetch(`${baseUrl}/api/records`, {
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
+    },
+  });
+  assert.equal(authorized.status, 200);
+});

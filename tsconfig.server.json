@@ -12,6 +12,10 @@
   },
   "include": [
     "server/index.ts",
+    "server/app.ts",
+    "server/auth.ts",
+    "server/git.ts",
+    "server/operation-lock.ts",
     "server/storage.ts",
     "server/validation.ts",
     "shared"

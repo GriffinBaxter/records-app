@@ -4,8 +4,11 @@ import { resolve } from "node:path";
 import type { GameData, OptionsCatalog } from "../shared/types.js";
 import { isOptionsCatalog } from "./validation.js";
 
-const gamesPath = resolve(process.cwd(), "Games", "games-ranked.json");
-const optionsPath = resolve(process.cwd(), "Games", "game-options.json");
+const dataDirectory = process.env.RECORDS_DATA_DIR
+  ? resolve(process.env.RECORDS_DATA_DIR)
+  : resolve(process.cwd(), "Games");
+const gamesPath = resolve(dataDirectory, "games-ranked.json");
+const optionsPath = resolve(dataDirectory, "game-options.json");
 
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8")) as unknown;

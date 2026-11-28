@@ -5,7 +5,9 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-const repoRoot = process.cwd();
+const repoRoot = process.env.RECORDS_REPO_ROOT
+  ? resolve(process.env.RECORDS_REPO_ROOT)
+  : process.cwd();
 
 export type GitStatus = {
   gitConfigured: boolean;

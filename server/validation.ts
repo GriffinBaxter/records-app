@@ -5,12 +5,10 @@ import type { GameData, OptionsCatalog, Playthrough } from "../shared/types.js";
 import { isValidDateValue } from "../shared/dates.js";
 
 const ajv = new Ajv2020({ allErrors: true });
-const schema = JSON.parse(
-  readFileSync(
-    resolve(process.cwd(), "Games", "games-ranked.schema.json"),
-    "utf8",
-  ),
-) as object;
+const schemaPath =
+  process.env.RECORDS_SCHEMA_PATH ??
+  resolve(process.cwd(), "Games", "games-ranked.schema.json");
+const schema = JSON.parse(readFileSync(schemaPath, "utf8")) as object;
 const validateSchema = ajv.compile<GameData>(schema);
 const catalogKeyPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
