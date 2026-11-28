@@ -136,8 +136,8 @@ different Node major or Debian release, and check that the Records build works
 with that runtime before switching.
 
 Keep the mapped port reachable only from your LAN. Do not forward it from your
-router to the internet. This setup uses HTTP Basic authentication over HTTP,
-so credentials are not encrypted in transit.
+router to the internet. Sign-in uses a cookie session over plain HTTP, so
+credentials are not encrypted in transit.
 
 For Unraid's descriptions of container networking, path/port mappings,
 environment variables, and container startup, see [Managing and customizing

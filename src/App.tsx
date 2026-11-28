@@ -3,12 +3,23 @@ import { GameDialog } from "./GameDialog";
 import { TitleDialog } from "./TitleDialog";
 import { MergeReviewDialog } from "./MergeReviewDialog";
 import { LibrarySections } from "./LibrarySections";
+import { LoginScreen } from "./LoginScreen";
 import { Modal } from "./Modal";
 import { useLibraryController } from "./useLibraryController";
 import { LIBRARY_CATEGORIES } from "./library-types";
 
 function App() {
   const controller = useLibraryController();
+  if (controller.authentication === "signed-out") {
+    return (
+      <LoginScreen
+        error={controller.loginError}
+        onSubmit={controller.signIn}
+        pending={controller.loginPending}
+      />
+    );
+  }
+
   if (controller.loading) {
     return (
       <main className="loading-screen">
@@ -69,6 +80,7 @@ function App() {
     setShowCatalogDialog,
     themePreference,
     setThemePreference,
+    signOut,
     hasUnsavedChanges,
     canUndo,
     completedTitles,
@@ -144,6 +156,14 @@ function App() {
                 <option value="dark">Dark</option>
               </select>
             </label>
+            <button
+              className="button button-quiet"
+              onClick={() => void signOut()}
+              title="Sign out of Records"
+              type="button"
+            >
+              Sign out
+            </button>
             <button
               className="button button-quiet"
               onClick={() => setShowCatalogDialog(true)}

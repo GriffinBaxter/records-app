@@ -66,6 +66,31 @@ export function loadRecords(): Promise<RecordsResponse> {
   return request<RecordsResponse>("/api/records");
 }
 
+export interface SessionState {
+  authenticated: boolean;
+  configured: boolean;
+}
+
+export function loadSession(): Promise<SessionState> {
+  return request<SessionState>("/api/auth/session");
+}
+
+export function signIn(
+  username: string,
+  password: string,
+): Promise<{ authenticated: boolean }> {
+  return request<{ authenticated: boolean }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function signOut(): Promise<{ authenticated: boolean }> {
+  return request<{ authenticated: boolean }>("/api/auth/logout", {
+    method: "POST",
+  });
+}
+
 export function saveRecords(
   records: GameData,
   revision: string,

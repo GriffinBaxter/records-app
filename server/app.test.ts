@@ -12,6 +12,7 @@ import type {
   OptionsCatalog,
   RecordsResponse,
 } from "../shared/types.js";
+import { resetLoginThrottle } from "./auth.js";
 
 let createApp: typeof import("./app.js").createApp;
 let tempRoot: string;
@@ -76,6 +77,7 @@ beforeEach(async () => {
   delete process.env.GITHUB_APP_ID;
   delete process.env.GITHUB_APP_INSTALLATION_ID;
   delete process.env.GITHUB_APP_PRIVATE_KEY_PATH;
+  resetLoginThrottle();
   execFileSync(
     "git",
     ["restore", "--source=main", "--worktree", "--", "Games"],
@@ -253,7 +255,7 @@ test("reports Git status for the repository", async () => {
   assert.equal(payload.branch, "main");
 });
 
-test("requires Basic authentication when credentials are configured", async () => {
+test("requires a signed-in session when credentials are configured", async () => {
   const username = "records-user";
   const password = "secret";
   const salt = randomBytes(16);
@@ -261,14 +263,75 @@ test("requires Basic authentication when credentials are configured", async () =
   process.env.RECORDS_USERNAME = username;
   process.env.RECORDS_PASSWORD_HASH = `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
 
-  const unauthorized = await fetch(`${baseUrl}/api/records`);
-  assert.equal(unauthorized.status, 401);
-  assert.match(unauthorized.headers.get("www-authenticate") ?? "", /Basic/);
+  const unauthenticated = await fetch(`${baseUrl}/api/records`);
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(unauthenticated.headers.get("www-authenticate"), null);
+  const unauthenticatedPayload = (await unauthenticated.json()) as {
+    code: string;
+  };
+  assert.equal(unauthenticatedPayload.code, "authentication-required");
 
-  const authorized = await fetch(`${baseUrl}/api/records`, {
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
-    },
+  const session = await fetch(`${baseUrl}/api/auth/session`);
+  assert.deepEqual(await session.json(), {
+    authenticated: false,
+    configured: true,
   });
-  assert.equal(authorized.status, 200);
+
+  const rejected = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ username, password: "wrong" }),
+  });
+  assert.equal(rejected.status, 401);
+
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ username, password }),
+  });
+  assert.equal(login.status, 200);
+  const setCookie = login.headers.get("set-cookie") ?? "";
+  assert.match(setCookie, /records_session=/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Strict/);
+  const cookie = setCookie.split(";")[0];
+
+  const signedIn = await fetch(`${baseUrl}/api/records`, {
+    headers: { cookie },
+  });
+  assert.equal(signedIn.status, 200);
+
+  const logout = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: "POST",
+    headers: headers({ cookie }),
+  });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get("set-cookie") ?? "", /Max-Age=0/);
+});
+
+test("rate limits repeated sign-in failures", async () => {
+  process.env.RECORDS_USERNAME = "records-user";
+  process.env.RECORDS_PASSWORD_HASH = "scrypt$0011$22";
+  resetLoginThrottle();
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        username: "records-user",
+        password: `wrong-${attempt}`,
+      }),
+    });
+    assert.equal(response.status, 401);
+  }
+
+  const throttled = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ username: "records-user", password: "wrong" }),
+  });
+  assert.equal(throttled.status, 429);
+  const payload = (await throttled.json()) as { code: string };
+  assert.equal(payload.code, "login-throttled");
 });

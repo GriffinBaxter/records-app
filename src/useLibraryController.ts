@@ -4,13 +4,16 @@ import {
   loadGitStatus,
   loadJsonDiff,
   loadRecords,
+  loadSession,
   overwriteRecords,
   resetJsonToLocalMain,
   saveOptions,
   saveRecords,
+  signIn as requestSignIn,
+  signOut as requestSignOut,
 } from "./api";
 import type { GitStatus } from "./api";
-import { ApiError } from "./api-response";
+import { ApiError, isAuthenticationError } from "./api-response";
 import type { GameDialogResult } from "./GameDialog";
 import type {
   BacklogDetails,
@@ -46,6 +49,7 @@ import {
 } from "./library-actions";
 
 type ThemePreference = "auto" | "light" | "dark";
+type AuthenticationState = "checking" | "signed-in" | "signed-out";
 const THEME_STORAGE_KEY = "records-theme";
 
 function getStoredThemePreference(): ThemePreference {
@@ -80,6 +84,10 @@ export function useLibraryController() {
   const [draftRecords, setDraftRecords] = useState<GameData | null>(null);
   const [options, setOptions] = useState<OptionsCatalog | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authentication, setAuthentication] =
+    useState<AuthenticationState>("checking");
+  const [loginError, setLoginError] = useState("");
+  const [loginPending, setLoginPending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [conflict, setConflict] = useState(false);
@@ -115,6 +123,23 @@ export function useLibraryController() {
   const conflictResponse = useRef<RecordsResponse | null>(null);
   const historyRef = useRef<GameData[]>([]);
   const undoRef = useRef<() => void>(() => {});
+  const authenticationRef = useRef<AuthenticationState>("checking");
+
+  function applyAuthentication(state: AuthenticationState) {
+    authenticationRef.current = state;
+    setAuthentication(state);
+  }
+
+  function requireSignIn(error: unknown): boolean {
+    if (!isAuthenticationError(error)) {
+      return false;
+    }
+    if (recordsRef.current) {
+      setLoginError("Your session expired. Sign in again to continue.");
+    }
+    applyAuthentication("signed-out");
+    return true;
+  }
 
   useLayoutEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -181,29 +206,45 @@ export function useLibraryController() {
 
   useEffect(() => {
     let active = true;
-    loadRecordsWithRetry()
-      .then((response) => {
-        if (active) {
-          recordsRevision.current = response.revision;
-          setRecords(response.records);
-          setDraftRecords(response.records);
-          setOptions(response.options);
+
+    async function start() {
+      try {
+        const session = await loadSession();
+        if (!active) {
+          return;
         }
-      })
-      .catch((loadError: unknown) => {
-        if (active) {
+        if (!session.authenticated) {
+          applyAuthentication("signed-out");
+          setLoading(false);
+          return;
+        }
+        applyAuthentication("signed-in");
+        const response = await loadRecordsWithRetry();
+        if (!active) {
+          return;
+        }
+        recordsRevision.current = response.revision;
+        setRecords(response.records);
+        setDraftRecords(response.records);
+        setOptions(response.options);
+        setLoading(false);
+        void refreshGitStatus();
+      } catch (loadError) {
+        if (!active) {
+          return;
+        }
+        if (!requireSignIn(loadError)) {
           setError(
             loadError instanceof Error
               ? loadError.message
               : "Game data could not be loaded.",
           );
         }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
+        setLoading(false);
+      }
+    }
+
+    void start();
     return () => {
       active = false;
     };
@@ -219,13 +260,60 @@ export function useLibraryController() {
       setDraftRecords(response.records);
       setOptions(response.options);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Game data could not be loaded.",
-      );
+      if (!requireSignIn(loadError)) {
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Game data could not be loaded.",
+        );
+      }
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleSignIn(username: string, password: string) {
+    setLoginPending(true);
+    setLoginError("");
+    try {
+      await requestSignIn(username, password);
+      applyAuthentication("signed-in");
+      if (!recordsRef.current) {
+        await retryLoad();
+      }
+    } catch (loginFailure) {
+      setLoginError(
+        loginFailure instanceof Error
+          ? loginFailure.message
+          : "Sign in failed.",
+      );
+    } finally {
+      setLoginPending(false);
+    }
+  }
+
+  async function handleSignOut() {
+    if (
+      hasUnsavedChanges &&
+      !window.confirm(
+        "Sign out and discard unsaved changes? They have not been saved to disk.",
+      )
+    ) {
+      return;
+    }
+    try {
+      await requestSignOut();
+      window.location.reload();
+    } catch (signOutError) {
+      if (isAuthenticationError(signOutError)) {
+        window.location.reload();
+        return;
+      }
+      setError(
+        signOutError instanceof Error
+          ? signOutError.message
+          : "Sign out failed.",
+      );
     }
   }
 
@@ -237,14 +325,15 @@ export function useLibraryController() {
       setDraftRecords(response.records);
       setOptions(response.options);
       setError("");
-    } catch {
+    } catch (loadError) {
+      requireSignIn(loadError);
       // Keep the error screen and try again on the next poll.
     }
   }
 
   useEffect(() => {
     function refreshAll() {
-      if (document.hidden) {
+      if (document.hidden || authenticationRef.current !== "signed-in") {
         return;
       }
       void refreshGitStatus();
@@ -255,7 +344,6 @@ export function useLibraryController() {
       }
     }
 
-    void refreshGitStatus();
     const interval = window.setInterval(refreshAll, 30000);
     window.addEventListener("focus", refreshAll);
     document.addEventListener("visibilitychange", refreshAll);
@@ -579,6 +667,7 @@ export function useLibraryController() {
     } catch (saveError) {
       if (requestId === saveRequestId.current) {
         failedSavePayload.current = draft;
+        const signedOut = requireSignIn(saveError);
         if (saveError instanceof ApiError && saveError.status === 412) {
           setConflict(true);
           setError("");
@@ -591,11 +680,13 @@ export function useLibraryController() {
           return;
         }
         setSaveFailed(true);
-        setError(
-          saveError instanceof Error
-            ? saveError.message
-            : "Game data could not be saved.",
-        );
+        if (!signedOut) {
+          setError(
+            saveError instanceof Error
+              ? saveError.message
+              : "Game data could not be saved.",
+          );
+        }
       }
     } finally {
       // Ignore any disk poll that overlapped this save.
@@ -659,11 +750,13 @@ export function useLibraryController() {
       setNotice("Loaded the latest library from disk.");
       await refreshGitStatus();
     } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "The latest data could not be loaded.",
-      );
+      if (!requireSignIn(loadError)) {
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "The latest data could not be loaded.",
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -688,11 +781,13 @@ export function useLibraryController() {
       setNotice("Saved your changes over the newer data.");
       await refreshGitStatus();
     } catch (overwriteError) {
-      setError(
-        overwriteError instanceof Error
-          ? overwriteError.message
-          : "Your changes could not be saved.",
-      );
+      if (!requireSignIn(overwriteError)) {
+        setError(
+          overwriteError instanceof Error
+            ? overwriteError.message
+            : "Your changes could not be saved.",
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -705,7 +800,8 @@ export function useLibraryController() {
       if (requestId === gitStatusRequestId.current) {
         setGitStatus(status);
       }
-    } catch {
+    } catch (error) {
+      requireSignIn(error);
       // Keep the last known status so the Git actions do not disappear on a
       // transient failure.
     }
@@ -749,7 +845,8 @@ export function useLibraryController() {
       }
       setOptions(response.options);
       setNotice("Loaded newer data from disk.");
-    } catch {
+    } catch (error) {
+      requireSignIn(error);
       // Ignore background refresh failures and try again on the next poll.
     }
   }
@@ -765,11 +862,13 @@ export function useLibraryController() {
       setCommitDiff(result.diff);
       setShowCommitDialog(true);
     } catch (commitError) {
-      setError(
-        commitError instanceof Error
-          ? commitError.message
-          : "Git status could not be loaded.",
-      );
+      if (!requireSignIn(commitError)) {
+        setError(
+          commitError instanceof Error
+            ? commitError.message
+            : "Git status could not be loaded.",
+        );
+      }
     }
   }
 
@@ -783,11 +882,13 @@ export function useLibraryController() {
       await refreshGitStatus();
       setNotice(`Committed and pushed ${result.sha.slice(0, 7)}.`);
     } catch (commitError) {
-      setError(
-        commitError instanceof Error
-          ? commitError.message
-          : "The JSON commit could not be created.",
-      );
+      if (!requireSignIn(commitError)) {
+        setError(
+          commitError instanceof Error
+            ? commitError.message
+            : "The JSON commit could not be created.",
+        );
+      }
     } finally {
       setCommitting(false);
     }
@@ -819,21 +920,28 @@ export function useLibraryController() {
       await refreshGitStatus();
       setNotice("Restored JSON from local main. Local changes were discarded.");
     } catch (resetError) {
-      setError(
-        resetError instanceof Error
-          ? resetError.message
-          : "JSON could not be restored from local main.",
-      );
+      if (!requireSignIn(resetError)) {
+        setError(
+          resetError instanceof Error
+            ? resetError.message
+            : "JSON could not be restored from local main.",
+        );
+      }
     } finally {
       setSaving(false);
     }
   }
 
   async function handleSaveOptions(nextOptions: OptionsCatalog) {
-    const response = await saveOptions(nextOptions);
-    setOptions(response.options);
-    setNotice("Saved catalog to Games/game-options.json.");
-    await refreshGitStatus();
+    try {
+      const response = await saveOptions(nextOptions);
+      setOptions(response.options);
+      setNotice("Saved catalog to Games/game-options.json.");
+      await refreshGitStatus();
+    } catch (saveError) {
+      requireSignIn(saveError);
+      throw saveError;
+    }
   }
 
   function openEditTitle(game: Game) {
@@ -1120,6 +1228,11 @@ export function useLibraryController() {
     setDraftRecords,
     options,
     loading,
+    authentication,
+    loginError,
+    loginPending,
+    signIn: handleSignIn,
+    signOut: handleSignOut,
     retryLoad,
     saving,
     saveFailed,

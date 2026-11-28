@@ -2,7 +2,19 @@ import express from "express";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RecordsResponse, SaveRecordsResponse } from "../shared/types.js";
-import { basicAuth, isAllowedRequestOrigin } from "./auth.js";
+import {
+  buildClearedSessionCookie,
+  buildSessionCookie,
+  clearLoginFailures,
+  createSessionToken,
+  isAllowedRequestOrigin,
+  isAuthenticationConfigured,
+  isLoginThrottled,
+  isSessionAuthenticated,
+  recordLoginFailure,
+  sessionAuth,
+  verifyCredentials,
+} from "./auth.js";
 import {
   commitAndPushJson,
   getJsonDiff,
@@ -35,7 +47,6 @@ export function createApp({
   const indexPath = resolve(distPath, "index.html");
 
   app.use(express.json({ limit: "1mb" }));
-  app.use(basicAuth);
   app.use((request, response, next) => {
     if (request.method !== "PUT" && request.method !== "POST") {
       next();
@@ -60,6 +71,66 @@ export function createApp({
     }
     next();
   });
+
+  app.get("/api/auth/session", (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.json({
+      authenticated: isSessionAuthenticated(request),
+      configured: isAuthenticationConfigured(),
+    });
+  });
+
+  app.post("/api/auth/login", (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    if (!isAuthenticationConfigured()) {
+      response.json({ authenticated: true, configured: false });
+      return;
+    }
+
+    const body = request.body as
+      { username?: unknown; password?: unknown } | null | undefined;
+    const username = typeof body?.username === "string" ? body.username : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    const clientKey = request.ip ?? "unknown";
+
+    if (isLoginThrottled(clientKey)) {
+      response.setHeader("Retry-After", "60");
+      response.status(429).json({
+        error: "Too many sign-in attempts. Try again in a minute.",
+        code: "login-throttled",
+      });
+      return;
+    }
+
+    if (!username || !password) {
+      response.status(400).json({
+        error: "Enter a username and password.",
+        code: "credentials-required",
+      });
+      return;
+    }
+
+    if (!verifyCredentials(username, password)) {
+      recordLoginFailure(clientKey);
+      response.status(401).json({
+        error: "Incorrect username or password.",
+        code: "invalid-credentials",
+      });
+      return;
+    }
+
+    clearLoginFailures(clientKey);
+    response.setHeader("Set-Cookie", buildSessionCookie(createSessionToken()));
+    response.json({ authenticated: true, configured: true });
+  });
+
+  app.post("/api/auth/logout", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Set-Cookie", buildClearedSessionCookie());
+    response.json({ authenticated: false });
+  });
+
+  app.use("/api", sessionAuth);
 
   async function currentData(): Promise<RecordsResponse> {
     const [gamesFile, options] = await Promise.all([

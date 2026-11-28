@@ -10,6 +10,14 @@ export class ApiError extends Error {
   }
 }
 
+export function isAuthenticationError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 401 &&
+    error.code === "authentication-required"
+  );
+}
+
 async function readErrorPayload(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) {

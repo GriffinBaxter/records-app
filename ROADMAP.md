@@ -24,4 +24,7 @@ Deliberate future work and current design decisions.
 - GitHub `main` is authoritative. Uncommitted JSON can be discarded when an
   origin update is applied. This is intentional for this single-user setup.
 - Records is single-user and does not manage multiple accounts.
+- Sign-in uses a signed cookie keyed from the password hash, so sessions survive
+  restarts. Signing out clears the browser's cookie only. Changing the password
+  ends every session, which is the way to revoke access on another device.
 - Date ranges render in stored form, such as `2025/2026`.

@@ -1269,6 +1269,67 @@ p {
   margin-top: 8px;
 }
 
+.login-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.login-card {
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 18px 50px rgba(25, 35, 27, 0.12);
+}
+
+.login-mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.login-card h1 {
+  margin: 0;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 25px;
+}
+
+.login-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.login-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #edd5d1;
+  border-radius: 7px;
+  background: #fbf0ee;
+  color: #984e45;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.login-submit {
+  width: 100%;
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 10;
@@ -1988,7 +2049,8 @@ p {
 }
 
 :root[data-theme="dark"] .error-banner,
-:root[data-theme="dark"] .page-error {
+:root[data-theme="dark"] .page-error,
+:root[data-theme="dark"] .login-error {
   border-color: #70433d;
   background: #382522;
   color: #f0c0b8;
@@ -2313,6 +2375,8 @@ p {
 
   .topbar {
     min-height: 65px;
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
 
   .brand {
