@@ -4,23 +4,62 @@ import type {
   RecordsResponse,
   SaveRecordsResponse,
 } from "../shared/types";
-import { throwApiResponseError } from "./api-response";
+import { ApiError, throwApiResponseError } from "./api-response";
+
+const REQUEST_TIMEOUT_MS = 30_000;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const stateChanging = init?.method === "PUT" || init?.method === "POST";
-  const response = await fetch(path, {
-    cache: stateChanging ? undefined : "no-store",
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(stateChanging ? { "X-Records-Request": "1" } : {}),
-      ...init?.headers,
-    },
-  });
-  if (!response.ok) {
-    await throwApiResponseError(response);
+  const controller = new AbortController();
+  const timeout = window.setTimeout(
+    () => controller.abort(),
+    REQUEST_TIMEOUT_MS,
+  );
+  try {
+    const response = await fetch(path, {
+      cache: stateChanging ? undefined : "no-store",
+      ...init,
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(stateChanging ? { "X-Records-Request": "1" } : {}),
+        ...init?.headers,
+      },
+    });
+    if (!response.ok) {
+      await throwApiResponseError(response);
+    }
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new ApiError(
+        "The Records server returned an unexpected response.",
+        response.status,
+        "invalid-json",
+      );
+    }
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ApiError(
+        "The Records server took too long to respond.",
+        0,
+        "timeout",
+      );
+    }
+    if (error instanceof TypeError) {
+      throw new ApiError(
+        "The Records server could not be reached.",
+        0,
+        "network",
+      );
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
   }
-  return (await response.json()) as T;
 }
 
 export function loadRecords(): Promise<RecordsResponse> {

@@ -50,6 +50,28 @@ function getStoredThemePreference(): ThemePreference {
   return stored === "light" || stored === "dark" ? stored : "auto";
 }
 
+const INITIAL_LOAD_DELAYS_MS = [400, 1200];
+
+async function loadRecordsWithRetry(): Promise<RecordsResponse> {
+  let lastError: unknown;
+  for (
+    let attempt = 0;
+    attempt <= INITIAL_LOAD_DELAYS_MS.length;
+    attempt += 1
+  ) {
+    try {
+      return await loadRecords();
+    } catch (error) {
+      lastError = error;
+      const delay = INITIAL_LOAD_DELAYS_MS[attempt];
+      if (delay !== undefined) {
+        await new Promise((resolve) => window.setTimeout(resolve, delay));
+      }
+    }
+  }
+  throw lastError;
+}
+
 export function useLibraryController() {
   const [records, setRecords] = useState<GameData | null>(null);
   const [draftRecords, setDraftRecords] = useState<GameData | null>(null);
@@ -125,7 +147,7 @@ export function useLibraryController() {
 
   useEffect(() => {
     let active = true;
-    loadRecords()
+    loadRecordsWithRetry()
       .then((response) => {
         if (active) {
           recordsRevision.current = response.revision;
@@ -153,13 +175,50 @@ export function useLibraryController() {
     };
   }, []);
 
+  async function retryLoad() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await loadRecordsWithRetry();
+      recordsRevision.current = response.revision;
+      setRecords(response.records);
+      setDraftRecords(response.records);
+      setOptions(response.options);
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : "Game data could not be loaded.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function recoverInitialLoad() {
+    try {
+      const response = await loadRecords();
+      recordsRevision.current = response.revision;
+      setRecords(response.records);
+      setDraftRecords(response.records);
+      setOptions(response.options);
+      setError("");
+    } catch {
+      // Keep the error screen and try again on the next poll.
+    }
+  }
+
   useEffect(() => {
     function refreshAll() {
       if (document.hidden) {
         return;
       }
       void refreshGitStatus();
-      void refreshRecordsFromDisk();
+      if (recordsRef.current) {
+        void refreshRecordsFromDisk();
+      } else {
+        void recoverInitialLoad();
+      }
     }
 
     void refreshGitStatus();
@@ -1220,6 +1279,7 @@ export function useLibraryController() {
     setDraftRecords,
     options,
     loading,
+    retryLoad,
     saving,
     saveFailed,
     conflict,

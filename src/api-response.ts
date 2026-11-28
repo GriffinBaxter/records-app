@@ -10,10 +10,22 @@ export class ApiError extends Error {
   }
 }
 
+async function readErrorPayload(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) {
+    return null;
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 export async function throwApiResponseError(
   response: Response,
 ): Promise<never> {
-  const payload: unknown = await response.json();
+  const payload = await readErrorPayload(response);
   if (
     typeof payload === "object" &&
     payload !== null &&
@@ -30,8 +42,9 @@ export async function throwApiResponseError(
         : undefined;
     throw new ApiError(`${payload.error}${details}`, response.status, code);
   }
+  const statusText = response.statusText ? ` ${response.statusText}` : "";
   throw new ApiError(
-    `Request failed with status ${response.status}.`,
+    `The Records server returned an error (${response.status}${statusText}).`,
     response.status,
   );
 }

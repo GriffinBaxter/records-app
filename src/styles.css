@@ -1202,6 +1202,10 @@ p {
   font-size: 10px;
 }
 
+.loading-screen .button {
+  margin-top: 8px;
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 10;

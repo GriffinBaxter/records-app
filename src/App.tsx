@@ -26,9 +26,16 @@ function App() {
           {controller.error || "The local API did not return game data."}
         </p>
         <p>
-          Start the app with <code>npm run dev</code> from the repository
-          folder.
+          The Records server may still be starting. Check that it is running,
+          then try again.
         </p>
+        <button
+          className="button button-primary"
+          onClick={() => void controller.retryLoad()}
+          type="button"
+        >
+          Try again
+        </button>
       </main>
     );
   }
