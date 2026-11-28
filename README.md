@@ -41,9 +41,15 @@ change the bind address and port when needed.
 See the separate [Unraid hosting guide](UNRAID.md) for container setup,
 credentials, automatic updates, and maintenance.
 
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for deliberate future work and current design
+decisions.
+
 ## Checks
 
-Run `npm test` for validation and storage tests, `npm run validate` to validate
-the game data against its schema, `npm run format:check` to check formatting,
-and `npm run build` to type-check and build the web app. GitHub Actions runs all
-four checks on pushes and pull requests.
+Run `npm test` for the server, storage, validation, API and library action
+tests, `npm run validate` to validate the game data against its schema,
+`npm run format:check` to check formatting, and `npm run build` to type-check
+and build the web app. GitHub Actions runs all four checks on pushes and pull
+requests.
