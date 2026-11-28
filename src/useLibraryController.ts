@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   commitJson,
   downloadDataArchive,
   loadGitStatus,
   loadJsonDiff,
   loadRecords,
-  reloadFromGit,
   resetJsonToLocalMain,
   saveOptions,
   saveRecords,
@@ -73,6 +72,14 @@ export function useLibraryController() {
   const [themePreference, setThemePreference] = useState<ThemePreference>(
     getStoredThemePreference,
   );
+  const recordsRef = useRef<GameData | null>(records);
+  recordsRef.current = records;
+  const draftRecordsRef = useRef<GameData | null>(draftRecords);
+  draftRecordsRef.current = draftRecords;
+  const optionsRef = useRef<OptionsCatalog | null>(options);
+  optionsRef.current = options;
+  const gitStatusRequestId = useRef(0);
+  const recordsRequestId = useRef(0);
 
   useLayoutEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -139,24 +146,22 @@ export function useLibraryController() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    async function refreshGitStatus() {
-      try {
-        const status = await loadGitStatus();
-        if (active) {
-          setGitStatus(status);
-        }
-      } catch {
-        if (active) {
-          setGitStatus(null);
-        }
+    function refreshAll() {
+      if (document.hidden) {
+        return;
       }
+      void refreshGitStatus();
+      void refreshRecordsFromDisk();
     }
+
     void refreshGitStatus();
-    const interval = window.setInterval(refreshGitStatus, 30000);
+    const interval = window.setInterval(refreshAll, 30000);
+    window.addEventListener("focus", refreshAll);
+    document.addEventListener("visibilitychange", refreshAll);
     return () => {
-      active = false;
       window.clearInterval(interval);
+      window.removeEventListener("focus", refreshAll);
+      document.removeEventListener("visibilitychange", refreshAll);
     };
   }, []);
 
@@ -650,10 +655,55 @@ export function useLibraryController() {
   }
 
   async function refreshGitStatus() {
+    const requestId = ++gitStatusRequestId.current;
     try {
-      setGitStatus(await loadGitStatus());
+      const status = await loadGitStatus();
+      if (requestId === gitStatusRequestId.current) {
+        setGitStatus(status);
+      }
     } catch {
-      setGitStatus(null);
+      // Keep the last known status so the Git actions do not disappear on a
+      // transient failure.
+    }
+  }
+
+  async function refreshRecordsFromDisk() {
+    const draft = draftRecordsRef.current;
+    const saved = recordsRef.current;
+    if (!draft || !saved || !sameJsonValue(draft, saved)) {
+      return;
+    }
+
+    const requestId = ++recordsRequestId.current;
+    try {
+      const response = await loadRecords();
+      if (requestId !== recordsRequestId.current) {
+        return;
+      }
+      const latestDraft = draftRecordsRef.current;
+      const latestSaved = recordsRef.current;
+      if (
+        !latestDraft ||
+        !latestSaved ||
+        !sameJsonValue(latestDraft, latestSaved)
+      ) {
+        return;
+      }
+      const recordsChanged = !sameJsonValue(latestSaved, response.records);
+      const optionsChanged =
+        !optionsRef.current ||
+        !sameJsonValue(optionsRef.current, response.options);
+      if (!recordsChanged && !optionsChanged) {
+        return;
+      }
+      if (recordsChanged) {
+        setRecords(response.records);
+        setDraftRecords(response.records);
+      }
+      setOptions(response.options);
+      setNotice("Loaded newer data from disk.");
+    } catch {
+      // Ignore background refresh failures and try again on the next poll.
     }
   }
 
@@ -693,27 +743,6 @@ export function useLibraryController() {
       );
     } finally {
       setCommitting(false);
-    }
-  }
-
-  async function handleReloadFromGit() {
-    setSaving(true);
-    setError("");
-    try {
-      const response = await reloadFromGit();
-      setRecords(response.records);
-      setDraftRecords(response.records);
-      setOptions(response.options);
-      await refreshGitStatus();
-      setNotice("Reloaded JSON and application state from origin/main.");
-    } catch (reloadError) {
-      setError(
-        reloadError instanceof Error
-          ? reloadError.message
-          : "Records could not be reloaded from Git.",
-      );
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -767,6 +796,7 @@ export function useLibraryController() {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
       setNotice(`Downloaded ${filename}.`);
+      await refreshGitStatus();
     } catch (downloadError) {
       setError(
         downloadError instanceof Error
@@ -1142,7 +1172,6 @@ export function useLibraryController() {
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,
-    handleReloadFromGit,
     handleResetJsonToMain,
     openEditTitle,
     openEditPlaythrough,

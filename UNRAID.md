@@ -122,10 +122,10 @@ Docker menu if it fails to start.
 ## Updates and maintenance
 
 Records checks GitHub `main` every two minutes. New JSON is loaded without a
-service restart. New application code is installed and built, then the
-container restarts onto it. GitHub `main` is authoritative, so local JSON
-changes that are not committed through **Commit data** are discarded when an
-origin update is applied.
+service restart, and open pages pick the new data up within about 30 seconds.
+New application code is installed and built, then the container restarts onto
+it. GitHub `main` is authoritative, so local JSON changes that are not committed
+through **Commit data** are discarded when an origin update is applied.
 
 The Unraid **Repository** value `node:24-bookworm` selects the Node 24 image
 based on Debian Bookworm. It is separate from the GitHub repository. Leave it

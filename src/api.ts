@@ -8,6 +8,7 @@ import { throwApiResponseError } from "./api-response";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const stateChanging = init?.method === "PUT" || init?.method === "POST";
   const response = await fetch(path, {
+    cache: stateChanging ? undefined : "no-store",
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -65,6 +66,7 @@ export async function downloadDataArchive(
 
 export interface GitStatus {
   gitConfigured: boolean;
+  githubConfigured: boolean;
   branch: string;
   head: string;
   originHead: string | null;
@@ -86,12 +88,6 @@ export function loadJsonDiff(): Promise<{ diff: string }> {
 
 export function commitJson(): Promise<{ sha: string; message: string }> {
   return request<{ sha: string; message: string }>("/api/git/commit", {
-    method: "POST",
-  });
-}
-
-export function reloadFromGit(): Promise<RecordsResponse> {
-  return request<RecordsResponse>("/api/git/reload", {
     method: "POST",
   });
 }

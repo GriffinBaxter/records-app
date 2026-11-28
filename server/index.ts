@@ -19,7 +19,6 @@ import {
   getJsonDiff,
   getGitStatus,
   isGitHubAppConfigured,
-  reloadFromOrigin,
   restoreJsonFromLocalMain,
   rollbackOriginUpdate,
   validateGitHubAppConfiguration,
@@ -212,17 +211,6 @@ app.post("/api/git/commit", async (_request, response, next) => {
   try {
     await withRepositoryLock(async () => {
       response.json(await commitAndPushJson());
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/git/reload", async (_request, response, next) => {
-  try {
-    await withRepositoryLock(async () => {
-      await reloadFromOrigin();
-      response.json(await currentData());
     });
   } catch (error) {
     next(error);

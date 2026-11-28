@@ -9,6 +9,7 @@ const repoRoot = process.cwd();
 
 export type GitStatus = {
   gitConfigured: boolean;
+  githubConfigured: boolean;
   branch: string;
   head: string;
   originHead: string | null;
@@ -64,6 +65,14 @@ async function git(...args: string[]): Promise<string> {
   return result.stdout.trimEnd();
 }
 
+async function tryGit(...args: string[]): Promise<string | null> {
+  try {
+    return await git(...args);
+  } catch {
+    return null;
+  }
+}
+
 function splitLines(value: string): string[] {
   return value ? value.split(/\r?\n/).filter(Boolean) : [];
 }
@@ -77,17 +86,31 @@ async function getDirtyFilePaths(): Promise<string[]> {
 }
 
 export async function getGitStatus(): Promise<GitStatus> {
+  const githubConfigured = isGitHubAppConfigured();
+  if ((await tryGit("rev-parse", "--is-inside-work-tree")) !== "true") {
+    return {
+      gitConfigured: false,
+      githubConfigured,
+      branch: "",
+      head: "",
+      originHead: null,
+      behind: false,
+      ahead: false,
+      dirty: false,
+      dirtyJson: false,
+      dirtyFiles: [],
+      updateAvailable: false,
+    };
+  }
+
   const branch = await git("branch", "--show-current");
   const head = await git("rev-parse", "HEAD");
-  let originHead: string | null = null;
-  if (isGitHubAppConfigured()) {
-    try {
-      await fetchOrigin();
-      originHead = await git("rev-parse", "refs/remotes/origin/main");
-    } catch {
-      originHead = null;
-    }
-  }
+  const originHead = await tryGit(
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "refs/remotes/origin/main",
+  );
 
   const dirtyFiles = await getDirtyFilePaths();
   const dirtyJson = dirtyFiles.some(
@@ -97,14 +120,23 @@ export async function getGitStatus(): Promise<GitStatus> {
   let behind = false;
   let ahead = false;
   if (originHead) {
-    ahead =
-      (await git("rev-list", "--count", `${originHead}..${head}`)) !== "0";
-    behind =
-      (await git("rev-list", "--count", `${head}..${originHead}`)) !== "0";
+    const aheadCount = await tryGit(
+      "rev-list",
+      "--count",
+      `${originHead}..${head}`,
+    );
+    const behindCount = await tryGit(
+      "rev-list",
+      "--count",
+      `${head}..${originHead}`,
+    );
+    ahead = aheadCount !== null && aheadCount !== "0";
+    behind = behindCount !== null && behindCount !== "0";
   }
 
   return {
-    gitConfigured: isGitHubAppConfigured(),
+    gitConfigured: true,
+    githubConfigured,
     branch,
     head,
     originHead,
@@ -187,28 +219,6 @@ async function gitWithGithubToken(args: string[]): Promise<string> {
 
 export async function fetchOrigin(): Promise<void> {
   await gitWithGithubToken(["fetch", "--prune", "origin", "main"]);
-}
-
-export async function reloadFromOrigin(): Promise<void> {
-  if (!isGitHubAppConfigured()) {
-    throw new Error("GitHub App integration is not configured.");
-  }
-  await fetchOrigin();
-  await git(
-    "restore",
-    "--source=HEAD",
-    "--worktree",
-    "Games/games-ranked.json",
-    "Games/game-options.json",
-  );
-  await gitWithGithubToken(["pull", "--ff-only", "origin", "main"]);
-  await git(
-    "restore",
-    "--source=origin/main",
-    "--worktree",
-    "Games/games-ranked.json",
-    "Games/game-options.json",
-  );
 }
 
 export async function restoreJsonFromLocalMain(): Promise<void> {
@@ -308,7 +318,7 @@ export async function commitAndPushJson(): Promise<{
   }
   if (status.updateAvailable) {
     throw new Error(
-      "origin/main has advanced. Reload from GitHub before committing.",
+      "origin/main has advanced. Wait for the next automatic update, then try again.",
     );
   }
   if (!status.dirtyJson) {

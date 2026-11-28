@@ -91,7 +91,6 @@ function App() {
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,
-    handleReloadFromGit,
     handleResetJsonToMain,
     openEditTitle,
     openEditPlaythrough,
@@ -153,27 +152,18 @@ function App() {
           </div>
         </div>
         <div className="header-download-row">
-          {gitStatus?.gitConfigured && gitStatus.updateAvailable && (
-            <button
-              className="button button-quiet"
-              disabled={saving}
-              onClick={handleReloadFromGit}
-              type="button"
-            >
-              Reload from GitHub
-            </button>
-          )}
           {gitStatus?.gitConfigured && (
             <button
               className="button button-quiet"
               disabled={saving || committing}
               onClick={handleResetJsonToMain}
+              title="Discard uncommitted JSON changes and restore both data files from local main."
               type="button"
             >
-              Restore JSON to local main
+              Restore JSON from local main
             </button>
           )}
-          {gitStatus?.gitConfigured && (
+          {gitStatus?.githubConfigured && (
             <button
               className="button button-quiet"
               disabled={
@@ -183,6 +173,13 @@ function App() {
                 !gitStatus?.dirtyJson
               }
               onClick={openCommitDialog}
+              title={
+                hasUnsavedChanges
+                  ? "Save your changes to JSON before committing."
+                  : !gitStatus?.dirtyJson
+                    ? "There are no JSON changes to commit."
+                    : "Review the JSON diff, then commit and push to GitHub."
+              }
               type="button"
             >
               Commit data
