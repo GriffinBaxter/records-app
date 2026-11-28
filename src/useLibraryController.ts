@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   commitJson,
-  downloadDataArchive,
   loadGitStatus,
   loadJsonDiff,
   loadRecords,
@@ -54,7 +53,6 @@ export function useLibraryController() {
   const [options, setOptions] = useState<OptionsCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [commitDiff, setCommitDiff] = useState("");
@@ -775,39 +773,6 @@ export function useLibraryController() {
     }
   }
 
-  async function handleDownloadData() {
-    if (!draftRecords) {
-      return;
-    }
-    const recordsToExport = draftRecords;
-    setExporting(true);
-    setError("");
-    try {
-      const { blob, filename } = await downloadDataArchive(recordsToExport);
-      setRecords(recordsToExport);
-      setDraftRecords((current) =>
-        sameJsonValue(current, recordsToExport) ? recordsToExport : current,
-      );
-
-      const downloadUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = filename;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-      setNotice(`Downloaded ${filename}.`);
-      await refreshGitStatus();
-    } catch (downloadError) {
-      setError(
-        downloadError instanceof Error
-          ? downloadError.message
-          : "The data ZIP could not be downloaded.",
-      );
-    } finally {
-      setExporting(false);
-    }
-  }
-
   async function handleSaveOptions(nextOptions: OptionsCatalog) {
     const response = await saveOptions(nextOptions);
     setOptions(response.options);
@@ -1120,7 +1085,6 @@ export function useLibraryController() {
     options,
     loading,
     saving,
-    exporting,
     committing,
     gitStatus,
     commitDiff,
@@ -1168,7 +1132,6 @@ export function useLibraryController() {
     reorderBacklog,
     removeBacklogTitle,
     handleSaveRecords,
-    handleDownloadData,
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,

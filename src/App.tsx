@@ -39,7 +39,6 @@ function App() {
     setDraftRecords,
     options,
     saving,
-    exporting,
     committing,
     gitStatus,
     commitDiff,
@@ -87,7 +86,6 @@ function App() {
     reorderBacklog,
     removeBacklogTitle,
     handleSaveRecords,
-    handleDownloadData,
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,
@@ -185,14 +183,6 @@ function App() {
               Commit data
             </button>
           )}
-          <button
-            className="button button-quiet"
-            disabled={!draftRecords || saving || exporting}
-            onClick={handleDownloadData}
-            type="button"
-          >
-            {exporting ? "Preparing ZIP…" : "Download data ZIP"}
-          </button>
         </div>
       </header>
 

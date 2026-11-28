@@ -42,28 +42,6 @@ export function saveOptions(
   });
 }
 
-export async function downloadDataArchive(
-  records: GameData,
-): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch("/api/export/data.zip", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Records-Request": "1",
-    },
-    body: JSON.stringify(records),
-  });
-  if (!response.ok) {
-    await throwApiResponseError(response);
-  }
-
-  const disposition = response.headers.get("content-disposition");
-  const filename =
-    disposition?.match(/filename="?([a-zA-Z0-9._-]+)"?(?:;|$)/i)?.[1] ??
-    "records-data.zip";
-  return { blob: await response.blob(), filename };
-}
-
 export interface GitStatus {
   gitConfigured: boolean;
   githubConfigured: boolean;
