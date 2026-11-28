@@ -46,6 +46,9 @@ address and port.
   review. The existing title stays canonical and nothing is combined until you
   confirm. Playthroughs are kept without deduplication, backlog selections are
   combined, and conflicting ratings or notes are resolved in the review.
+- **Stats.** The topbar switch opens a statistics view for completion pace,
+  platform and source spread, ratings, rank against rating, time to finish and
+  backlog depth. It reads your draft, so unsaved edits appear immediately.
 - **Options.** **Manage options** edits the platform and acquisition lists.
 
 ## Data files
