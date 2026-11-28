@@ -72,7 +72,7 @@ export function parseGitStatus(output: string): string[] {
   return splitLines(output).map((line) => line.slice(3));
 }
 
-export async function getDirtyFiles(): Promise<string[]> {
+async function getDirtyFilePaths(): Promise<string[]> {
   return parseGitStatus(await git("status", "--porcelain"));
 }
 
@@ -89,8 +89,7 @@ export async function getGitStatus(): Promise<GitStatus> {
     }
   }
 
-  const porcelain = await getDirtyFiles();
-  const dirtyFiles = porcelain.map((line) => line.slice(3));
+  const dirtyFiles = await getDirtyFilePaths();
   const dirtyJson = dirtyFiles.some(
     (file) =>
       file === "Games/games-ranked.json" || file === "Games/game-options.json",
