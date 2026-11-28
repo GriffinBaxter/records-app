@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { isValidDateValue } from "../shared/dates";
 import { CatalogChoices } from "./CatalogChoices";
+import { Modal } from "./Modal";
 import type {
   BacklogDetails,
   Game,
@@ -347,203 +348,195 @@ export function GameDialog({
           : "Edit playthrough";
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
+    <Modal
+      className="game-dialog"
+      labelledBy="game-dialog-title"
+      onClose={onClose}
     >
-      <section
-        aria-labelledby="game-dialog-title"
-        aria-modal="true"
-        className="modal game-dialog"
-        role="dialog"
-      >
-        <div className="modal-heading">
-          <div>
-            <h2 id="game-dialog-title">{title}</h2>
-            {mode !== "new-title" && game && (
-              <p className="dialog-intro">{game.name}</p>
+      <div className="modal-heading">
+        <div>
+          <h2 id="game-dialog-title">{title}</h2>
+          {mode !== "new-title" && game && (
+            <p className="dialog-intro">{game.name}</p>
+          )}
+        </div>
+        <button
+          aria-label="Close dialog"
+          className="icon-button"
+          onClick={onClose}
+          type="button"
+        >
+          ×
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit}>
+        {mode === "new-title" && (
+          <label className="field">
+            <span>Game name</span>
+            <input
+              autoFocus
+              data-autofocus
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Enter a title"
+              required
+              value={name}
+            />
+          </label>
+        )}
+
+        <label className="field">
+          <span>
+            {mode === "new-title" ? "Add game to" : "Playthrough status"}
+          </span>
+          <select
+            data-autofocus={mode !== "new-title" ? true : undefined}
+            onChange={(event) => {
+              const nextStatus = event.target.value as GameStatus | "backlog";
+              setStatus(nextStatus);
+              setPosition(1);
+              if (nextStatus !== "completed") {
+                setRating("");
+              }
+              if (nextStatus === "in_progress" && !started) {
+                setStarted(localToday());
+              }
+              if (nextStatus === "completed" && !completed) {
+                setCompleted(localToday());
+              }
+              if (nextStatus === "abandoned" && !lastPlayed) {
+                setLastPlayed(localToday());
+              }
+            }}
+            value={status}
+          >
+            {mode !== "new-playthrough" && (
+              <option value="backlog">Backlog</option>
+            )}
+            <option value="in_progress">In Progress</option>
+            <option value="completed">Completed</option>
+            <option value="abandoned">Abandoned</option>
+          </select>
+        </label>
+
+        {mode === "new-title" && (isBacklog || status === "completed") && (
+          <label className="field">
+            <span>
+              Position <small>1 is the top of the list</small>
+            </span>
+            <input
+              max={positionLimit}
+              min="1"
+              onChange={(event) => setPosition(Number(event.target.value))}
+              step="1"
+              type="number"
+              value={position}
+            />
+          </label>
+        )}
+
+        <CatalogChoices
+          emptyMessage="Add platform values in Manage options."
+          entries={options.platforms}
+          label="Platforms"
+          onChange={setPlatforms}
+          selected={platforms}
+        />
+
+        <CatalogChoices
+          emptyMessage="Add acquisition values in Manage options."
+          entries={options.acquisitions}
+          label="Acquired through"
+          onChange={setAcquisitions}
+          selected={acquisitions}
+        />
+
+        {!isBacklog && (
+          <div
+            className={`field-row date-fields ${status === "in_progress" ? "single-date-field" : ""}`}
+          >
+            <DateEntryField
+              approximate={startedApproximate}
+              label="Started"
+              onApproximateChange={setStartedApproximate}
+              onChange={setStarted}
+              value={started}
+            />
+            {status === "completed" && (
+              <DateEntryField
+                approximate={completedApproximate}
+                label="Completed"
+                onApproximateChange={setCompletedApproximate}
+                onChange={setCompleted}
+                value={completed}
+              />
+            )}
+            {status === "abandoned" && (
+              <DateEntryField
+                approximate={lastPlayedApproximate}
+                label="Last played"
+                onApproximateChange={setLastPlayedApproximate}
+                onChange={setLastPlayed}
+                value={lastPlayed}
+              />
             )}
           </div>
+        )}
+
+        <label className="field">
+          <span>
+            Notes <small>Optional</small>
+          </span>
+          <input
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Add a note"
+            type="text"
+            value={notes}
+          />
+        </label>
+
+        {!isBacklog && status === "completed" && (
+          <label className="field rating-input">
+            <span>
+              Overall rating <small>Optional · 1–10</small>
+            </span>
+            <input
+              max="10"
+              min="1"
+              onChange={(event) => setRating(event.target.value)}
+              placeholder="—"
+              step="1"
+              type="number"
+              value={rating}
+            />
+          </label>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-actions">
           <button
-            aria-label="Close dialog"
-            className="icon-button"
+            className="button button-quiet"
             onClick={onClose}
             type="button"
           >
-            ×
+            Cancel
+          </button>
+          <button className="button button-primary" type="submit">
+            {mode === "new-title"
+              ? status === "backlog"
+                ? "Add to backlog"
+                : "Add game"
+              : mode === "new-playthrough"
+                ? "Add playthrough"
+                : status === "backlog"
+                  ? "Move to backlog"
+                  : "Save changes"}
           </button>
         </div>
-
-        <form onSubmit={handleSubmit}>
-          {mode === "new-title" && (
-            <label className="field">
-              <span>Game name</span>
-              <input
-                autoFocus
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Enter a title"
-                required
-                value={name}
-              />
-            </label>
-          )}
-
-          <label className="field">
-            <span>
-              {mode === "new-title" ? "Add game to" : "Playthrough status"}
-            </span>
-            <select
-              onChange={(event) => {
-                const nextStatus = event.target.value as GameStatus | "backlog";
-                setStatus(nextStatus);
-                setPosition(1);
-                if (nextStatus !== "completed") {
-                  setRating("");
-                }
-                if (nextStatus === "in_progress" && !started) {
-                  setStarted(localToday());
-                }
-                if (nextStatus === "completed" && !completed) {
-                  setCompleted(localToday());
-                }
-                if (nextStatus === "abandoned" && !lastPlayed) {
-                  setLastPlayed(localToday());
-                }
-              }}
-              value={status}
-            >
-              {mode !== "new-playthrough" && (
-                <option value="backlog">Backlog</option>
-              )}
-              <option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option>
-              <option value="abandoned">Abandoned</option>
-            </select>
-          </label>
-
-          {mode === "new-title" && (isBacklog || status === "completed") && (
-            <label className="field">
-              <span>
-                Position <small>1 is the top of the list</small>
-              </span>
-              <input
-                max={positionLimit}
-                min="1"
-                onChange={(event) => setPosition(Number(event.target.value))}
-                step="1"
-                type="number"
-                value={position}
-              />
-            </label>
-          )}
-
-          <CatalogChoices
-            emptyMessage="Add platform values in Manage options."
-            entries={options.platforms}
-            label="Platforms"
-            onChange={setPlatforms}
-            selected={platforms}
-          />
-
-          <CatalogChoices
-            emptyMessage="Add acquisition values in Manage options."
-            entries={options.acquisitions}
-            label="Acquired through"
-            onChange={setAcquisitions}
-            selected={acquisitions}
-          />
-
-          {!isBacklog && (
-            <div
-              className={`field-row date-fields ${status === "in_progress" ? "single-date-field" : ""}`}
-            >
-              <DateEntryField
-                approximate={startedApproximate}
-                label="Started"
-                onApproximateChange={setStartedApproximate}
-                onChange={setStarted}
-                value={started}
-              />
-              {status === "completed" && (
-                <DateEntryField
-                  approximate={completedApproximate}
-                  label="Completed"
-                  onApproximateChange={setCompletedApproximate}
-                  onChange={setCompleted}
-                  value={completed}
-                />
-              )}
-              {status === "abandoned" && (
-                <DateEntryField
-                  approximate={lastPlayedApproximate}
-                  label="Last played"
-                  onApproximateChange={setLastPlayedApproximate}
-                  onChange={setLastPlayed}
-                  value={lastPlayed}
-                />
-              )}
-            </div>
-          )}
-
-          <label className="field">
-            <span>
-              Notes <small>Optional</small>
-            </span>
-            <input
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Add a note"
-              type="text"
-              value={notes}
-            />
-          </label>
-
-          {!isBacklog && status === "completed" && (
-            <label className="field rating-input">
-              <span>
-                Overall rating <small>Optional · 1–10</small>
-              </span>
-              <input
-                max="10"
-                min="1"
-                onChange={(event) => setRating(event.target.value)}
-                placeholder="—"
-                step="1"
-                type="number"
-                value={rating}
-              />
-            </label>
-          )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="modal-actions">
-            <button
-              className="button button-quiet"
-              onClick={onClose}
-              type="button"
-            >
-              Cancel
-            </button>
-            <button className="button button-primary" type="submit">
-              {mode === "new-title"
-                ? status === "backlog"
-                  ? "Add to backlog"
-                  : "Add game"
-                : mode === "new-playthrough"
-                  ? "Add playthrough"
-                  : status === "backlog"
-                    ? "Move to backlog"
-                    : "Save changes"}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+      </form>
+    </Modal>
   );
 }

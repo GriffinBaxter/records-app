@@ -3,6 +3,7 @@ import { GameDialog } from "./GameDialog";
 import { TitleDialog } from "./TitleDialog";
 import { MergeReviewDialog } from "./MergeReviewDialog";
 import { LibrarySections } from "./LibrarySections";
+import { Modal } from "./Modal";
 import { useLibraryController } from "./useLibraryController";
 import { LIBRARY_CATEGORIES } from "./library-types";
 
@@ -462,49 +463,47 @@ function App() {
         />
       )}
       {showCommitDialog && (
-        <div className="modal-backdrop" role="presentation">
-          <section
-            aria-labelledby="commit-dialog-title"
-            aria-modal="true"
-            className="modal game-dialog"
-            role="dialog"
-          >
-            <div className="modal-heading">
-              <div>
-                <span className="dialog-kicker">GitHub</span>
-                <h2 id="commit-dialog-title">Commit data changes</h2>
-              </div>
-              <button
-                aria-label="Close commit dialog"
-                className="icon-button"
-                disabled={committing}
-                onClick={() => setShowCommitDialog(false)}
-                type="button"
-              >
-                ×
-              </button>
+        <Modal
+          className="game-dialog"
+          closeDisabled={committing}
+          labelledBy="commit-dialog-title"
+          onClose={() => setShowCommitDialog(false)}
+        >
+          <div className="modal-heading">
+            <div>
+              <span className="dialog-kicker">GitHub</span>
+              <h2 id="commit-dialog-title">Commit data changes</h2>
             </div>
-            <pre className="commit-diff">{commitDiff || "No JSON diff."}</pre>
-            <div className="modal-actions">
-              <button
-                className="button button-quiet"
-                disabled={committing}
-                onClick={() => setShowCommitDialog(false)}
-                type="button"
-              >
-                Cancel
-              </button>
-              <button
-                className="button button-primary"
-                disabled={committing || gitStatus?.updateAvailable}
-                onClick={handleCommitJson}
-                type="button"
-              >
-                {committing ? "Committing…" : "Commit and push"}
-              </button>
-            </div>
-          </section>
-        </div>
+            <button
+              aria-label="Close commit dialog"
+              className="icon-button"
+              disabled={committing}
+              onClick={() => setShowCommitDialog(false)}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+          <pre className="commit-diff">{commitDiff || "No JSON diff."}</pre>
+          <div className="modal-actions">
+            <button
+              className="button button-quiet"
+              disabled={committing}
+              onClick={() => setShowCommitDialog(false)}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              className="button button-primary"
+              disabled={committing || gitStatus?.updateAvailable}
+              onClick={handleCommitJson}
+              type="button"
+            >
+              {committing ? "Committing…" : "Commit and push"}
+            </button>
+          </div>
+        </Modal>
       )}
       {showCatalogDialog && (
         <CatalogDialog

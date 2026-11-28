@@ -1274,6 +1274,11 @@ p {
   box-shadow: 0 24px 80px rgba(25, 35, 27, 0.25);
 }
 
+.modal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .catalog-dialog {
   width: min(680px, 100%);
 }

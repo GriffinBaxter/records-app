@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { CatalogChoices } from "./CatalogChoices";
+import { Modal } from "./Modal";
 import type { BacklogDetails, Game, OptionsCatalog } from "../shared/types";
 
 interface TitleDialogProps {
@@ -91,137 +92,128 @@ export function TitleDialog({
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
+    <Modal
+      className="game-dialog"
+      labelledBy="title-dialog-title"
+      onClose={onClose}
     >
-      <section
-        aria-labelledby="title-dialog-title"
-        aria-modal="true"
-        className="modal game-dialog"
-        role="dialog"
-      >
-        <div className="modal-heading">
-          <div>
-            <h2 id="title-dialog-title">Edit game</h2>
-          </div>
+      <div className="modal-heading">
+        <div>
+          <h2 id="title-dialog-title">Edit game</h2>
+        </div>
+        <button
+          aria-label="Close dialog"
+          className="icon-button"
+          onClick={onClose}
+          type="button"
+        >
+          ×
+        </button>
+      </div>
+      <form onSubmit={handleSubmit}>
+        <label className="field">
+          <span>Game name</span>
+          <input
+            autoFocus
+            data-autofocus
+            onChange={(event) => {
+              setName(event.target.value);
+              setDuplicateTitle("");
+              setError("");
+            }}
+            required
+            value={name}
+          />
+        </label>
+        {game.playthroughs.length > 0 && !game.backlog && (
+          <label className="check-label">
+            <input
+              checked={includeBacklog}
+              onChange={(event) => setIncludeBacklog(event.target.checked)}
+              type="checkbox"
+            />
+            Also add this game to Backlog
+          </label>
+        )}
+        {hasBacklog && (
+          <>
+            <CatalogChoices
+              emptyMessage="Add platform values in Manage options."
+              entries={options.platforms}
+              label="Platforms"
+              onChange={setPlatforms}
+              selected={platforms}
+            />
+            <CatalogChoices
+              emptyMessage="Add acquisition values in Manage options."
+              entries={options.acquisitions}
+              label="Acquired through"
+              onChange={setAcquisitions}
+              selected={acquisitions}
+            />
+            <label className="field">
+              <span>
+                Notes <small>Optional</small>
+              </span>
+              <input
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Add a note"
+                type="text"
+                value={notes}
+              />
+            </label>
+          </>
+        )}
+        {canRate && (
+          <label className="field rating-input">
+            <span>
+              Overall rating <small>Optional · 1–10</small>
+            </span>
+            <input
+              max="10"
+              min="1"
+              onChange={(event) => setRating(event.target.value)}
+              placeholder="—"
+              step="1"
+              type="number"
+              value={rating}
+            />
+          </label>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-actions">
           <button
-            aria-label="Close dialog"
-            className="icon-button"
+            className="button button-quiet"
             onClick={onClose}
             type="button"
           >
-            ×
+            Cancel
+          </button>
+          <button className="button button-primary" type="submit">
+            Save changes
           </button>
         </div>
-        <form onSubmit={handleSubmit}>
-          <label className="field">
-            <span>Game name</span>
-            <input
-              autoFocus
-              onChange={(event) => {
-                setName(event.target.value);
-                setDuplicateTitle("");
-                setError("");
-              }}
-              required
-              value={name}
-            />
-          </label>
-          {game.playthroughs.length > 0 && !game.backlog && (
-            <label className="check-label">
-              <input
-                checked={includeBacklog}
-                onChange={(event) => setIncludeBacklog(event.target.checked)}
-                type="checkbox"
-              />
-              Also add this game to Backlog
-            </label>
-          )}
-          {hasBacklog && (
-            <>
-              <CatalogChoices
-                emptyMessage="Add platform values in Manage options."
-                entries={options.platforms}
-                label="Platforms"
-                onChange={setPlatforms}
-                selected={platforms}
-              />
-              <CatalogChoices
-                emptyMessage="Add acquisition values in Manage options."
-                entries={options.acquisitions}
-                label="Acquired through"
-                onChange={setAcquisitions}
-                selected={acquisitions}
-              />
-              <label className="field">
-                <span>
-                  Notes <small>Optional</small>
-                </span>
-                <input
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder="Add a note"
-                  type="text"
-                  value={notes}
-                />
-              </label>
-            </>
-          )}
-          {canRate && (
-            <label className="field rating-input">
-              <span>
-                Overall rating <small>Optional · 1–10</small>
-              </span>
-              <input
-                max="10"
-                min="1"
-                onChange={(event) => setRating(event.target.value)}
-                placeholder="—"
-                step="1"
-                type="number"
-                value={rating}
-              />
-            </label>
-          )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
+        {duplicateTitle && (
+          <div className="merge-prompt">
+            <p>
+              Keep “{duplicateTitle}” as the canonical title and review a merge
+              using this game’s saved data? Other edits in this form will not be
+              applied.
             </p>
-          )}
-          <div className="modal-actions">
             <button
               className="button button-quiet"
-              onClick={onClose}
+              onClick={() => onMerge(duplicateTitle)}
               type="button"
             >
-              Cancel
-            </button>
-            <button className="button button-primary" type="submit">
-              Save changes
+              Review merge
             </button>
           </div>
-          {duplicateTitle && (
-            <div className="merge-prompt">
-              <p>
-                Keep “{duplicateTitle}” as the canonical title and review a
-                merge using this game’s saved data? Other edits in this form
-                will not be applied.
-              </p>
-              <button
-                className="button button-quiet"
-                onClick={() => onMerge(duplicateTitle)}
-                type="button"
-              >
-                Review merge
-              </button>
-            </div>
-          )}
-        </form>
-      </section>
-    </div>
+        )}
+      </form>
+    </Modal>
   );
 }
