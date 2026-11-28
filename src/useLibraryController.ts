@@ -53,6 +53,7 @@ export function useLibraryController() {
   const [options, setOptions] = useState<OptionsCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [commitDiff, setCommitDiff] = useState("");
@@ -78,6 +79,8 @@ export function useLibraryController() {
   optionsRef.current = options;
   const gitStatusRequestId = useRef(0);
   const recordsRequestId = useRef(0);
+  const saveRequestId = useRef(0);
+  const failedSavePayload = useRef<GameData | null>(null);
 
   useLayoutEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -168,6 +171,26 @@ export function useLibraryController() {
       Boolean(records && draftRecords && !sameJsonValue(records, draftRecords)),
     [records, draftRecords],
   );
+
+  // Write draft edits to JSON as soon as they happen so the file on disk
+  // always matches what is on screen. A failed save is not retried until the
+  // draft changes again or the user retries, so errors cannot loop.
+  useEffect(() => {
+    if (loading || saving || !records || !draftRecords) {
+      return;
+    }
+    if (sameJsonValue(records, draftRecords)) {
+      return;
+    }
+    if (
+      failedSavePayload.current &&
+      sameJsonValue(failedSavePayload.current, draftRecords)
+    ) {
+      return;
+    }
+    void persistRecords(draftRecords);
+  }, [draftRecords, records, loading, saving]);
+
   const completedTitles = useMemo(
     () => (draftRecords ? completedGames(draftRecords.games) : []),
     [draftRecords],
@@ -629,27 +652,55 @@ export function useLibraryController() {
     );
   }
 
-  async function handleSaveRecords() {
-    if (!draftRecords) {
-      return;
-    }
+  async function persistRecords(draft: GameData): Promise<void> {
+    const requestId = ++saveRequestId.current;
+    // Ignore any disk poll that started before this save.
+    recordsRequestId.current += 1;
+    failedSavePayload.current = null;
+    setSaveFailed(false);
     setSaving(true);
     setError("");
     try {
-      const response = await saveRecords(draftRecords);
+      const response = await saveRecords(draft);
+      if (requestId !== saveRequestId.current) {
+        return;
+      }
       setRecords(response.records);
-      setDraftRecords(response.records);
-      setNotice("Saved directly to Games/games-ranked.json.");
+      // Only replace the draft if the user has not edited again while the save
+      // was in flight.
+      if (sameJsonValue(response.records, draftRecordsRef.current)) {
+        setDraftRecords(response.records);
+      }
       await refreshGitStatus();
     } catch (saveError) {
-      setError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Game data could not be saved.",
-      );
+      if (requestId === saveRequestId.current) {
+        failedSavePayload.current = draft;
+        setSaveFailed(true);
+        setError(
+          saveError instanceof Error
+            ? saveError.message
+            : "Game data could not be saved.",
+        );
+      }
     } finally {
-      setSaving(false);
+      // Ignore any disk poll that overlapped this save.
+      recordsRequestId.current += 1;
+      if (requestId === saveRequestId.current) {
+        setSaving(false);
+      }
     }
+  }
+
+  async function handleSaveRecords() {
+    if (draftRecords) {
+      await persistRecords(draftRecords);
+    }
+  }
+
+  function discardDraftChanges() {
+    setDraftRecords(records);
+    setSaveFailed(false);
+    setError("");
   }
 
   async function refreshGitStatus() {
@@ -757,6 +808,8 @@ export function useLibraryController() {
     setError("");
     try {
       const response = await resetJsonToLocalMain();
+      failedSavePayload.current = null;
+      setSaveFailed(false);
       setRecords(response.records);
       setDraftRecords(response.records);
       setOptions(response.options);
@@ -1085,6 +1138,7 @@ export function useLibraryController() {
     options,
     loading,
     saving,
+    saveFailed,
     committing,
     gitStatus,
     commitDiff,
@@ -1132,6 +1186,7 @@ export function useLibraryController() {
     reorderBacklog,
     removeBacklogTitle,
     handleSaveRecords,
+    discardDraftChanges,
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,

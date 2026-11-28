@@ -34,11 +34,10 @@ function App() {
   }
 
   const {
-    records,
     draftRecords,
-    setDraftRecords,
     options,
     saving,
+    saveFailed,
     committing,
     gitStatus,
     commitDiff,
@@ -46,7 +45,6 @@ function App() {
     setShowCommitDialog,
     error,
     notice,
-    setNotice,
     query,
     setQuery,
     platformFilter,
@@ -86,6 +84,7 @@ function App() {
     reorderBacklog,
     removeBacklogTitle,
     handleSaveRecords,
+    discardDraftChanges,
     handleSaveOptions,
     openCommitDialog,
     handleCommitJson,
@@ -153,12 +152,20 @@ function App() {
           {gitStatus?.gitConfigured && (
             <button
               className="button button-quiet"
-              disabled={saving || committing}
+              disabled={
+                saving ||
+                committing ||
+                (!gitStatus?.dirtyJson && !hasUnsavedChanges)
+              }
               onClick={handleResetJsonToMain}
-              title="Discard uncommitted JSON changes and restore both data files from local main."
+              title={
+                !gitStatus?.dirtyJson && !hasUnsavedChanges
+                  ? "There are no local changes to reset."
+                  : "Discard unsaved edits and uncommitted JSON changes, restoring both data files from local main."
+              }
               type="button"
             >
-              Restore JSON from local main
+              Reset JSON
             </button>
           )}
           {gitStatus?.githubConfigured && (
@@ -173,7 +180,7 @@ function App() {
               onClick={openCommitDialog}
               title={
                 hasUnsavedChanges
-                  ? "Save your changes to JSON before committing."
+                  ? "Waiting for your changes to save before committing."
                   : !gitStatus?.dirtyJson
                     ? "There are no JSON changes to commit."
                     : "Review the JSON diff, then commit and push to GitHub."
@@ -305,34 +312,29 @@ function App() {
         removeBacklogTitle={removeBacklogTitle}
       />
 
-      {hasUnsavedChanges && (
+      {saveFailed && (
         <aside aria-live="polite" className="save-bar">
           <div>
             <span className="unsaved-dot" />
-            <strong>Unsaved changes</strong>
+            <strong>Changes not saved</strong>
             <span className="save-description">
-              Your JSON file hasn’t changed yet.
+              Automatic saving failed. Retry, or discard your edits.
             </span>
           </div>
           <div className="save-actions">
             <button
               className="button button-quiet"
-              disabled={saving}
-              onClick={() => {
-                setDraftRecords(records);
-                setNotice("");
-              }}
+              onClick={discardDraftChanges}
               type="button"
             >
               Discard
             </button>
             <button
               className="button button-primary"
-              disabled={saving}
               onClick={handleSaveRecords}
               type="button"
             >
-              {saving ? "Saving…" : "Save to JSON"}
+              Retry
             </button>
           </div>
         </aside>
