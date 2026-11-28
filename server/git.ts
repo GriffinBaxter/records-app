@@ -61,15 +61,19 @@ async function git(...args: string[]): Promise<string> {
       maxBuffer: 10 * 1024 * 1024,
     },
   );
-  return result.stdout.trim();
+  return result.stdout.trimEnd();
 }
 
 function splitLines(value: string): string[] {
   return value ? value.split(/\r?\n/).filter(Boolean) : [];
 }
 
+export function parseGitStatus(output: string): string[] {
+  return splitLines(output).map((line) => line.slice(3));
+}
+
 export async function getDirtyFiles(): Promise<string[]> {
-  return splitLines(await git("status", "--porcelain"));
+  return parseGitStatus(await git("status", "--porcelain"));
 }
 
 export async function getGitStatus(): Promise<GitStatus> {

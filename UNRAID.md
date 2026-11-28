@@ -13,7 +13,19 @@ in Community Applications. In the Unraid WebGUI, open **Docker** and click
 3. Copy a clean local checkout to the Unraid `repo` folder over the Unraid SMB
    share. Include the hidden `.git` folder and make sure `origin` points to
    `https://github.com/OWNER/Records.git`. Do not copy `node_modules`,
-   `dist`, or `dist-server`.
+   `dist`, or `dist-server`. After copying from Windows, check the repository
+   out in the Unraid terminal. This restores all tracked files, including JSON,
+   to the copied checkout's `HEAD` and removes Windows line-ending changes:
+
+   ```bash
+   cd /mnt/user/appdata/records/repo
+   git -c safe.directory=/mnt/user/appdata/records/repo restore --source=HEAD --worktree -- .
+   git -c safe.directory=/mnt/user/appdata/records/repo status --short
+   ```
+
+   The status should be clean. Git may print an `incompatible with fsmonitor`
+   warning, which does not prevent the commands from completing.
+
 4. Create a GitHub App under **GitHub Settings → Developer settings → GitHub
    Apps → New GitHub App**. Grant it **Contents: Read and write** permission
    and disable webhooks. After creating the app, open **Install App** in its
