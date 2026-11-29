@@ -1,37 +1,4 @@
-import type { Game, GameStatus, Playthrough } from "../shared/types";
-
-export interface PlaythroughLocation {
-  playthrough: Playthrough;
-  index: number;
-  runNumber: number;
-}
-
-export interface GameLocation {
-  game: Game;
-  index: number;
-  rank: number;
-  status: GameStatus;
-  playthroughs: PlaythroughLocation[];
-}
-
-export interface DragData {
-  gameName: string;
-  sourceStatus: GameStatus | "backlog";
-  playthroughIndex?: number;
-  rank?: number;
-}
-
-export type LibraryCategory = GameStatus | "backlog";
-
-export const LIBRARY_CATEGORIES: {
-  category: LibraryCategory;
-  label: string;
-}[] = [
-  { category: "in_progress", label: "In Progress" },
-  { category: "backlog", label: "Backlog" },
-  { category: "completed", label: "Completed" },
-  { category: "abandoned", label: "Abandoned" },
-];
+import type { Game, GameStatus } from "../shared/types";
 
 export type DialogState =
   | { kind: "new-title" }

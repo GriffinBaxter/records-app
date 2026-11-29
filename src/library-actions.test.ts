@@ -4,11 +4,9 @@ import type { BacklogDetails, Game, Playthrough } from "../shared/types";
 import {
   createGameWithPlaythrough,
   mergeTitleIntoGames,
-  moveGameToBacklog,
   planPlaythroughChange,
   planPlaythroughDelete,
   removeBacklogFromGames,
-  reorderSectionGames,
   saveBacklogToGames,
   saveTitleToGames,
 } from "./library-actions";
@@ -376,86 +374,5 @@ test("removing a backlog item preserves completed data and closes ranks", () => 
       game.rankings?.backlog,
     ]),
     [["Other", 1]],
-  );
-});
-
-test("moving a played title to the backlog copies run details", () => {
-  const run: Playthrough = {
-    ...inProgressRun,
-    notes: "Carry this note",
-  };
-  const game: Game = {
-    name: "Move me",
-    playthroughs: [run],
-  };
-  const other = completedGame("Other", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 1 },
-  });
-
-  const result = moveGameToBacklog([game, other], {
-    titleName: "Move me",
-    sourcePlaythroughIndex: 0,
-    targetRank: 0,
-    fallbackPlatforms: ["pc"],
-    fallbackAcquisitions: ["steam"],
-  });
-
-  assert.ok("data" in result);
-  const moved = result.data.find((game) => game.name === "Move me");
-  assert.deepEqual(moved?.backlog, {
-    platforms: ["switch"],
-    acquisitions: ["eshop"],
-    notes: "Carry this note",
-  });
-  assert.deepEqual(moved?.playthroughs, [run]);
-  assert.deepEqual(
-    backlogGames(result.data).map((game) => [
-      game.name,
-      game.rankings?.backlog,
-    ]),
-    [
-      ["Move me", 1],
-      ["Other", 2],
-    ],
-  );
-});
-
-test("reordering either ranked section renumbers only that section", () => {
-  const first = completedGame("First", 1);
-  const second = completedGame("Second", 2);
-  const third = completedGame("Third", 3);
-  const games = [first, second, third];
-
-  const completed = reorderSectionGames(games, "completed", 0, 2);
-  assert.deepEqual(
-    completedGames(completed).map((game) => game.name),
-    ["Second", "Third", "First"],
-  );
-
-  const backlogFirst = completedGame("Backlog first", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 1 },
-  });
-  const backlogSecond = completedGame("Backlog second", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 2 },
-  });
-  const backlogOrder = reorderSectionGames(
-    [backlogFirst, backlogSecond],
-    "backlog",
-    1,
-    0,
-  );
-  assert.deepEqual(
-    backlogGames(backlogOrder).map((game) => game.name),
-    ["Backlog second", "Backlog first"],
-  );
-  assert.deepEqual(
-    completedGames(completed).map((game) => game.rankings?.completed),
-    [1, 2, 3],
   );
 });

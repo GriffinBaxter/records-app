@@ -23,27 +23,21 @@ import type {
   OptionsCatalog,
   RecordsResponse,
 } from "../shared/types";
-import type {
-  DialogState,
-  DragData,
-  GameLocation,
-  LibraryCategory,
-} from "./library-types";
+import type { DialogState } from "./library-types";
+import type { LibraryFacet } from "./library-bands";
 import {
   defaultPlaythrough,
-  dateOrder,
   backlogGames,
   completedGames,
+  rankGameAtPosition,
   sameJsonValue,
 } from "./library-utils";
 import {
   createGameWithPlaythrough,
   mergeTitleIntoGames,
-  moveGameToBacklog as planMoveGameToBacklog,
   planPlaythroughChange,
   planPlaythroughDelete,
   removeBacklogFromGames,
-  reorderSectionGames,
   saveBacklogToGames,
   saveTitleToGames,
 } from "./library-actions";
@@ -101,10 +95,10 @@ export function useLibraryController() {
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("");
   const [acquisitionFilter, setAcquisitionFilter] = useState("");
-  const [activeCategory, setActiveCategory] =
-    useState<LibraryCategory>("in_progress");
+  const [activeFacet, setActiveFacet] = useState<LibraryFacet>("all");
+  const [selectedGameName, setSelectedGameName] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const [showCatalogDialog, setShowCatalogDialog] = useState(false);
   const [themePreference, setThemePreference] = useState<ThemePreference>(
     getStoredThemePreference,
@@ -158,23 +152,6 @@ export function useLibraryController() {
       return () => systemTheme.removeEventListener("change", applyTheme);
     }
   }, [themePreference]);
-
-  useEffect(() => {
-    function clearDragHighlight() {
-      setDragOverSection(null);
-      document
-        .querySelectorAll(".game-card.is-drop-before, .game-card.is-drop-after")
-        .forEach((card) =>
-          card.classList.remove("is-drop-before", "is-drop-after"),
-        );
-    }
-    window.addEventListener("dragend", clearDragHighlight);
-    window.addEventListener("drop", clearDragHighlight);
-    return () => {
-      window.removeEventListener("dragend", clearDragHighlight);
-      window.removeEventListener("drop", clearDragHighlight);
-    };
-  }, []);
 
   useEffect(() => {
     function handleUndoShortcut(event: KeyboardEvent) {
@@ -418,7 +395,170 @@ export function useLibraryController() {
       return false;
     }
     applyDraft({ ...draftRecords, games: result.data }, "Game updated.");
+    if (name !== titleName) {
+      setSelectedGameName(name);
+    }
     setDialog(null);
+    setError("");
+    return true;
+  }
+
+  function openGame(titleName: string, facet: LibraryFacet = "all") {
+    setQuery("");
+    setPlatformFilter("");
+    setAcquisitionFilter("");
+    setActiveFacet(facet);
+    setSelectedGameName(titleName);
+    setDetailOpen(true);
+    setDialog(null);
+    setError("");
+  }
+
+  function selectFacet(facet: LibraryFacet) {
+    setActiveFacet(facet);
+    setDetailOpen(false);
+  }
+
+  function selectGame(titleName: string) {
+    setSelectedGameName(titleName);
+    setDetailOpen(true);
+  }
+
+  function closeDetail() {
+    setDetailOpen(false);
+  }
+
+  function moveGameToRank(
+    titleName: string,
+    section: "backlog" | "completed",
+    newRank: number,
+  ): boolean {
+    if (!draftRecords) {
+      return false;
+    }
+    const sectionGames =
+      section === "backlog" ? backlogTitles : completedTitles;
+    if (
+      !Number.isInteger(newRank) ||
+      newRank < 1 ||
+      newRank > sectionGames.length
+    ) {
+      setError(`Choose a rank from 1 to ${sectionGames.length}.`);
+      return false;
+    }
+    const games = rankGameAtPosition(
+      draftRecords.games,
+      titleName,
+      section,
+      newRank - 1,
+    );
+    if (games === draftRecords.games) {
+      return false;
+    }
+    applyDraft(
+      { ...draftRecords, games },
+      `Moved “${titleName}” to rank ${newRank}.`,
+    );
+    setError("");
+    return true;
+  }
+
+  function renameGame(titleName: string, nextName: string): boolean {
+    if (!draftRecords) {
+      return false;
+    }
+    const cleanName = nextName.trim();
+    if (!cleanName) {
+      setError("Enter a game name.");
+      return false;
+    }
+    if (cleanName === titleName) {
+      return false;
+    }
+    if (
+      draftRecords.games.some(
+        (game) =>
+          game.name !== titleName &&
+          game.name.toLowerCase() === cleanName.toLowerCase(),
+      )
+    ) {
+      setError(
+        `A game named “${cleanName}” already exists. Use Edit details to review a merge.`,
+      );
+      return false;
+    }
+    const games = draftRecords.games.map((game) =>
+      game.name === titleName ? { ...game, name: cleanName } : game,
+    );
+    applyDraft(
+      { ...draftRecords, games },
+      `Renamed “${titleName}” to “${cleanName}”.`,
+    );
+    setSelectedGameName(cleanName);
+    setError("");
+    return true;
+  }
+
+  function updateGameRating(titleName: string, rating: number | undefined) {
+    if (!draftRecords) {
+      return false;
+    }
+    const game = draftRecords.games.find((entry) => entry.name === titleName);
+    if (!game) {
+      return false;
+    }
+    const canRate = game.playthroughs.some(
+      (playthrough) => playthrough.status === "completed",
+    );
+    if (
+      rating !== undefined &&
+      (!canRate || !Number.isInteger(rating) || rating < 1 || rating > 10)
+    ) {
+      setError("Rating must be a whole number from 1 to 10.");
+      return false;
+    }
+    const games = draftRecords.games.map((entry) => {
+      if (entry.name !== titleName) {
+        return entry;
+      }
+      const updated = { ...entry };
+      if (rating === undefined) {
+        delete updated.rating;
+      } else {
+        updated.rating = rating;
+      }
+      return updated;
+    });
+    applyDraft({ ...draftRecords, games }, "Rating updated.");
+    setError("");
+    return true;
+  }
+
+  function updateBacklogNote(titleName: string, notes: string) {
+    if (!draftRecords) {
+      return false;
+    }
+    const game = draftRecords.games.find((entry) => entry.name === titleName);
+    if (!game?.backlog) {
+      return false;
+    }
+    const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
+    const games = draftRecords.games.map((entry) => {
+      if (entry.name !== titleName || !entry.backlog) {
+        return entry;
+      }
+      const backlog = { ...entry.backlog };
+      if (cleanNotes) {
+        backlog.notes = cleanNotes;
+      } else {
+        delete backlog.notes;
+      }
+      return { ...entry, backlog };
+    });
+    applyDraft(
+      { ...draftRecords, games },
+      cleanNotes ? "Backlog note updated." : "Backlog note removed.",
+    );
     setError("");
     return true;
   }
@@ -461,6 +601,7 @@ export function useLibraryController() {
       { ...draftRecords, games: result.data },
       `“${dialog.sourceTitleName}” merged into “${dialog.canonicalTitleName}”.`,
     );
+    setSelectedGameName(dialog.canonicalTitleName);
     setDialog(null);
     setError("");
   }
@@ -556,6 +697,11 @@ export function useLibraryController() {
       return false;
     }
     applyDraft({ ...draftRecords, games: plan.data.games }, plan.data.message);
+    if (dialog.kind === "add-playthrough" && dialog.moveFromBacklog) {
+      setActiveFacet(result.playthrough.status);
+      setSelectedGameName(dialog.titleName);
+      setDetailOpen(true);
+    }
     setDialog(null);
     setError("");
     return true;
@@ -588,40 +734,6 @@ export function useLibraryController() {
       "Playthrough removed.",
     );
     setError("");
-  }
-
-  function reorderCompleted(sourceIndex: number, targetIndex: number) {
-    setDragOverSection(null);
-    if (!draftRecords) {
-      return;
-    }
-    const games = reorderSectionGames(
-      draftRecords.games,
-      "completed",
-      sourceIndex,
-      targetIndex,
-    );
-    if (games === draftRecords.games) {
-      return;
-    }
-    applyDraft({ ...draftRecords, games }, "Ranking updated.");
-  }
-
-  function reorderBacklog(sourceIndex: number, targetIndex: number) {
-    setDragOverSection(null);
-    if (!draftRecords) {
-      return;
-    }
-    const games = reorderSectionGames(
-      draftRecords.games,
-      "backlog",
-      sourceIndex,
-      targetIndex,
-    );
-    if (games === draftRecords.games) {
-      return;
-    }
-    applyDraft({ ...draftRecords, games }, "Backlog order updated.");
   }
 
   function removeBacklogTitle(game: Game) {
@@ -952,258 +1064,19 @@ export function useLibraryController() {
     game: Game,
     playthroughIndex: number,
     status: GameStatus,
-    targetStatus: GameStatus = status,
-    targetRank?: number,
   ) {
     setDialog({
       kind: "edit-playthrough",
       titleName: game.name,
       playthroughIndex,
-      initialStatus: targetStatus,
-      targetRank,
+      initialStatus: status,
     });
-  }
-
-  function moveGameToBacklog(
-    game: Game,
-    targetRank?: number,
-    sourcePlaythroughIndex = 0,
-  ) {
-    setDragOverSection(null);
-    if (!draftRecords) return;
-    const result = planMoveGameToBacklog(draftRecords.games, {
-      titleName: game.name,
-      sourcePlaythroughIndex,
-      targetRank,
-      fallbackPlatforms:
-        options?.platforms.slice(0, 1).map((entry) => entry.key) ?? [],
-      fallbackAcquisitions:
-        options?.acquisitions.slice(0, 1).map((entry) => entry.key) ?? [],
-    });
-    if ("error" in result) {
-      setError(result.error);
-      return;
-    }
-    if (result.data === draftRecords.games) {
-      return;
-    }
-    applyDraft(
-      { ...draftRecords, games: result.data },
-      `“${game.name}” added to Backlog.`,
-    );
-  }
-
-  function handleDropToSection(
-    dragData: DragData,
-    targetSection: GameStatus | "backlog",
-    targetRank?: number,
-  ) {
-    setDragOverSection(null);
-    if (!draftRecords) return;
-    const game = draftRecords.games.find((g) => g.name === dragData.gameName);
-    if (!game) return;
-    if (dragData.sourceStatus === targetSection) return;
-
-    if (targetSection === "backlog") {
-      moveGameToBacklog(game, targetRank, dragData.playthroughIndex);
-      return;
-    }
-
-    if (targetSection === "in_progress") {
-      if (dragData.sourceStatus === "backlog") {
-        setDialog({
-          kind: "add-playthrough",
-          titleName: game.name,
-          initialStatus: "in_progress",
-          moveFromBacklog: true,
-        });
-      } else {
-        openEditPlaythrough(
-          game,
-          dragData.playthroughIndex ?? 0,
-          dragData.sourceStatus,
-          "in_progress",
-        );
-      }
-      return;
-    }
-
-    if (targetSection === "completed") {
-      if (dragData.sourceStatus === "backlog") {
-        setDialog({
-          kind: "add-playthrough",
-          titleName: game.name,
-          initialStatus: "completed",
-          targetRank,
-          moveFromBacklog: true,
-        });
-      } else {
-        openEditPlaythrough(
-          game,
-          dragData.playthroughIndex ?? 0,
-          dragData.sourceStatus,
-          "completed",
-          targetRank,
-        );
-      }
-      return;
-    }
-
-    if (targetSection === "abandoned") {
-      if (dragData.sourceStatus === "backlog") {
-        setDialog({
-          kind: "add-playthrough",
-          titleName: game.name,
-          initialStatus: "abandoned",
-          moveFromBacklog: true,
-        });
-      } else {
-        openEditPlaythrough(
-          game,
-          dragData.playthroughIndex ?? 0,
-          dragData.sourceStatus,
-          "abandoned",
-        );
-      }
-      return;
-    }
   }
 
   function openAddTitle() {
     setDialog({ kind: "new-title" });
   }
 
-  function selectCategory(category: LibraryCategory) {
-    if (category === activeCategory) {
-      return;
-    }
-    setActiveCategory(category);
-    window.scrollTo(0, 0);
-  }
-
-  function findLocations(status: GameStatus): GameLocation[] {
-    if (!draftRecords) {
-      return [];
-    }
-    const locations = draftRecords.games
-      .map((game, index) => {
-        const sortedRuns = game.playthroughs
-          .map((playthrough, runIndex) => ({ playthrough, index: runIndex }))
-          .sort((left, right) => {
-            const leftDate = dateOrder(left.playthrough.started);
-            const rightDate = dateOrder(right.playthrough.started);
-            if (leftDate === null) {
-              return rightDate === null ? left.index - right.index : 1;
-            }
-            if (rightDate === null) {
-              return -1;
-            }
-            return leftDate - rightDate || left.index - right.index;
-          })
-          .map((run, runOrder) => ({ ...run, runNumber: runOrder + 1 }));
-        const filteredRuns = sortedRuns.filter(({ playthrough }) => {
-          return (
-            playthrough.status === status &&
-            (!platformFilter ||
-              playthrough.platforms.includes(platformFilter)) &&
-            (!acquisitionFilter ||
-              playthrough.acquisitions.includes(acquisitionFilter))
-          );
-        });
-        const matchesName = game.name
-          .toLowerCase()
-          .includes(query.trim().toLowerCase());
-        if (!matchesName || filteredRuns.length === 0) {
-          return null;
-        }
-        return {
-          game,
-          index,
-          rank: completedTitles.findIndex(
-            (completedGame) => completedGame.name === game.name,
-          ),
-          status,
-          playthroughs: filteredRuns,
-        };
-      })
-      .filter((location): location is GameLocation => location !== null);
-
-    if (status === "completed") {
-      return locations.sort((left, right) => left.rank - right.rank);
-    }
-    if (status === "in_progress") {
-      return locations.sort((left, right) => {
-        const leftStarted = Math.min(
-          ...left.playthroughs
-            .map(({ playthrough }) => dateOrder(playthrough.started))
-            .filter((date): date is number => date !== null),
-        );
-        const rightStarted = Math.min(
-          ...right.playthroughs
-            .map(({ playthrough }) => dateOrder(playthrough.started))
-            .filter((date): date is number => date !== null),
-        );
-        if (!Number.isFinite(leftStarted)) {
-          return !Number.isFinite(rightStarted) ? left.index - right.index : 1;
-        }
-        if (!Number.isFinite(rightStarted)) {
-          return -1;
-        }
-        return leftStarted - rightStarted || left.index - right.index;
-      });
-    }
-    return locations.sort((left, right) => {
-      const leftLastPlayed = dateOrder(
-        left.playthroughs[0]?.playthrough.lastPlayed,
-        "end",
-      );
-      const rightLastPlayed = dateOrder(
-        right.playthroughs[0]?.playthrough.lastPlayed,
-        "end",
-      );
-      if (leftLastPlayed === null) {
-        return rightLastPlayed === null ? left.index - right.index : 1;
-      }
-      if (rightLastPlayed === null) {
-        return -1;
-      }
-      return rightLastPlayed - leftLastPlayed || left.index - right.index;
-    });
-  }
-
-  function findBacklogTitles(): Game[] {
-    const normalizedQuery = query.trim().toLowerCase();
-    return backlogTitles.filter(
-      (game) =>
-        game.backlog &&
-        game.name.toLowerCase().includes(normalizedQuery) &&
-        (!platformFilter || game.backlog.platforms.includes(platformFilter)) &&
-        (!acquisitionFilter ||
-          game.backlog.acquisitions.includes(acquisitionFilter)),
-    );
-  }
-
-  const inProgress = findLocations("in_progress");
-  const completed = findLocations("completed");
-  const abandoned = findLocations("abandoned");
-  const backlog = findBacklogTitles();
-  const hasActiveFilters = Boolean(
-    query.trim() || platformFilter || acquisitionFilter,
-  );
-  const inProgressTitleCount = (draftRecords?.games ?? []).filter((game) =>
-    game.playthroughs.some(
-      (playthrough) => playthrough.status === "in_progress",
-    ),
-  ).length;
-  const abandonedTitleCount = (draftRecords?.games ?? []).filter((game) =>
-    game.playthroughs.some((playthrough) => playthrough.status === "abandoned"),
-  ).length;
-  const backlogTitleCount = backlogTitles.length;
-  const matchingGameCount = new Set(
-    [...inProgress, ...completed, ...abandoned]
-      .map((location) => location.game.name)
-      .concat(backlog.map((game) => game.name)),
-  ).size;
   const titleDialogGame =
     dialog?.kind === "title"
       ? draftRecords?.games.find((game) => game.name === dialog.titleName)
@@ -1251,11 +1124,19 @@ export function useLibraryController() {
     setPlatformFilter,
     acquisitionFilter,
     setAcquisitionFilter,
-    activeCategory,
+    activeFacet,
+    selectedGameName,
+    detailOpen,
+    openGame,
+    selectFacet,
+    selectGame,
+    closeDetail,
+    moveGameToRank,
+    renameGame,
+    updateGameRating,
+    updateBacklogNote,
     dialog,
     setDialog,
-    dragOverSection,
-    setDragOverSection,
     showCatalogDialog,
     setShowCatalogDialog,
     themePreference,
@@ -1264,15 +1145,6 @@ export function useLibraryController() {
     canUndo,
     completedTitles,
     backlogTitles,
-    inProgress,
-    completed,
-    abandoned,
-    backlog,
-    hasActiveFilters,
-    inProgressTitleCount,
-    abandonedTitleCount,
-    backlogTitleCount,
-    matchingGameCount,
     titleDialogGame,
     playthroughDialogGame,
     initialPlaythrough,
@@ -1281,8 +1153,6 @@ export function useLibraryController() {
     confirmMerge,
     savePlaythrough,
     deletePlaythrough,
-    reorderCompleted,
-    reorderBacklog,
     removeBacklogTitle,
     handleSaveRecords,
     discardDraftChanges,
@@ -1295,8 +1165,6 @@ export function useLibraryController() {
     handleResetJsonToMain,
     openEditTitle,
     openEditPlaythrough,
-    handleDropToSection,
     openAddTitle,
-    selectCategory,
   };
 }

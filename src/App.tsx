@@ -1,23 +1,30 @@
 import { lazy, Suspense, useState } from "react";
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
-import { TitleDialog } from "./TitleDialog";
-import { MergeReviewDialog } from "./MergeReviewDialog";
-import { LibrarySections } from "./LibrarySections";
+import { LibraryView } from "./LibraryView";
 import { LoginScreen } from "./LoginScreen";
+import { MergeReviewDialog } from "./MergeReviewDialog";
 import { Modal } from "./Modal";
+import { NowView } from "./NowView";
+import { TitleDialog } from "./TitleDialog";
 import { useLibraryController } from "./useLibraryController";
-import { LIBRARY_CATEGORIES } from "./library-types";
+import type { LibraryFacet } from "./library-bands";
 
 const StatsView = lazy(() =>
   import("./StatsView").then((module) => ({ default: module.StatsView })),
 );
 
-type AppView = "library" | "stats";
+type AppView = "now" | "library" | "stats";
+
+const VIEWS: { view: AppView; label: string }[] = [
+  { view: "now", label: "Now" },
+  { view: "library", label: "Library" },
+  { view: "stats", label: "Stats" },
+];
 
 function App() {
   const controller = useLibraryController();
-  const [view, setView] = useState<AppView>("library");
+  const [view, setView] = useState<AppView>("now");
   if (controller.authentication === "signed-out") {
     return (
       <LoginScreen
@@ -79,11 +86,8 @@ function App() {
     setPlatformFilter,
     acquisitionFilter,
     setAcquisitionFilter,
-    activeCategory,
     dialog,
     setDialog,
-    dragOverSection,
-    setDragOverSection,
     showCatalogDialog,
     setShowCatalogDialog,
     themePreference,
@@ -93,25 +97,25 @@ function App() {
     canUndo,
     completedTitles,
     backlogTitles,
-    inProgress,
-    completed,
-    abandoned,
-    backlog,
-    hasActiveFilters,
-    inProgressTitleCount,
-    abandonedTitleCount,
-    backlogTitleCount,
-    matchingGameCount,
     titleDialogGame,
     playthroughDialogGame,
     initialPlaythrough,
+    activeFacet,
+    selectedGameName,
+    detailOpen,
+    openGame,
+    selectFacet,
+    selectGame,
+    closeDetail,
+    moveGameToRank,
+    renameGame,
+    updateGameRating,
+    updateBacklogNote,
     saveTitle,
     reviewMerge,
     confirmMerge,
     savePlaythrough,
     deletePlaythrough,
-    reorderCompleted,
-    reorderBacklog,
     removeBacklogTitle,
     handleSaveRecords,
     discardDraftChanges,
@@ -124,17 +128,52 @@ function App() {
     handleResetJsonToMain,
     openEditTitle,
     openEditPlaythrough,
-    handleDropToSection,
     openAddTitle,
-    selectCategory,
   } = controller;
 
   function switchView(next: AppView) {
     setView(next);
+    if (next !== "library") {
+      closeDetail();
+    }
     if (next === "stats") {
       setDialog(null);
       setShowCatalogDialog(false);
     }
+  }
+
+  function openGameFromNow(name: string, facet: LibraryFacet) {
+    openGame(name, facet);
+    setView("library");
+  }
+
+  function openFacetFromNow(facet: LibraryFacet) {
+    selectFacet(facet);
+    setView("library");
+  }
+
+  function pickForMe() {
+    if (backlogTitles.length === 0) {
+      return;
+    }
+    const shortlist = backlogTitles.slice(5, 15);
+    const pool = shortlist.length > 0 ? shortlist : backlogTitles.slice(0, 5);
+    const game = pool[Math.floor(Math.random() * pool.length)];
+    if (game) {
+      openGameFromNow(game.name, "backlog");
+    }
+  }
+
+  function addPlaythrough(game: { name: string }) {
+    setDialog({ kind: "add-playthrough", titleName: game.name });
+  }
+
+  function startPlaythrough(game: { name: string }) {
+    setDialog({
+      kind: "add-playthrough",
+      titleName: game.name,
+      moveFromBacklog: true,
+    });
   }
 
   const statusBanners = (
@@ -182,7 +221,7 @@ function App() {
   );
 
   return (
-    <main className="app-shell">
+    <main className="app-shell nx-shell">
       <header className="app-header">
         <div className="topbar">
           <div className="topbar-primary">
@@ -193,26 +232,21 @@ function App() {
               </span>
             </a>
             <nav aria-label="Records sections" className="view-switch">
-              <button
-                aria-current={view === "library" ? "page" : undefined}
-                className={view === "library" ? "active" : ""}
-                onClick={() => switchView("library")}
-                type="button"
-              >
-                Library
-              </button>
-              <button
-                aria-current={view === "stats" ? "page" : undefined}
-                className={view === "stats" ? "active" : ""}
-                onClick={() => switchView("stats")}
-                type="button"
-              >
-                Stats
-              </button>
+              {VIEWS.map((entry) => (
+                <button
+                  aria-current={view === entry.view ? "page" : undefined}
+                  className={view === entry.view ? "active" : ""}
+                  key={entry.view}
+                  onClick={() => switchView(entry.view)}
+                  type="button"
+                >
+                  {entry.label}
+                </button>
+              ))}
             </nav>
           </div>
           <div className="topbar-actions">
-            {view === "library" && (
+            {view !== "stats" && (
               <div className="topbar-context">
                 <button
                   className="button button-quiet"
@@ -332,141 +366,62 @@ function App() {
         </div>
       </header>
 
-      {view === "library" ? (
+      {view === "now" && (
         <>
-          <section className="page-intro">
-            <div>
-              <h1>Game library</h1>
-              <p className="page-subtitle">
-                A record of what you’ve played, and what’s next.
-              </p>
-            </div>
-            <div className="intro-summary" aria-label="Library totals">
-              <strong>{draftRecords.games.length}</strong> games <span />
-              <strong>{completedTitles.length}</strong> completed <span />
-              <strong>{inProgressTitleCount}</strong> in progress <span />
-              <strong>{backlogTitleCount}</strong> backlog <span />
-              <strong>{abandonedTitleCount}</strong> abandoned
-            </div>
-          </section>
-
-          <div className="library-toolbar">
-            <label className="search-field">
-              <span aria-hidden="true" className="search-icon"></span>
-              <input
-                aria-label="Search games"
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search game names…"
-                value={query}
-              />
-              {query && (
-                <button
-                  aria-label="Clear search"
-                  className="clear-search"
-                  onClick={() => setQuery("")}
-                  type="button"
-                >
-                  ×
-                </button>
-              )}
-            </label>
-            <label className="filter-control">
-              <span>Platform</span>
-              <select
-                aria-label="Filter by platform"
-                onChange={(event) => setPlatformFilter(event.target.value)}
-                value={platformFilter}
-              >
-                <option value="">All platforms</option>
-                {options.platforms.map((option) => (
-                  <option key={option.key} value={option.key}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="filter-control">
-              <span>Acquired from</span>
-              <select
-                aria-label="Filter by acquisition"
-                onChange={(event) => setAcquisitionFilter(event.target.value)}
-                value={acquisitionFilter}
-              >
-                <option value="">All sources</option>
-                {options.acquisitions.map((option) => (
-                  <option key={option.key} value={option.key}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span aria-live="polite" className="results-count">
-              {hasActiveFilters
-                ? `${matchingGameCount} matching games`
-                : "Showing all games"}
-            </span>
-          </div>
-
           {statusBanners}
-
-          <nav aria-label="Game categories" className="category-tabs">
-            {LIBRARY_CATEGORIES.map(({ category, label }) => (
-              <button
-                aria-current={activeCategory === category ? "page" : undefined}
-                className={activeCategory === category ? "active" : ""}
-                key={category}
-                onClick={() => selectCategory(category)}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-
-          <LibrarySections
-            activeCategory={activeCategory}
-            dragOverSection={dragOverSection}
-            setDragOverSection={setDragOverSection}
-            inProgress={inProgress}
-            completed={completed}
-            abandoned={abandoned}
-            backlog={backlog}
-            completedTitles={completedTitles}
+          <NowView
             backlogTitles={backlogTitles}
-            hasActiveFilters={hasActiveFilters}
+            completedTitles={completedTitles}
+            onOpenFacet={openFacetFromNow}
+            onOpenGame={openGameFromNow}
+            onPickForMe={pickForMe}
             options={options}
-            onAddPlaythrough={(game) =>
-              setDialog({ kind: "add-playthrough", titleName: game.name })
-            }
-            onStartPlaythrough={(game) =>
-              setDialog({
-                kind: "add-playthrough",
-                titleName: game.name,
-                moveFromBacklog: true,
-              })
-            }
-            deletePlaythrough={deletePlaythrough}
-            handleDropToSection={handleDropToSection}
-            openEditPlaythrough={(game, index, status) =>
-              openEditPlaythrough(game, index, status)
-            }
-            openEditTitle={openEditTitle}
-            reorderCompleted={reorderCompleted}
-            reorderBacklog={reorderBacklog}
-            removeBacklogTitle={removeBacklogTitle}
+            records={draftRecords}
           />
         </>
-      ) : (
+      )}
+
+      {view === "library" && (
         <>
+          {statusBanners}
+          <LibraryView
+            acquisitionFilter={acquisitionFilter}
+            detailOpen={detailOpen}
+            facet={activeFacet}
+            onAcquisitionFilterChange={setAcquisitionFilter}
+            onAddPlaythrough={addPlaythrough}
+            onCloseDetail={closeDetail}
+            onDeletePlaythrough={deletePlaythrough}
+            onEditPlaythrough={openEditPlaythrough}
+            onEditTitle={openEditTitle}
+            onFacetChange={selectFacet}
+            onMoveToRank={moveGameToRank}
+            onPlatformFilterChange={setPlatformFilter}
+            onQueryChange={setQuery}
+            onRemoveBacklog={removeBacklogTitle}
+            onRenameGame={renameGame}
+            onSelectGame={selectGame}
+            onStartPlaythrough={startPlaythrough}
+            onUpdateBacklogNote={updateBacklogNote}
+            onUpdateRating={updateGameRating}
+            options={options}
+            platformFilter={platformFilter}
+            query={query}
+            records={draftRecords}
+            selectedGameName={selectedGameName}
+          />
+        </>
+      )}
+
+      {view === "stats" && (
+        <>
+          {statusBanners}
           <section className="page-intro">
             <div>
               <h1>Statistics</h1>
               <p className="page-subtitle">What the library adds up to.</p>
             </div>
           </section>
-
-          {statusBanners}
-
           <Suspense
             fallback={<p className="stats-loading">Opening the statistics…</p>}
           >
@@ -474,6 +429,21 @@ function App() {
           </Suspense>
         </>
       )}
+
+      <nav aria-label="Records sections" className="nx-bottom-nav">
+        {VIEWS.map((entry) => (
+          <button
+            aria-current={view === entry.view ? "page" : undefined}
+            className={view === entry.view ? "is-active" : ""}
+            key={entry.view}
+            onClick={() => switchView(entry.view)}
+            type="button"
+          >
+            <span aria-hidden="true" className="nx-bottom-icon" />
+            {entry.label}
+          </button>
+        ))}
+      </nav>
 
       {saveFailed && (
         <aside aria-live="polite" className="save-bar">
@@ -531,11 +501,11 @@ function App() {
 
       {dialog && dialog.kind !== "title" && dialog.kind !== "merge-review" && (
         <GameDialog
+          completedCount={completedTitles.length}
+          backlogCount={backlogTitles.length}
           game={playthroughDialogGame}
           initialPlaythrough={initialPlaythrough}
           existingNames={draftRecords.games.map((game) => game.name)}
-          completedCount={completedTitles.length}
-          backlogCount={backlogTitles.length}
           initialStatus={
             dialog.kind === "edit-playthrough"
               ? dialog.initialStatus
@@ -560,14 +530,14 @@ function App() {
       )}
       {dialog?.kind === "title" && titleDialogGame && (
         <TitleDialog
-          game={titleDialogGame}
           existingNames={draftRecords.games.map((game) => game.name)}
-          options={options}
+          game={titleDialogGame}
           onClose={() => setDialog(null)}
+          onMerge={(name) => reviewMerge(dialog.titleName, name)}
           onSave={(name, rating, backlogDetails) =>
             saveTitle(dialog.titleName, name, rating, backlogDetails)
           }
-          onMerge={(name) => reviewMerge(dialog.titleName, name)}
+          options={options}
         />
       )}
       {dialog?.kind === "merge-review" && (

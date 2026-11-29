@@ -1,0 +1,497 @@
+import { useEffect, useState, type FormEvent } from "react";
+import type {
+  Game,
+  GameStatus,
+  OptionsCatalog,
+  Playthrough,
+} from "../shared/types";
+import type { LibraryEntry, LibraryRun } from "./library-entries";
+import type { LibraryFacet } from "./library-bands";
+import { badgeStyle, dateLabel, ratingStyle } from "./library-utils";
+
+interface GameDetailPanelProps {
+  entry: LibraryEntry;
+  section: LibraryFacet;
+  options: OptionsCatalog;
+  isOpen: boolean;
+  onClose: () => void;
+  onEditTitle: (game: Game) => void;
+  onEditPlaythrough: (
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+  ) => void;
+  onAddPlaythrough: (game: Game) => void;
+  onDeletePlaythrough: (
+    game: Game,
+    playthroughIndex: number,
+    status: GameStatus,
+    runNumber: number,
+  ) => void;
+  onStartPlaythrough: (game: Game) => void;
+  onRemoveBacklog: (game: Game) => void;
+  onRequestMove: (section: "backlog" | "completed", rank: number) => void;
+  onRename: (name: string, nextName: string) => boolean;
+  onRate: (rating: number | undefined) => void;
+  onNote: (notes: string) => void;
+}
+
+const STATUS_LABELS: Record<GameStatus | "backlog", string> = {
+  in_progress: "In progress",
+  completed: "Completed",
+  abandoned: "Abandoned",
+  backlog: "Backlog",
+};
+
+function statusClass(status: GameStatus | "backlog"): string {
+  return `is-${status.replace("_", "-")}`;
+}
+
+function platformTags(
+  keys: string[],
+  options: OptionsCatalog,
+): { key: string; label: string; index: number }[] {
+  return keys.map((key) => ({
+    key,
+    label: options.platforms.find((entry) => entry.key === key)?.label ?? key,
+    index: options.platforms.findIndex((entry) => entry.key === key),
+  }));
+}
+
+function acquisitionTags(
+  keys: string[],
+  options: OptionsCatalog,
+): { key: string; label: string; index: number }[] {
+  return keys.map((key) => ({
+    key,
+    label:
+      options.acquisitions.find((entry) => entry.key === key)?.label ?? key,
+    index: options.acquisitions.findIndex((entry) => entry.key === key),
+  }));
+}
+
+function runPlatforms(
+  run: LibraryRun,
+  options: OptionsCatalog,
+): { key: string; label: string; index: number }[] {
+  return platformTags(run.playthrough.platforms, options);
+}
+
+function runDates(run: Playthrough): string[] {
+  const labels: string[] = [];
+  const started = dateLabel(run.started, run.startedApproximate);
+  const completed = dateLabel(run.completed, run.completedApproximate);
+  const lastPlayed = dateLabel(run.lastPlayed, run.lastPlayedApproximate);
+  if (started) {
+    labels.push(`Started ${started}`);
+  }
+  if (completed) {
+    labels.push(`Completed ${completed}`);
+  }
+  if (lastPlayed) {
+    labels.push(`Last played ${lastPlayed}`);
+  }
+  return labels;
+}
+
+export function GameDetailPanel({
+  entry,
+  section,
+  options,
+  isOpen,
+  onClose,
+  onEditTitle,
+  onEditPlaythrough,
+  onAddPlaythrough,
+  onDeletePlaythrough,
+  onStartPlaythrough,
+  onRemoveBacklog,
+  onRequestMove,
+  onRename,
+  onRate,
+  onNote,
+}: GameDetailPanelProps) {
+  const { game, playthroughs } = entry;
+  const [name, setName] = useState(game.name);
+  const [editingName, setEditingName] = useState(false);
+  const [note, setNote] = useState(game.backlog?.notes ?? "");
+  const status = entry.status ?? (section === "all" ? "backlog" : section);
+  const backlog = game.backlog;
+  const latestRun = playthroughs.at(-1)?.playthrough;
+  const factsPlatforms = backlog?.platforms ?? latestRun?.platforms ?? [];
+  const factsAcquisitions =
+    backlog?.acquisitions ?? latestRun?.acquisitions ?? [];
+  const canRate = game.playthroughs.some((run) => run.status === "completed");
+  const noteChanged = note !== (game.backlog?.notes ?? "");
+  const nameChanged = name.trim() !== game.name;
+
+  useEffect(() => {
+    setName(game.name);
+    setEditingName(false);
+  }, [game.name]);
+
+  useEffect(() => {
+    setNote(game.backlog?.notes ?? "");
+  }, [game.backlog?.notes]);
+
+  function handleRename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (onRename(game.name, name)) {
+      setEditingName(false);
+    }
+  }
+
+  return (
+    <aside
+      aria-label={`${game.name} details`}
+      className={`nx-detail${isOpen ? " is-open" : ""}`}
+      id="nx-detail-panel"
+    >
+      <div className="nx-detail-head">
+        <div className="nx-detail-kicker">
+          <span className={`nx-status-dot ${statusClass(status)}`} />
+          <span>{STATUS_LABELS[status]}</span>
+          {entry.rank !== undefined && entry.rankSection && (
+            <span className="nx-kicker-rank">
+              {entry.rankSection === "backlog" ? "Backlog" : "Completed"}{" "}
+              {String(entry.rank).padStart(2, "0")}
+            </span>
+          )}
+        </div>
+        <div className="nx-detail-title-row">
+          {editingName ? (
+            <form className="nx-title-form" onSubmit={handleRename}>
+              <label className="visually-hidden" htmlFor="nx-game-name">
+                Game name
+              </label>
+              <input
+                autoFocus
+                id="nx-game-name"
+                onChange={(event) => setName(event.target.value)}
+                value={name}
+              />
+              <button
+                className="nx-button is-small"
+                disabled={!nameChanged}
+                type="submit"
+              >
+                Save
+              </button>
+              <button
+                className="nx-text-button"
+                onClick={() => {
+                  setName(game.name);
+                  setEditingName(false);
+                }}
+                type="button"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <div className="nx-title-display">
+              <h2>{game.name}</h2>
+              <button
+                className="nx-text-button"
+                onClick={() => setEditingName(true)}
+                type="button"
+              >
+                Rename
+              </button>
+            </div>
+          )}
+          <button
+            aria-label="Close details"
+            className="nx-icon-button nx-sheet-close"
+            onClick={onClose}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+        <div className="nx-detail-meta">
+          {factsPlatforms.map((key) => {
+            const platform = platformTags([key], options)[0];
+            return (
+              <span
+                className="nx-tag is-platform"
+                key={`platform-${key}`}
+                style={badgeStyle(platform.index, "platform")}
+              >
+                {platform.label}
+              </span>
+            );
+          })}
+          {factsAcquisitions.map((key) => {
+            const acquisition = acquisitionTags([key], options)[0];
+            return (
+              <span
+                className="nx-tag"
+                key={`acquisition-${key}`}
+                style={badgeStyle(acquisition.index, "acquisition")}
+              >
+                {acquisition.label}
+              </span>
+            );
+          })}
+          {game.rating !== undefined && (
+            <span
+              aria-label={`Rating ${game.rating} out of 10`}
+              className="nx-rating"
+              style={ratingStyle(game.rating)}
+            >
+              {game.rating}
+              <span>/10</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="nx-detail-body">
+        <div className="nx-quick-grid">
+          {canRate && (
+            <label className="nx-field">
+              <span>Rating</span>
+              <select
+                onChange={(event) =>
+                  onRate(
+                    event.target.value === ""
+                      ? undefined
+                      : Number(event.target.value),
+                  )
+                }
+                value={game.rating ?? ""}
+              >
+                <option value="">No rating</option>
+                {Array.from({ length: 10 }, (_, index) => index + 1).map(
+                  (rating) => (
+                    <option key={rating} value={rating}>
+                      {rating} / 10
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+          )}
+          <div className="nx-field">
+            <span>Rank</span>
+            <div className="nx-rank-buttons">
+              {entry.backlogRank !== undefined && (
+                <button
+                  className="nx-rank-button"
+                  onClick={() =>
+                    onRequestMove("backlog", entry.backlogRank as number)
+                  }
+                  type="button"
+                >
+                  Backlog {String(entry.backlogRank).padStart(2, "0")}
+                </button>
+              )}
+              {entry.completedRank !== undefined && (
+                <button
+                  className="nx-rank-button"
+                  onClick={() =>
+                    onRequestMove("completed", entry.completedRank as number)
+                  }
+                  type="button"
+                >
+                  Completed {String(entry.completedRank).padStart(2, "0")}
+                </button>
+              )}
+              {entry.backlogRank === undefined &&
+                entry.completedRank === undefined && (
+                  <span className="nx-muted">Not ranked</span>
+                )}
+            </div>
+          </div>
+        </div>
+
+        <dl className="nx-facts">
+          <dt>Playthroughs</dt>
+          <dd>{game.playthroughs.length}</dd>
+          {latestRun?.started && (
+            <>
+              <dt>Last started</dt>
+              <dd>
+                {dateLabel(latestRun.started, latestRun.startedApproximate)}
+              </dd>
+            </>
+          )}
+          {latestRun?.completed && (
+            <>
+              <dt>Last finished</dt>
+              <dd>
+                {dateLabel(latestRun.completed, latestRun.completedApproximate)}
+              </dd>
+            </>
+          )}
+        </dl>
+
+        {backlog && (
+          <section className="nx-detail-section">
+            <div className="nx-detail-section-head">
+              <h3>Backlog</h3>
+              {noteChanged && (
+                <button
+                  className="nx-text-button"
+                  onClick={() => onNote(note)}
+                  type="button"
+                >
+                  Save note
+                </button>
+              )}
+            </div>
+            <label className="nx-field">
+              <span className="visually-hidden">Backlog note</span>
+              <textarea
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Add a note about this backlog entry"
+                rows={3}
+                value={note}
+              />
+            </label>
+          </section>
+        )}
+
+        <section className="nx-detail-section">
+          <div className="nx-detail-section-head">
+            <h3>Playthroughs</h3>
+            <button
+              className="nx-text-button"
+              onClick={() => onAddPlaythrough(game)}
+              type="button"
+            >
+              Add
+            </button>
+          </div>
+          {playthroughs.length > 0 ? (
+            <div className="nx-run-list">
+              {playthroughs.map((run) => (
+                <div className="nx-run" key={`${run.index}-${run.runNumber}`}>
+                  <div className="nx-run-head">
+                    <div>
+                      <strong>
+                        {playthroughs.length > 1
+                          ? `Run ${run.runNumber}`
+                          : "Playthrough"}
+                      </strong>
+                      <span
+                        className={`nx-run-status ${statusClass(run.playthrough.status)}`}
+                      >
+                        {STATUS_LABELS[run.playthrough.status]}
+                      </span>
+                    </div>
+                    <div className="nx-run-actions">
+                      <button
+                        className="nx-text-button"
+                        onClick={() =>
+                          onEditPlaythrough(
+                            game,
+                            run.index,
+                            run.playthrough.status,
+                          )
+                        }
+                        type="button"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="nx-text-button is-danger"
+                        onClick={() =>
+                          onDeletePlaythrough(
+                            game,
+                            run.index,
+                            run.playthrough.status,
+                            run.runNumber,
+                          )
+                        }
+                        type="button"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                  {runPlatforms(run, options).length > 0 && (
+                    <div className="nx-tag-row">
+                      {runPlatforms(run, options).map((platform) => (
+                        <span
+                          className="nx-tag is-platform"
+                          key={`run-${run.index}-${platform.key}`}
+                          style={badgeStyle(platform.index, "platform")}
+                        >
+                          {platform.label}
+                        </span>
+                      ))}
+                      {acquisitionTags(
+                        run.playthrough.acquisitions,
+                        options,
+                      ).map((acquisition) => (
+                        <span
+                          className="nx-tag"
+                          key={`run-${run.index}-${acquisition.key}`}
+                          style={badgeStyle(acquisition.index, "acquisition")}
+                        >
+                          {acquisition.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {runDates(run.playthrough).length > 0 && (
+                    <p className="nx-run-dates">
+                      {runDates(run.playthrough).join(" · ")}
+                    </p>
+                  )}
+                  {run.playthrough.notes && (
+                    <p className="nx-run-note">{run.playthrough.notes}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="nx-empty-copy">
+              No playthroughs yet. Start playing to move this game out of the
+              backlog.
+            </p>
+          )}
+        </section>
+
+        <div className="nx-detail-actions">
+          <button
+            className="nx-button"
+            onClick={() => onEditTitle(game)}
+            type="button"
+          >
+            Edit details
+          </button>
+          {backlog && (
+            <button
+              className="nx-button is-primary"
+              onClick={() => onStartPlaythrough(game)}
+              type="button"
+            >
+              Start playing
+            </button>
+          )}
+          {!backlog && (
+            <button
+              className="nx-button is-primary"
+              onClick={() => onAddPlaythrough(game)}
+              type="button"
+            >
+              Add playthrough
+            </button>
+          )}
+        </div>
+        {backlog && (
+          <button
+            className="nx-text-button is-danger nx-remove-backlog"
+            onClick={() => onRemoveBacklog(game)}
+            type="button"
+          >
+            Remove from backlog
+          </button>
+        )}
+      </div>
+    </aside>
+  );
+}

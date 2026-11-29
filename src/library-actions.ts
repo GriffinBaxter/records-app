@@ -7,7 +7,6 @@ import type {
 import {
   backlogGames,
   clearGameRank,
-  completedGames,
   mergeGames,
   normalizeSectionRanks,
   rankGameAtPosition,
@@ -397,82 +396,4 @@ export function removeBacklogFromGames(
           return clearGameRank(updated, "backlog");
         });
   return { data: normalizeSectionRanks(nextGames, "backlog") };
-}
-
-export interface MoveToBacklogInput {
-  titleName: string;
-  sourcePlaythroughIndex?: number;
-  targetRank?: number;
-  fallbackPlatforms: string[];
-  fallbackAcquisitions: string[];
-}
-
-export function moveGameToBacklog(
-  games: Game[],
-  input: MoveToBacklogInput,
-): ActionResult<Game[]> {
-  const gameIndex = games.findIndex((game) => game.name === input.titleName);
-  if (gameIndex < 0) {
-    return { error: "That game could not be found in the current draft." };
-  }
-  const currentGame = games[gameIndex];
-  if (currentGame.backlog) {
-    return { data: games };
-  }
-
-  const firstRun = currentGame.playthroughs[input.sourcePlaythroughIndex ?? 0];
-  const platforms = firstRun?.platforms.length
-    ? [...firstRun.platforms]
-    : [...input.fallbackPlatforms];
-  const acquisitions = firstRun?.acquisitions.length
-    ? [...firstRun.acquisitions]
-    : [...input.fallbackAcquisitions];
-  const nextGame: Game = {
-    ...currentGame,
-    backlog: {
-      platforms,
-      acquisitions,
-      ...(firstRun?.notes ? { notes: firstRun.notes } : {}),
-    },
-  };
-  const nextGames = [...games];
-  nextGames[gameIndex] = nextGame;
-  const orderedBacklogNames = backlogGames(games)
-    .filter((game) => game.name !== currentGame.name)
-    .map((game) => game.name);
-  const insertAt = Math.min(
-    Math.max(0, input.targetRank ?? 0),
-    orderedBacklogNames.length,
-  );
-  orderedBacklogNames.splice(insertAt, 0, currentGame.name);
-  return {
-    data: reorderGamesByRank(nextGames, orderedBacklogNames, "backlog"),
-  };
-}
-
-export function reorderSectionGames(
-  games: Game[],
-  section: "completed" | "backlog",
-  sourceIndex: number,
-  targetIndex: number,
-): Game[] {
-  const sectionGames =
-    section === "completed" ? completedGames(games) : backlogGames(games);
-  if (
-    sourceIndex < 0 ||
-    targetIndex < 0 ||
-    sourceIndex >= sectionGames.length ||
-    targetIndex >= sectionGames.length ||
-    sourceIndex === targetIndex
-  ) {
-    return games;
-  }
-  const reordered = [...sectionGames];
-  const [moved] = reordered.splice(sourceIndex, 1);
-  reordered.splice(targetIndex, 0, moved);
-  return reorderGamesByRank(
-    games,
-    reordered.map((game) => game.name),
-    section,
-  );
 }

@@ -35,9 +35,16 @@ address and port.
 - **GitHub.** **Commit data** reviews the JSON diff and commits and pushes it.
   **Reset JSON** discards uncommitted changes and restores the data from local
   `main`.
-- **Sections.** In-progress and abandoned entries are date-sorted. Completed
-  titles and backlog items are ranked, with the favourite and the next game to
-  play first. Click a rank or drag to reorder.
+- **Now.** The home view shows games in progress, the next five backlog titles
+  and the five most recently finished games.
+- **Library.** One index with All, Playing, Backlog, Completed and Abandoned
+  facets, plus search and platform or source filters.
+- **Rank bands.** Completed and backlog ranks are grouped into named bands,
+  such as Next up and Shortlist. Click a rank to move a game, and the ranks
+  between shift.
+- **Detail panel.** Selecting a game opens its record beside the index on
+  desktop, or as a sheet on mobile. Title, rating, rank and backlog notes are
+  editable there. Playthroughs open the existing editor.
 - **Backlog.** Starting a playthrough from the backlog removes the backlog item
   and carries its platform, acquisition and note into the new run.
 - **Ratings.** An optional 1–10 rating belongs to the title and needs at least
@@ -83,6 +90,8 @@ automatic updates and maintenance.
   restarts. Signing out clears the browser's cookie only. Changing the password
   ends every session, which is the way to revoke access on another device.
 - Date ranges render in stored form, such as `2025/2026`.
+- Rank bands are derived from the stored ranks in code. Moving a game keeps the
+  existing contiguous rank order and adds no band data to the JSON.
 
 ## Checks
 
