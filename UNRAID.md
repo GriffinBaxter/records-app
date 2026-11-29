@@ -28,21 +28,38 @@ and the repository names with your own.
    `Games/game-options.json`. Its Git repository is optional, but without one
    the commit, reset and update actions are unavailable.
 
-3. After copying from Windows, check each checkout out in the Unraid terminal.
-   This restores tracked files and removes Windows line-ending changes:
+3. After copying from Windows, prepare each checkout in the Unraid terminal. A
+   copy carries an index stamped by Windows, which makes git report every file
+   as modified. These commands rebuild the index and rewrite the tracked files
+   from each commit, so any edits made on Unraid are discarded:
 
    ```bash
+   git config --global --add safe.directory /mnt/user/appdata/records/app
+   git config --global --add safe.directory /mnt/user/appdata/records/data
+
    cd /mnt/user/appdata/records/app
-   git -c safe.directory=/mnt/user/appdata/records/app restore --source=HEAD --worktree -- .
-   git -c safe.directory=/mnt/user/appdata/records/app status --short
+   git config core.autocrlf false
+   git config core.eol lf
+   git config core.fsmonitor false
+   rm -f .git/index .git/index.lock
+   git reset --mixed HEAD
+   git checkout-index -a -f
+   git status --short
 
    cd /mnt/user/appdata/records/data
-   git -c safe.directory=/mnt/user/appdata/records/data restore --source=HEAD --worktree -- .
-   git -c safe.directory=/mnt/user/appdata/records/data status --short
+   git config core.autocrlf false
+   git config core.eol lf
+   git config core.fsmonitor false
+   rm -f .git/index .git/index.lock
+   git reset --mixed HEAD
+   git checkout-index -a -f
+   git status --short
    ```
 
-   Both statuses should be clean. Git may print an `incompatible with fsmonitor`
-   warning, which does not prevent the commands from completing.
+   Both statuses should be clean. The application repository pins LF line
+   endings with `.gitattributes`, while the settings above normalise the data
+   checkout, which has no attributes file. An `incompatible with fsmonitor`
+   warning is harmless.
 
 4. Create a GitHub App under **GitHub Settings → Developer settings → GitHub
    Apps → New GitHub App**. Grant it **Contents: Read and write** permission and

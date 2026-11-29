@@ -138,3 +138,9 @@ automatic updates and maintenance.
 | `npm run build`        | Type-checks the server and builds the web app      |
 
 GitHub Actions runs all four on pushes and pull requests.
+
+To validate a data file outside the fixture, point `ajv` at it directly:
+
+```bash
+npx ajv validate --spec=draft2020 -s schema/games-ranked.schema.json -d path/to/games-ranked.json
+```
