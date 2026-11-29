@@ -21,6 +21,7 @@ import {
   getGitStatus,
   restoreJsonFromLocalMain,
 } from "./git.js";
+import { readCommittedHistory, withCurrentPoint } from "./history.js";
 import { withRepositoryLock } from "./operation-lock.js";
 import { appRoot } from "./paths.js";
 import {
@@ -258,6 +259,27 @@ export function createApp({
         await writeOptions(request.body);
         response.json({ options: request.body });
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/history", async (request, response, next) => {
+    try {
+      const options = await readOptions();
+      const [gamesFile, walk] = await Promise.all([
+        readGamesFile(),
+        readCommittedHistory(),
+      ]);
+      const draft = (request.body as { records?: unknown } | null | undefined)
+        ?.records;
+      const draftResult =
+        draft === undefined ? null : validateGameData(draft, options);
+      const savedResult = validateGameData(gamesFile.data, options);
+      const currentGames = draftResult?.data ?? savedResult.data ?? null;
+
+      response.setHeader("Cache-Control", "no-store");
+      response.json(withCurrentPoint(walk, currentGames, options));
     } catch (error) {
       next(error);
     }

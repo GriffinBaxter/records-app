@@ -15,7 +15,7 @@ import {
   validateGitHubAppConfiguration,
 } from "./git.js";
 import { withRepositoryLock } from "./operation-lock.js";
-import { appRoot } from "./paths.js";
+import { appRoot, dataDirectory } from "./paths.js";
 import { ensureDataFiles } from "./storage.js";
 
 const port = Number(process.env.PORT ?? 3001);
@@ -121,6 +121,7 @@ ensureDataFiles()
   .then(() => {
     app.listen(port, host, () => {
       console.log(`Records API listening at http://${host}:${port}`);
+      console.log(`Records data directory: ${dataDirectory}`);
       if (isGitHubAppConfigured()) {
         void checkForDataUpdates();
       }

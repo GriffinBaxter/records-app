@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
+import { HistoryPanel } from "./HistoryPanel";
 import { LibraryView } from "./LibraryView";
 import { LoginScreen } from "./LoginScreen";
 import { MergeReviewDialog } from "./MergeReviewDialog";
@@ -67,6 +68,7 @@ function NavIcon({ view }: { view: AppView }) {
 function App() {
   const controller = useLibraryController();
   const [view, setView] = useState<AppView>("now");
+  const [showHistory, setShowHistory] = useState(false);
   if (controller.authentication === "signed-out") {
     return (
       <LoginScreen
@@ -367,6 +369,16 @@ function App() {
           {gitStatus?.gitConfigured && (
             <button
               className="button button-quiet"
+              onClick={() => setShowHistory(true)}
+              title="Scrub through committed versions of your library."
+              type="button"
+            >
+              History
+            </button>
+          )}
+          {gitStatus?.gitConfigured && (
+            <button
+              className="button button-quiet"
               disabled={
                 saving ||
                 committing ||
@@ -640,6 +652,12 @@ function App() {
           onClose={() => setShowCatalogDialog(false)}
           onSave={handleSaveOptions}
           options={options}
+          records={draftRecords}
+        />
+      )}
+      {showHistory && (
+        <HistoryPanel
+          onClose={() => setShowHistory(false)}
           records={draftRecords}
         />
       )}

@@ -16,13 +16,15 @@ npm run dev
 
 Open http://127.0.0.1:5173. The API runs alongside the development server.
 
-The data directory defaults to `Games` in the working directory, and Records
-creates it with empty files on first run. To use a directory elsewhere, set
-`RECORDS_DATA_DIR`, for example in a `.env` file:
+The data directory defaults to `records-data/Games` beside the application
+checkout, and Records creates it with empty files on first run. To use a
+directory elsewhere, set `RECORDS_DATA_DIR`, for example in a `.env` file:
 
 ```bash
-RECORDS_DATA_DIR=../records-data/Games
+RECORDS_DATA_DIR=/srv/records/Games
 ```
+
+Relative paths resolve against the working directory.
 
 For a production-style run:
 
@@ -45,6 +47,12 @@ address and port.
   pushes it. **Reset JSON** discards uncommitted changes and restores the data
   from local `main`. Without them, both actions report that GitHub integration
   is not configured.
+- **History.** **History** scrubs the committed versions of
+  `games-ranked.json` and lists the titles that changed between them. It reads
+  the data directory's Git log, so it works without the GitHub App. The newest
+  point is your working copy when it differs from the last commit. The timeline
+  stops before the first commit that no longer validates against the current
+  data format, and reads at most 500 versions.
 - **Now.** The home view shows games in progress, the next five backlog titles
   and the five most recently finished games.
 - **Library.** One index with All, Playing, Backlog, Completed and Abandoned
@@ -95,7 +103,7 @@ is `schema/games-ranked.schema.json`.
 | `HOST`                        | Bind address. Defaults to `127.0.0.1`.                                                               |
 | `PORT`                        | Port. Defaults to `3001`.                                                                            |
 | `RECORDS_APP_ROOT`            | Application checkout. Defaults to the working directory.                                             |
-| `RECORDS_DATA_DIR`            | Directory holding the JSON files. Defaults to `Games` in the application checkout.                   |
+| `RECORDS_DATA_DIR`            | Directory holding the JSON files. Defaults to `records-data/Games` beside the application checkout.  |
 | `RECORDS_DATA_REPO_ROOT`      | Git checkout that contains the data directory. Defaults to its parent.                               |
 | `RECORDS_SCHEMA_PATH`         | Schema file. Defaults to `schema/games-ranked.schema.json`.                                          |
 | `RECORDS_USERNAME`            | Sign-in username.                                                                                    |
@@ -118,6 +126,8 @@ automatic updates and maintenance.
 - When the data directory is a Git checkout, its `main` is authoritative.
   Uncommitted JSON can be discarded when an origin update is applied. This is
   intentional for this single-user setup.
+- The default data directory sits beside the application checkout rather than
+  inside it, so the application repository never holds game data.
 - Records is single-user and does not manage multiple accounts.
 - GitHub integration is optional. Without it the server runs from local files
   only, and the Git actions report that they are not configured.

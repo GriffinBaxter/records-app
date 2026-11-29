@@ -16,6 +16,7 @@
     "server/auth.ts",
     "server/env.ts",
     "server/git.ts",
+    "server/history.ts",
     "server/operation-lock.ts",
     "server/paths.ts",
     "server/storage.ts",

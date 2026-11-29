@@ -4,6 +4,7 @@ import type {
   RecordsResponse,
   SaveRecordsResponse,
 } from "../shared/types";
+import type { HistoryResponse } from "../shared/history";
 import { ApiError, throwApiResponseError } from "./api-response";
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -137,6 +138,13 @@ export interface GitStatus {
 
 export function loadGitStatus(): Promise<GitStatus> {
   return request<GitStatus>("/api/git/status");
+}
+
+export function loadHistory(records: GameData): Promise<HistoryResponse> {
+  return request<HistoryResponse>("/api/history", {
+    method: "POST",
+    body: JSON.stringify({ records }),
+  });
 }
 
 export function loadJsonDiff(): Promise<{ diff: string }> {
