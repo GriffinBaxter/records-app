@@ -5,6 +5,14 @@ playing and what is next, ranks completed titles and keeps a backlog. Records
 reads and writes JSON files in a data directory, so the data is yours to version
 and edit.
 
+## Screenshots
+
+![The Now view showing games in progress, the backlog queue and recently finished titles](docs/screenshots/now.png)
+
+![The library index with completed ranks and the detail panel open](docs/screenshots/library.png)
+
+![The statistics view with library totals and completion pace](docs/screenshots/stats.png)
+
 ## Run locally
 
 Requires Node 24 or later.
