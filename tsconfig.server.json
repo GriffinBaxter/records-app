@@ -14,8 +14,10 @@
     "server/index.ts",
     "server/app.ts",
     "server/auth.ts",
+    "server/env.ts",
     "server/git.ts",
     "server/operation-lock.ts",
+    "server/paths.ts",
     "server/storage.ts",
     "server/validation.ts",
     "shared"

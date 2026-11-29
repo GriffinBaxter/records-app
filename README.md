@@ -1,8 +1,9 @@
 # Records
 
 A single-user game library. Records tracks what you have played, what you are
-playing and what is next, ranks completed titles and keeps a backlog. Data lives
-in JSON files in the repository, so it is yours to version and edit.
+playing and what is next, ranks completed titles and keeps a backlog. Records
+reads and writes JSON files in a data directory, so the data is yours to version
+and edit.
 
 ## Run locally
 
@@ -13,8 +14,15 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. The API runs alongside the development server and
-writes changes straight to the JSON files in `Games`.
+Open http://127.0.0.1:5173. The API runs alongside the development server.
+
+The data directory defaults to `Games` in the working directory, and Records
+creates it with empty files on first run. To use a directory elsewhere, set
+`RECORDS_DATA_DIR`, for example in a `.env` file:
+
+```bash
+RECORDS_DATA_DIR=../records-data/Games
+```
 
 For a production-style run:
 
@@ -32,9 +40,11 @@ address and port.
   saving, saved or could not be saved.
 - **Conflict handling.** If another device changes the data while you are
   editing, Records offers to load the latest data or keep your changes.
-- **GitHub.** **Commit data** reviews the JSON diff and commits and pushes it.
-  **Reset JSON** discards uncommitted changes and restores the data from local
-  `main`.
+- **GitHub.** When the GitHub App variables are set and the data directory is
+  inside a Git repository, **Commit data** reviews the JSON diff and commits and
+  pushes it. **Reset JSON** discards uncommitted changes and restores the data
+  from local `main`. Without them, both actions report that GitHub integration
+  is not configured.
 - **Now.** The home view shows games in progress, the next five backlog titles
   and the five most recently finished games.
 - **Library.** One index with All, Playing, Backlog, Completed and Abandoned
@@ -60,7 +70,9 @@ address and port.
 
 ## Data files
 
-`Games/games-ranked.json` holds a `games` array. Each entry is a title with:
+The data directory holds `games-ranked.json` and `game-options.json`.
+
+`games-ranked.json` holds a `games` array. Each entry is a title with:
 
 - a unique `name`
 - an optional `rating` and a `backlog` item
@@ -73,8 +85,28 @@ stored per title, so every completed title and backlog item needs its matching
 rank. The `games` array order does not matter.
 
 Platform and acquisition keys are stored on playthroughs and backlog items.
-Their display labels live in `Games/game-options.json`. The schema for the game
-data is `Games/games-ranked.schema.json`.
+Their display labels live in `game-options.json`. The schema for the game data
+is `schema/games-ranked.schema.json`.
+
+## Configuration
+
+| Variable                      | Purpose                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `HOST`                        | Bind address. Defaults to `127.0.0.1`.                                                               |
+| `PORT`                        | Port. Defaults to `3001`.                                                                            |
+| `RECORDS_APP_ROOT`            | Application checkout. Defaults to the working directory.                                             |
+| `RECORDS_DATA_DIR`            | Directory holding the JSON files. Defaults to `Games` in the application checkout.                   |
+| `RECORDS_DATA_REPO_ROOT`      | Git checkout that contains the data directory. Defaults to its parent.                               |
+| `RECORDS_SCHEMA_PATH`         | Schema file. Defaults to `schema/games-ranked.schema.json`.                                          |
+| `RECORDS_USERNAME`            | Sign-in username.                                                                                    |
+| `RECORDS_PASSWORD_HASH`       | Hash from `npm run hash-password`.                                                                   |
+| `GITHUB_APP_ID`               | GitHub App ID, set with the two variables below.                                                     |
+| `GITHUB_APP_INSTALLATION_ID`  | GitHub App installation ID.                                                                          |
+| `GITHUB_APP_PRIVATE_KEY_PATH` | Path to the App's private key.                                                                       |
+| `RECORDS_GIT_AUTHOR_NAME`     | Commit author name. Defaults to `Records App`.                                                       |
+| `RECORDS_GIT_AUTHOR_EMAIL`    | Commit author email.                                                                                 |
+| `RECORDS_APP_UPDATE`          | Set to `1` to pull and rebuild the application from `origin/main`.                                   |
+| `RECORDS_APP_GIT_AUTH`        | Set to `app` to authenticate the application checkout with the GitHub App, for a private repository. |
 
 ## Hosting
 
@@ -83,9 +115,12 @@ automatic updates and maintenance.
 
 ## Design decisions
 
-- GitHub `main` is authoritative. Uncommitted JSON can be discarded when an
-  origin update is applied. This is intentional for this single-user setup.
+- When the data directory is a Git checkout, its `main` is authoritative.
+  Uncommitted JSON can be discarded when an origin update is applied. This is
+  intentional for this single-user setup.
 - Records is single-user and does not manage multiple accounts.
+- GitHub integration is optional. Without it the server runs from local files
+  only, and the Git actions report that they are not configured.
 - Sign-in uses a signed cookie keyed from the password hash, so sessions survive
   restarts. Signing out clears the browser's cookie only. Changing the password
   ends every session, which is the way to revoke access on another device.
@@ -98,7 +133,7 @@ automatic updates and maintenance.
 | Command                | What it does                                       |
 | ---------------------- | -------------------------------------------------- |
 | `npm test`             | Server, storage, validation, API and library tests |
-| `npm run validate`     | Validates the game data against its schema         |
+| `npm run validate`     | Validates the fixture data against its schema      |
 | `npm run format:check` | Checks formatting                                  |
 | `npm run build`        | Type-checks the server and builds the web app      |
 

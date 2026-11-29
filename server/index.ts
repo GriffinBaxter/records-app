@@ -1,45 +1,46 @@
+import "./env.js";
 import { execFile, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { createApp } from "./app.js";
 import {
-  isAuthenticationConfigured,
   validateAuthenticationConfiguration,
   validateHostedBinding,
 } from "./auth.js";
 import {
-  applyOriginUpdate,
+  applyAppUpdate,
+  applyDataUpdate,
   isGitHubAppConfigured,
-  rollbackOriginUpdate,
+  rollbackAppUpdate,
   validateGitHubAppConfiguration,
 } from "./git.js";
 import { withRepositoryLock } from "./operation-lock.js";
+import { appRoot } from "./paths.js";
+import { ensureDataFiles } from "./storage.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const host = process.env.HOST ?? "127.0.0.1";
 const execFileAsync = promisify(execFile);
+const autoUpdateApp = process.env.RECORDS_APP_UPDATE === "1";
 
 validateAuthenticationConfiguration();
 validateHostedBinding(host);
-validateGitHubAppConfiguration(isAuthenticationConfigured());
+validateGitHubAppConfiguration();
 
 const app = createApp({ host });
 
-let updateCheckRunning = false;
+let appUpdateRunning = false;
+let dataUpdateRunning = false;
 
-async function checkForOriginUpdates(): Promise<void> {
-  if (updateCheckRunning) {
+async function checkForAppUpdates(): Promise<void> {
+  if (appUpdateRunning) {
     return;
   }
-  updateCheckRunning = true;
+  appUpdateRunning = true;
   try {
     await withRepositoryLock(async () => {
-      const update = await applyOriginUpdate();
+      const update = await applyAppUpdate();
       if (!update.updated) {
-        return;
-      }
-      if (!update.applicationChanged) {
-        console.log("Pulled JSON updates from origin/main.");
         return;
       }
 
@@ -47,18 +48,18 @@ async function checkForOriginUpdates(): Promise<void> {
       const npm = process.platform === "win32" ? "npm.cmd" : "npm";
       try {
         await execFileAsync(npm, ["ci"], {
-          cwd: process.cwd(),
+          cwd: appRoot,
           encoding: "utf8",
           maxBuffer: 10 * 1024 * 1024,
         });
         await execFileAsync(npm, ["run", "build"], {
-          cwd: process.cwd(),
+          cwd: appRoot,
           encoding: "utf8",
           maxBuffer: 10 * 1024 * 1024,
         });
       } catch (buildError) {
         if (update.previousHead) {
-          await rollbackOriginUpdate(update.previousHead);
+          await rollbackAppUpdate(update.previousHead);
         }
         throw buildError;
       }
@@ -66,9 +67,9 @@ async function checkForOriginUpdates(): Promise<void> {
       setTimeout(() => {
         const replacement = spawn(
           process.execPath,
-          [resolve(process.cwd(), "dist-server", "server", "index.js")],
+          [resolve(appRoot, "dist-server", "server", "index.js")],
           {
-            cwd: process.cwd(),
+            cwd: appRoot,
             env: process.env,
             detached: true,
             stdio: "ignore",
@@ -82,20 +83,65 @@ async function checkForOriginUpdates(): Promise<void> {
   } catch (error) {
     console.error(
       error instanceof Error
-        ? `GitHub update check failed: ${error.message}`
-        : "GitHub update check failed.",
+        ? `Application update check failed: ${error.message}`
+        : "Application update check failed.",
     );
   } finally {
-    updateCheckRunning = false;
+    appUpdateRunning = false;
   }
 }
 
-app.listen(port, host, () => {
-  console.log(`Records API listening at http://${host}:${port}`);
-  void checkForOriginUpdates();
-});
+async function checkForDataUpdates(): Promise<void> {
+  if (dataUpdateRunning) {
+    return;
+  }
+  dataUpdateRunning = true;
+  try {
+    await withRepositoryLock(async () => {
+      const update = await applyDataUpdate();
+      if (!update.updated) {
+        return;
+      }
+      console.log(
+        `Pulled data updates from origin/main: ${update.changedFiles.join(", ")}`,
+      );
+    });
+  } catch (error) {
+    console.error(
+      error instanceof Error
+        ? `Data update check failed: ${error.message}`
+        : "Data update check failed.",
+    );
+  } finally {
+    dataUpdateRunning = false;
+  }
+}
+
+ensureDataFiles()
+  .then(() => {
+    app.listen(port, host, () => {
+      console.log(`Records API listening at http://${host}:${port}`);
+      if (isGitHubAppConfigured()) {
+        void checkForDataUpdates();
+      }
+      if (autoUpdateApp) {
+        void checkForAppUpdates();
+      }
+    });
+  })
+  .catch((error: unknown) => {
+    console.error(
+      error instanceof Error
+        ? `Records could not prepare its data directory: ${error.message}`
+        : "Records could not prepare its data directory.",
+    );
+    process.exit(1);
+  });
 
 const UPDATE_INTERVAL_MS = 2 * 60 * 1000;
 if (isGitHubAppConfigured()) {
-  setInterval(() => void checkForOriginUpdates(), UPDATE_INTERVAL_MS).unref();
+  setInterval(() => void checkForDataUpdates(), UPDATE_INTERVAL_MS).unref();
+}
+if (autoUpdateApp) {
+  setInterval(() => void checkForAppUpdates(), UPDATE_INTERVAL_MS).unref();
 }

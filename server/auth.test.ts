@@ -7,6 +7,7 @@ import {
   isLoginThrottled,
   recordLoginFailure,
   resetLoginThrottle,
+  validateHostedBinding,
   verifySessionToken,
 } from "./auth.js";
 
@@ -15,6 +16,7 @@ const PASSWORD_HASH =
 const OTHER_PASSWORD_HASH = "scrypt$0102$0304";
 
 afterEach(() => {
+  delete process.env.RECORDS_USERNAME;
   delete process.env.RECORDS_PASSWORD_HASH;
   resetLoginThrottle();
 });
@@ -95,6 +97,20 @@ test("rejects a session token signed with another password hash", () => {
   const token = createSessionToken(now);
   process.env.RECORDS_PASSWORD_HASH = OTHER_PASSWORD_HASH;
   assert.equal(verifySessionToken(token, now), false);
+});
+
+test("allows LAN hosting without a GitHub App", () => {
+  process.env.RECORDS_USERNAME = "records-user";
+  process.env.RECORDS_PASSWORD_HASH = PASSWORD_HASH;
+
+  assert.doesNotThrow(() => validateHostedBinding("0.0.0.0"));
+});
+
+test("rejects LAN hosting without sign-in credentials", () => {
+  delete process.env.RECORDS_USERNAME;
+  delete process.env.RECORDS_PASSWORD_HASH;
+
+  assert.throws(() => validateHostedBinding("0.0.0.0"), /requires sign-in/);
 });
 
 test("locks a client out after five failures within the window", () => {

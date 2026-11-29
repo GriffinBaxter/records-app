@@ -1,14 +1,26 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { GameData, OptionsCatalog } from "../shared/types.js";
+import { dataDirectory } from "./paths.js";
 import { isOptionsCatalog } from "./validation.js";
 
-const dataDirectory = process.env.RECORDS_DATA_DIR
-  ? resolve(process.env.RECORDS_DATA_DIR)
-  : resolve(process.cwd(), "Games");
 const gamesPath = resolve(dataDirectory, "games-ranked.json");
 const optionsPath = resolve(dataDirectory, "game-options.json");
+
+const EMPTY_GAMES: GameData = { games: [] };
+const EMPTY_OPTIONS: OptionsCatalog = { platforms: [], acquisitions: [] };
+
+export async function ensureDataFiles(): Promise<void> {
+  await mkdir(dataDirectory, { recursive: true });
+  if (!existsSync(gamesPath)) {
+    await writeJsonAtomically(gamesPath, EMPTY_GAMES);
+  }
+  if (!existsSync(optionsPath)) {
+    await writeJsonAtomically(optionsPath, EMPTY_OPTIONS);
+  }
+}
 
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8")) as unknown;
@@ -86,9 +98,7 @@ export async function readGamesFile(): Promise<GamesFile> {
 export async function readOptions(): Promise<OptionsCatalog> {
   const value = await readJson(optionsPath);
   if (!isOptionsCatalog(value)) {
-    throw new Error(
-      "Games/game-options.json contains an invalid options catalog.",
-    );
+    throw new Error("game-options.json contains an invalid options catalog.");
   }
   return value;
 }

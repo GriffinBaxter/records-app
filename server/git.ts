@@ -1,13 +1,20 @@
 import { execFile } from "node:child_process";
 import { createSign } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { appRoot, dataDirectory, dataRepoRoot } from "./paths.js";
 
 const execFileAsync = promisify(execFile);
-const repoRoot = process.env.RECORDS_REPO_ROOT
-  ? resolve(process.env.RECORDS_REPO_ROOT)
-  : process.cwd();
+
+function toGitPath(path: string): string {
+  return path.split("\\").join("/");
+}
+
+const gamesPath = resolve(dataDirectory, "games-ranked.json");
+const optionsPath = resolve(dataDirectory, "game-options.json");
+const gamesRelative = toGitPath(relative(dataRepoRoot, gamesPath));
+const optionsRelative = toGitPath(relative(dataRepoRoot, optionsPath));
 
 export type GitStatus = {
   gitConfigured: boolean;
@@ -31,7 +38,7 @@ export function isGitHubAppConfigured(): boolean {
   );
 }
 
-export function validateGitHubAppConfiguration(required: boolean): void {
+export function validateGitHubAppConfiguration(): void {
   const appIdConfigured = Boolean(process.env.GITHUB_APP_ID);
   const installationConfigured = Boolean(
     process.env.GITHUB_APP_INSTALLATION_ID,
@@ -47,19 +54,14 @@ export function validateGitHubAppConfiguration(required: boolean): void {
       "GitHub App configuration is incomplete. Set GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID, and GITHUB_APP_PRIVATE_KEY_PATH.",
     );
   }
-  if (required && configuredCount === 0) {
-    throw new Error(
-      "GitHub App configuration is required when authentication is enabled. Set GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID, and GITHUB_APP_PRIVATE_KEY_PATH.",
-    );
-  }
 }
 
-async function git(...args: string[]): Promise<string> {
+async function gitAt(root: string, ...args: string[]): Promise<string> {
   const result = await execFileAsync(
     "git",
-    ["-c", `safe.directory=${repoRoot}`, ...args],
+    ["-c", `safe.directory=${root}`, ...args],
     {
-      cwd: repoRoot,
+      cwd: root,
       encoding: "utf8",
       maxBuffer: 10 * 1024 * 1024,
     },
@@ -67,11 +69,26 @@ async function git(...args: string[]): Promise<string> {
   return result.stdout.trimEnd();
 }
 
-async function tryGit(...args: string[]): Promise<string | null> {
+async function tryGitAt(
+  root: string,
+  ...args: string[]
+): Promise<string | null> {
   try {
-    return await git(...args);
+    return await gitAt(root, ...args);
   } catch {
     return null;
+  }
+}
+
+async function isWorkTree(root: string): Promise<boolean> {
+  return (
+    (await tryGitAt(root, "rev-parse", "--is-inside-work-tree")) === "true"
+  );
+}
+
+async function requireWorkTree(root: string, label: string): Promise<void> {
+  if (!(await isWorkTree(root))) {
+    throw new Error(`${label} is not inside a Git repository.`);
   }
 }
 
@@ -84,12 +101,12 @@ export function parseGitStatus(output: string): string[] {
 }
 
 async function getDirtyFilePaths(): Promise<string[]> {
-  return parseGitStatus(await git("status", "--porcelain"));
+  return parseGitStatus(await gitAt(dataRepoRoot, "status", "--porcelain"));
 }
 
 export async function getGitStatus(): Promise<GitStatus> {
   const githubConfigured = isGitHubAppConfigured();
-  if ((await tryGit("rev-parse", "--is-inside-work-tree")) !== "true") {
+  if (!(await isWorkTree(dataRepoRoot))) {
     return {
       gitConfigured: false,
       githubConfigured,
@@ -105,9 +122,10 @@ export async function getGitStatus(): Promise<GitStatus> {
     };
   }
 
-  const branch = await git("branch", "--show-current");
-  const head = await git("rev-parse", "HEAD");
-  const originHead = await tryGit(
+  const branch = await gitAt(dataRepoRoot, "branch", "--show-current");
+  const head = await gitAt(dataRepoRoot, "rev-parse", "HEAD");
+  const originHead = await tryGitAt(
+    dataRepoRoot,
     "rev-parse",
     "--verify",
     "--quiet",
@@ -116,18 +134,19 @@ export async function getGitStatus(): Promise<GitStatus> {
 
   const dirtyFiles = await getDirtyFilePaths();
   const dirtyJson = dirtyFiles.some(
-    (file) =>
-      file === "Games/games-ranked.json" || file === "Games/game-options.json",
+    (file) => file === gamesRelative || file === optionsRelative,
   );
   let behind = false;
   let ahead = false;
   if (originHead) {
-    const aheadCount = await tryGit(
+    const aheadCount = await tryGitAt(
+      dataRepoRoot,
       "rev-list",
       "--count",
       `${originHead}..${head}`,
     );
-    const behindCount = await tryGit(
+    const behindCount = await tryGitAt(
+      dataRepoRoot,
       "rev-list",
       "--count",
       `${head}..${originHead}`,
@@ -210,83 +229,112 @@ export function createGithubTokenHttpAuthHeader(token: string): string {
   return `AUTHORIZATION: basic ${credentials}`;
 }
 
-async function gitWithGithubToken(args: string[]): Promise<string> {
+async function gitWithGithubToken(
+  root: string,
+  args: string[],
+): Promise<string> {
   const token = await githubAppInstallationToken();
-  return git(
+  return gitAt(
+    root,
     "-c",
     `http.extraheader=${createGithubTokenHttpAuthHeader(token)}`,
     ...args,
   );
 }
 
-export async function fetchOrigin(): Promise<void> {
-  await gitWithGithubToken(["fetch", "--prune", "origin", "main"]);
+async function fetchOrigin(root: string, useToken: boolean): Promise<void> {
+  const args = ["fetch", "--prune", "origin", "main"];
+  if (useToken) {
+    await gitWithGithubToken(root, args);
+    return;
+  }
+  await gitAt(root, ...args);
 }
 
-export async function restoreJsonFromLocalMain(): Promise<void> {
-  await git(
-    "restore",
-    "--source=main",
-    "--worktree",
-    "Games/games-ranked.json",
-    "Games/game-options.json",
-  );
+async function pullOrigin(root: string, useToken: boolean): Promise<void> {
+  const args = ["pull", "--ff-only", "origin", "main"];
+  if (useToken) {
+    await gitWithGithubToken(root, args);
+    return;
+  }
+  await gitAt(root, ...args);
 }
 
-export async function applyOriginUpdate(): Promise<{
+export async function applyDataUpdate(): Promise<{
   updated: boolean;
-  applicationChanged: boolean;
   changedFiles: string[];
-  previousHead: string | null;
 }> {
   if (!isGitHubAppConfigured()) {
-    return {
-      updated: false,
-      applicationChanged: false,
-      changedFiles: [],
-      previousHead: null,
-    };
+    return { updated: false, changedFiles: [] };
   }
-  await fetchOrigin();
+  if (!(await isWorkTree(dataRepoRoot))) {
+    return { updated: false, changedFiles: [] };
+  }
+  await fetchOrigin(dataRepoRoot, true);
   const status = await getGitStatus();
   if (!status.updateAvailable) {
-    return {
-      updated: false,
-      applicationChanged: false,
-      changedFiles: [],
-      previousHead: null,
-    };
+    return { updated: false, changedFiles: [] };
   }
 
-  const changedFiles = await git(
-    "diff",
-    "--name-only",
-    "HEAD",
-    "origin/main",
-  ).then(splitLines);
-  const previousHead = await git("rev-parse", "HEAD");
-
-  await git("restore", "--source=HEAD", "--worktree", "--", ".");
-  await gitWithGithubToken(["pull", "--ff-only", "origin", "main"]);
-  await git(
+  const changedFiles = splitLines(
+    await gitAt(dataRepoRoot, "diff", "--name-only", "HEAD", "origin/main"),
+  );
+  await gitAt(
+    dataRepoRoot,
     "restore",
-    "--source=origin/main",
+    "--source=HEAD",
     "--worktree",
-    "Games/games-ranked.json",
-    "Games/game-options.json",
+    "--",
+    ".",
   );
-
-  const applicationChanged = changedFiles.some(
-    (file) => !file.startsWith("Games/"),
-  );
-  return { updated: true, applicationChanged, changedFiles, previousHead };
+  await pullOrigin(dataRepoRoot, true);
+  return { updated: true, changedFiles };
 }
 
-export async function rollbackOriginUpdate(
-  previousHead: string,
-): Promise<void> {
-  await git("update-ref", "HEAD", previousHead);
-  await git(
+export async function applyAppUpdate(): Promise<{
+  updated: boolean;
+  previousHead: string | null;
+  changedFiles: string[];
+}> {
+  if (!(await isWorkTree(appRoot))) {
+    return { updated: false, previousHead: null, changedFiles: [] };
+  }
+  const useToken = process.env.RECORDS_APP_GIT_AUTH === "app";
+  await fetchOrigin(appRoot, useToken);
+  const originHead = await tryGitAt(
+    appRoot,
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "refs/remotes/origin/main",
+  );
+  if (!originHead) {
+    return { updated: false, previousHead: null, changedFiles: [] };
+  }
+
+  const head = await gitAt(appRoot, "rev-parse", "HEAD");
+  const behind = await tryGitAt(
+    appRoot,
+    "rev-list",
+    "--count",
+    `${head}..${originHead}`,
+  );
+  if (behind === null || behind === "0") {
+    return { updated: false, previousHead: null, changedFiles: [] };
+  }
+
+  const changedFiles = splitLines(
+    await gitAt(appRoot, "diff", "--name-only", "HEAD", "origin/main"),
+  );
+  await gitAt(appRoot, "restore", "--source=HEAD", "--worktree", "--", ".");
+  await pullOrigin(appRoot, useToken);
+  return { updated: true, previousHead: head, changedFiles };
+}
+
+export async function rollbackAppUpdate(previousHead: string): Promise<void> {
+  await gitAt(appRoot, "update-ref", "HEAD", previousHead);
+  await gitAt(
+    appRoot,
     "restore",
     "--source",
     previousHead,
@@ -297,13 +345,23 @@ export async function rollbackOriginUpdate(
   );
 }
 
-export async function getJsonDiff(): Promise<string> {
-  return git(
-    "diff",
-    "--",
-    "Games/games-ranked.json",
-    "Games/game-options.json",
+export async function restoreJsonFromLocalMain(): Promise<void> {
+  await requireWorkTree(dataRepoRoot, "The data directory");
+  await gitAt(
+    dataRepoRoot,
+    "restore",
+    "--source=main",
+    "--worktree",
+    gamesRelative,
+    optionsRelative,
   );
+}
+
+export async function getJsonDiff(): Promise<string> {
+  if (!(await isWorkTree(dataRepoRoot))) {
+    return "";
+  }
+  return gitAt(dataRepoRoot, "diff", "--", gamesRelative, optionsRelative);
 }
 
 export async function commitAndPushJson(): Promise<{
@@ -313,7 +371,8 @@ export async function commitAndPushJson(): Promise<{
   if (!isGitHubAppConfigured()) {
     throw new Error("GitHub App integration is not configured.");
   }
-  await fetchOrigin();
+  await requireWorkTree(dataRepoRoot, "The data directory");
+  await fetchOrigin(dataRepoRoot, true);
   const status = await getGitStatus();
   if (status.ahead) {
     throw new Error("Local Git state is ahead of origin/main.");
@@ -327,8 +386,7 @@ export async function commitAndPushJson(): Promise<{
     throw new Error("There are no JSON changes to commit.");
   }
   const unexpected = status.dirtyFiles.filter(
-    (file) =>
-      file !== "Games/games-ranked.json" && file !== "Games/game-options.json",
+    (file) => file !== gamesRelative && file !== optionsRelative,
   );
   if (unexpected.length > 0) {
     throw new Error(
@@ -336,15 +394,16 @@ export async function commitAndPushJson(): Promise<{
     );
   }
 
-  const previousHead = await git("rev-parse", "HEAD");
-  await git("add", "--", "Games/games-ranked.json", "Games/game-options.json");
+  const previousHead = await gitAt(dataRepoRoot, "rev-parse", "HEAD");
+  await gitAt(dataRepoRoot, "add", "--", gamesRelative, optionsRelative);
   const timestamp = new Date().toISOString();
   const message = `Update Records data (${timestamp})`;
   const authorName = process.env.RECORDS_GIT_AUTHOR_NAME ?? "Records App";
   const authorEmail =
     process.env.RECORDS_GIT_AUTHOR_EMAIL ??
     "records-app[bot]@users.noreply.github.com";
-  await git(
+  await gitAt(
+    dataRepoRoot,
     "-c",
     `user.name=${authorName}`,
     "-c",
@@ -354,16 +413,12 @@ export async function commitAndPushJson(): Promise<{
     message,
   );
   try {
-    await gitWithGithubToken(["push", "origin", "HEAD:main"]);
+    await gitWithGithubToken(dataRepoRoot, ["push", "origin", "HEAD:main"]);
   } catch (error) {
-    await git("reset", "--soft", previousHead);
-    await git("reset");
+    await gitAt(dataRepoRoot, "reset", "--soft", previousHead);
+    await gitAt(dataRepoRoot, "reset");
     throw error;
   }
-  const sha = await git("rev-parse", "HEAD");
+  const sha = await gitAt(dataRepoRoot, "rev-parse", "HEAD");
   return { sha, message };
-}
-
-export function changedAppFilesComparedToOrigin(): Promise<string[]> {
-  return git("diff", "--name-only", "HEAD", "origin/main").then(splitLines);
 }

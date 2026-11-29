@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "node dist-server/server/index.js",
     "test": "tsx --test \"server/**/*.test.ts\" \"src/**/*.test.ts\"",
-    "validate": "ajv validate --spec=draft2020 -s Games/games-ranked.schema.json -d Games/games-ranked.json",
+    "validate": "ajv validate --spec=draft2020 -s schema/games-ranked.schema.json -d fixtures/games-ranked.json",
     "hash-password": "node scripts/hash-password.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

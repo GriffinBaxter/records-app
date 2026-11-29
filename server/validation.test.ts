@@ -6,13 +6,13 @@ import type { GameData, OptionsCatalog } from "../shared/types.js";
 import { isValidDateValue } from "../shared/dates.js";
 import { isOptionsCatalog, validateGameData } from "./validation.js";
 
-const gamesPath = resolve(process.cwd(), "Games", "games-ranked.json");
-const optionsPath = resolve(process.cwd(), "Games", "game-options.json");
+const gamesPath = resolve(process.cwd(), "fixtures", "games-ranked.json");
+const optionsPath = resolve(process.cwd(), "fixtures", "game-options.json");
 const sourceGames: GameData = JSON.parse(readFileSync(gamesPath, "utf8"));
 const parsedOptions: unknown = JSON.parse(readFileSync(optionsPath, "utf8"));
 
 if (!isOptionsCatalog(parsedOptions)) {
-  throw new Error("The checked-in options catalog is invalid.");
+  throw new Error("The fixture options catalog is invalid.");
 }
 
 const options: OptionsCatalog = parsedOptions;
@@ -31,7 +31,7 @@ function validData(): GameData {
   return structuredClone(result.data);
 }
 
-test("checked-in game data validates and preserves the migrated library", () => {
+test("fixture game data validates and preserves the library", () => {
   const result = validateGameData(sourceGames, options);
   assert.deepEqual(result.errors, []);
   assert.ok(result.data);

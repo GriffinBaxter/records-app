@@ -1,0 +1,12 @@
+{
+  "platforms": [
+    { "key": "pc", "label": "PC" },
+    { "key": "switch", "label": "Switch" },
+    { "key": "ps5", "label": "PS5" }
+  ],
+  "acquisitions": [
+    { "key": "steam", "label": "Steam" },
+    { "key": "eshop", "label": "eShop" },
+    { "key": "physical", "label": "Physical" }
+  ]
+}

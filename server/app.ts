@@ -22,6 +22,7 @@ import {
   restoreJsonFromLocalMain,
 } from "./git.js";
 import { withRepositoryLock } from "./operation-lock.js";
+import { appRoot } from "./paths.js";
 import {
   readGamesFile,
   readOptions,
@@ -41,7 +42,7 @@ export interface AppOptions {
 
 export function createApp({
   host,
-  distPath = resolve(process.cwd(), "dist"),
+  distPath = resolve(appRoot, "dist"),
 }: AppOptions) {
   const app = express();
   const indexPath = resolve(distPath, "index.html");

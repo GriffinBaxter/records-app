@@ -15,7 +15,7 @@ test("backlog ranks map to the named bands", () => {
   assert.equal(bandForRank("backlog", 16)?.key, "interested");
   assert.equal(bandForRank("backlog", 50)?.key, "interested");
   assert.equal(bandForRank("backlog", 51)?.key, "someday");
-  assert.equal(bandForRank("backlog", 217)?.key, "someday");
+  assert.equal(bandForRank("backlog", 260)?.key, "someday");
 });
 
 test("completed ranks map to the named bands", () => {
@@ -26,16 +26,16 @@ test("completed ranks map to the named bands", () => {
   assert.equal(bandForRank("completed", 26)?.key, "next-twenty-five");
   assert.equal(bandForRank("completed", 50)?.key, "next-twenty-five");
   assert.equal(bandForRank("completed", 51)?.key, "the-rest");
-  assert.equal(bandForRank("completed", 116)?.key, "the-rest");
+  assert.equal(bandForRank("completed", 120)?.key, "the-rest");
 });
 
 test("band ranges expand the open-ended final band", () => {
   assert.equal(
-    bandRangeLabel(bandsForSection("backlog")[3], 217),
-    "Ranks 51-217 · the long tail",
+    bandRangeLabel(bandsForSection("backlog")[3], 260),
+    "Ranks 51-260 · the long tail",
   );
   assert.equal(
-    bandRangeLabel(COMPLETED_BANDS[0], 116),
+    bandRangeLabel(COMPLETED_BANDS[0], 120),
     "Ranks 1-10 · the very best",
   );
 });

@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { serializeJson, writeJsonAtomically } from "./storage.js";
 
-test("JSON serialization preserves the checked-in files' formatting", async () => {
+test("JSON serialization preserves the fixture files' formatting", async () => {
   for (const filename of ["games-ranked.json", "game-options.json"]) {
     const source = await readFile(
-      resolve(process.cwd(), "Games", filename),
+      resolve(process.cwd(), "fixtures", filename),
       "utf8",
     );
     const serialized = `${serializeJson(JSON.parse(source))}\n`;

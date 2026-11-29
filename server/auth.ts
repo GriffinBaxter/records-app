@@ -71,16 +71,11 @@ export function validateHostedBinding(host: string): void {
   const required = [
     ["RECORDS_USERNAME", process.env.RECORDS_USERNAME],
     ["RECORDS_PASSWORD_HASH", process.env.RECORDS_PASSWORD_HASH],
-    ["GITHUB_APP_ID", process.env.GITHUB_APP_ID],
-    ["GITHUB_APP_INSTALLATION_ID", process.env.GITHUB_APP_INSTALLATION_ID],
-    ["GITHUB_APP_PRIVATE_KEY_PATH", process.env.GITHUB_APP_PRIVATE_KEY_PATH],
-    ["RECORDS_GIT_AUTHOR_NAME", process.env.RECORDS_GIT_AUTHOR_NAME],
-    ["RECORDS_GIT_AUTHOR_EMAIL", process.env.RECORDS_GIT_AUTHOR_EMAIL],
   ] as const;
   const missing = required.filter(([, value]) => !value).map(([name]) => name);
   if (missing.length > 0) {
     throw new Error(
-      `LAN hosting requires every hosted configuration variable. Missing: ${missing.join(", ")}.`,
+      `Hosting on a non-loopback address requires sign-in. Missing: ${missing.join(", ")}.`,
     );
   }
 }

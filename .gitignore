@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-server/
+.env
+Games/
 .DS_Store
 Thumbs.db
 *.log

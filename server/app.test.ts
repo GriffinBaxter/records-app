@@ -32,13 +32,9 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
 before(async () => {
   tempRoot = await mkdtemp(join(tmpdir(), "records-app-"));
   dataDirectory = join(tempRoot, "Games");
-  await cp(resolve("Games"), dataDirectory, { recursive: true });
+  await cp(resolve("fixtures"), dataDirectory, { recursive: true });
   process.env.RECORDS_DATA_DIR = dataDirectory;
-  process.env.RECORDS_SCHEMA_PATH = resolve(
-    "Games",
-    "games-ranked.schema.json",
-  );
-  process.env.RECORDS_REPO_ROOT = tempRoot;
+  process.env.RECORDS_DATA_REPO_ROOT = tempRoot;
   execFileSync("git", ["init", "-b", "main"], { cwd: tempRoot });
   execFileSync("git", ["add", "Games"], { cwd: tempRoot });
   execFileSync(

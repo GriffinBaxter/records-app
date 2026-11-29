@@ -1009,7 +1009,7 @@ export function useLibraryController() {
   async function handleResetJsonToMain() {
     if (
       !window.confirm(
-        "Restore Games/games-ranked.json and Games/game-options.json from your local main branch? This will discard saved local JSON changes and any unsaved edits in Records.",
+        "Restore the data files from your local main branch? This will discard saved local JSON changes and any unsaved edits in Records.",
       )
     ) {
       return;
@@ -1048,7 +1048,7 @@ export function useLibraryController() {
     try {
       const response = await saveOptions(nextOptions);
       setOptions(response.options);
-      setNotice("Saved catalog to Games/game-options.json.");
+      setNotice("Saved the catalog.");
       await refreshGitStatus();
     } catch (saveError) {
       requireSignIn(saveError);

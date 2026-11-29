@@ -1,0 +1,112 @@
+{
+  "games": [
+    {
+      "name": "Alpha Quest",
+      "rating": 9,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platforms": ["pc"],
+          "acquisitions": ["steam"],
+          "started": "2020-01-10",
+          "completed": "2020-02-02",
+          "notes": "Main story and DLC"
+        }
+      ],
+      "rankings": {
+        "completed": 1
+      }
+    },
+    {
+      "name": "Beta Drift",
+      "rating": 7,
+      "playthroughs": [
+        {
+          "status": "abandoned",
+          "platforms": ["switch"],
+          "acquisitions": ["eshop"],
+          "started": "2021-03-01",
+          "lastPlayed": "2021-04-01"
+        },
+        {
+          "status": "completed",
+          "platforms": ["switch"],
+          "acquisitions": ["eshop"],
+          "started": "2021-05-01",
+          "completed": "2021"
+        }
+      ],
+      "rankings": {
+        "completed": 2
+      }
+    },
+    {
+      "name": "Gamma Yard",
+      "playthroughs": [
+        {
+          "status": "in_progress",
+          "platforms": ["pc"],
+          "acquisitions": ["steam"],
+          "started": "2024-08-01"
+        }
+      ]
+    },
+    {
+      "name": "Delta Keep",
+      "playthroughs": [
+        {
+          "status": "abandoned",
+          "platforms": ["ps5"],
+          "acquisitions": ["physical"],
+          "started": "2022",
+          "lastPlayed": "2022-06-15"
+        }
+      ]
+    },
+    {
+      "name": "Epsilon Run",
+      "playthroughs": [],
+      "rankings": {
+        "backlog": 1
+      },
+      "backlog": {
+        "platforms": ["switch"],
+        "acquisitions": ["physical"],
+        "notes": "Wait for a sale"
+      }
+    },
+    {
+      "name": "Zeta Vale",
+      "playthroughs": [],
+      "rankings": {
+        "backlog": 2
+      },
+      "backlog": {
+        "platforms": ["pc"],
+        "acquisitions": ["steam"]
+      }
+    },
+    {
+      "name": "Eta Bloom",
+      "rating": 8,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platforms": ["ps5"],
+          "acquisitions": ["physical"],
+          "started": "2023-01-01",
+          "completed": "2023-03-01"
+        }
+      ],
+      "rankings": {
+        "completed": 3,
+        "backlog": 3
+      },
+      "backlog": {
+        "platforms": ["ps5"],
+        "acquisitions": ["physical"],
+        "notes": "Replay on a harder setting"
+      }
+    }
+  ]
+}
