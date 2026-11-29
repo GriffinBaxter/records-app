@@ -4,7 +4,9 @@ import type { GameData, Playthrough } from "../shared/types";
 import {
   buildLibraryEntries,
   countFacets,
+  defaultSortFor,
   filtersActive,
+  sortOptionsFor,
 } from "./library-entries";
 
 function run(
@@ -69,16 +71,100 @@ test("facet counts count titles rather than runs", () => {
   });
 });
 
-test("the all facet sorts titles by name and exposes both ranks", () => {
+test("the all facet defaults to recently played and exposes both ranks", () => {
   const entries = buildLibraryEntries(records, "all", noFilters);
   assert.deepEqual(
     entries.map((entry) => entry.game.name),
-    ["Alpha", "Beta", "Delta", "Epsilon", "Gamma"],
+    ["Alpha", "Gamma", "Delta", "Epsilon", "Beta"],
   );
   const epsilon = entries.find((entry) => entry.game.name === "Epsilon");
   assert.equal(epsilon?.backlogRank, 2);
   assert.equal(epsilon?.completedRank, 2);
   assert.equal(epsilon?.status, "backlog");
+});
+
+test("titles can be sorted by name in both directions", () => {
+  assert.deepEqual(
+    buildLibraryEntries(records, "all", noFilters, "title-asc").map(
+      (entry) => entry.game.name,
+    ),
+    ["Alpha", "Beta", "Delta", "Epsilon", "Gamma"],
+  );
+  assert.deepEqual(
+    buildLibraryEntries(records, "all", noFilters, "title-desc").map(
+      (entry) => entry.game.name,
+    ),
+    ["Gamma", "Epsilon", "Delta", "Beta", "Alpha"],
+  );
+});
+
+test("titles can be sorted by rating and finish date", () => {
+  const byRating = buildLibraryEntries(records, "all", noFilters, "rating");
+  assert.equal(byRating[0]?.game.name, "Alpha");
+  assert.deepEqual(
+    byRating.map((entry) => entry.game.name),
+    ["Alpha", "Beta", "Delta", "Epsilon", "Gamma"],
+  );
+  assert.deepEqual(
+    buildLibraryEntries(records, "completed", noFilters, "finished").map(
+      (entry) => entry.game.name,
+    ),
+    ["Alpha", "Epsilon"],
+  );
+});
+
+test("highest rated breaks rating ties with the section rank", () => {
+  const tied: GameData = {
+    games: [
+      {
+        name: "Zulu",
+        rating: 8,
+        playthroughs: [run("completed")],
+        rankings: { completed: 1 },
+      },
+      {
+        name: "Alpha",
+        rating: 8,
+        playthroughs: [run("completed")],
+        rankings: { completed: 2 },
+      },
+      {
+        name: "Mike",
+        rating: 8,
+        playthroughs: [run("completed")],
+        rankings: { completed: 3 },
+      },
+      {
+        name: "Delta",
+        rating: 7,
+        playthroughs: [run("completed")],
+        rankings: { completed: 4 },
+      },
+    ],
+  };
+  const expected = ["Zulu", "Alpha", "Mike", "Delta"];
+  assert.deepEqual(
+    buildLibraryEntries(tied, "completed", noFilters, "rating").map(
+      (entry) => entry.game.name,
+    ),
+    expected,
+  );
+  assert.deepEqual(
+    buildLibraryEntries(tied, "all", noFilters, "rating").map(
+      (entry) => entry.game.name,
+    ),
+    expected,
+  );
+});
+
+test("each facet offers a sensible default sort", () => {
+  assert.equal(defaultSortFor("backlog"), "rank");
+  assert.equal(defaultSortFor("completed"), "rank");
+  assert.equal(defaultSortFor("all"), "recent");
+  assert.ok(
+    sortOptionsFor("completed").some((option) => option.value === "rank"),
+  );
+  assert.ok(!sortOptionsFor("all").some((option) => option.value === "rank"));
 });
 
 test("the backlog facet sorts by rank and includes both ranked titles", () => {

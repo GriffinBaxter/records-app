@@ -17,8 +17,11 @@ import {
 import {
   buildLibraryEntries,
   countFacets,
+  defaultSortFor,
   filtersActive,
+  sortOptionsFor,
   type LibraryEntry,
+  type LibrarySort,
 } from "./library-entries";
 import { dateLabel, ratingStyle } from "./library-utils";
 
@@ -197,17 +200,15 @@ function LibraryRow({
   );
 }
 
-function facetHint(facet: LibraryFacet, count: number): string {
-  if (facet === "backlog" || facet === "completed") {
+function facetHint(
+  facet: LibraryFacet,
+  count: number,
+  sort: LibrarySort,
+): string {
+  if ((facet === "backlog" || facet === "completed") && sort === "rank") {
     return `Ranked 1 to ${count} · click a rank to move`;
   }
-  if (facet === "in_progress") {
-    return "Oldest start first";
-  }
-  if (facet === "abandoned") {
-    return "Most recently played first";
-  }
-  return `${count} games · A to Z`;
+  return `${count} ${count === 1 ? "game" : "games"}`;
 }
 
 function facetEmptyCopy(facet: LibraryFacet): { title: string; body: string } {
@@ -269,6 +270,13 @@ export function LibraryView({
 }: LibraryViewProps) {
   const [openBands, setOpenBands] = useState<Set<string>>(new Set());
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
+  const [sortPreference, setSortPreference] = useState<LibrarySort | null>(
+    null,
+  );
+  const sortOptions = sortOptionsFor(facet);
+  const sort =
+    sortOptions.find((option) => option.value === sortPreference)?.value ??
+    defaultSortFor(facet);
   const filters = useMemo(
     () => ({
       query,
@@ -278,13 +286,13 @@ export function LibraryView({
     [query, platformFilter, acquisitionFilter],
   );
   const entries = useMemo(
-    () => buildLibraryEntries(records, facet, filters),
-    [records, facet, filters],
+    () => buildLibraryEntries(records, facet, filters, sort),
+    [records, facet, filters, sort],
   );
   const counts = useMemo(() => countFacets(records), [records]);
   const activeFilters = filtersActive(filters);
   const section = facet === "backlog" || facet === "completed" ? facet : null;
-  const showBands = section !== null && !activeFilters;
+  const showBands = section !== null && !activeFilters && sort === "rank";
   const facetLabel =
     LIBRARY_FACETS.find((entry) => entry.facet === facet)?.label ?? "Library";
   const selectedEntry =
@@ -464,14 +472,32 @@ export function LibraryView({
       <div className="nx-library-grid">
         <section aria-label={`${facetLabel} games`} className="nx-index">
           <div className="nx-index-head">
-            <h2>{facetLabel}</h2>
-            <span>
-              {activeFilters
-                ? `${entries.length} matching ${
-                    entries.length === 1 ? "game" : "games"
-                  }`
-                : facetHint(facet, entries.length)}
-            </span>
+            <div className="nx-index-heading">
+              <h2>{facetLabel}</h2>
+              <span>
+                {activeFilters
+                  ? `${entries.length} matching ${
+                      entries.length === 1 ? "game" : "games"
+                    }`
+                  : facetHint(facet, entries.length, sort)}
+              </span>
+            </div>
+            <label className="nx-sort">
+              <span>Sort</span>
+              <select
+                aria-label={`Sort ${facetLabel} games`}
+                onChange={(event) =>
+                  setSortPreference(event.target.value as LibrarySort)
+                }
+                value={sort}
+              >
+                {sortOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="nx-index-scroll">
             {entries.length === 0 ? (
@@ -556,7 +582,7 @@ export function LibraryView({
               </div>
             )}
           </div>
-          {activeFilters && section && (
+          {activeFilters && section && sort === "rank" && (
             <p className="nx-filter-hint">
               Clear search or filters to edit ranks.
             </p>

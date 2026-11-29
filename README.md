@@ -38,7 +38,7 @@ address and port.
 - **Now.** The home view shows games in progress, the next five backlog titles
   and the five most recently finished games.
 - **Library.** One index with All, Playing, Backlog, Completed and Abandoned
-  facets, plus search and platform or source filters.
+  facets, plus search, platform or source filters and per-facet sorting.
 - **Rank bands.** Completed and backlog ranks are grouped into named bands,
   such as Next up and Shortlist. Click a rank to move a game, and the ranks
   between shift.

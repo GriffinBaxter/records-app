@@ -22,6 +22,48 @@ const VIEWS: { view: AppView; label: string }[] = [
   { view: "stats", label: "Stats" },
 ];
 
+function NavIcon({ view }: { view: AppView }) {
+  if (view === "now") {
+    return (
+      <svg
+        aria-hidden="true"
+        className="nx-bottom-icon"
+        focusable="false"
+        viewBox="0 0 24 24"
+      >
+        <circle cx="12" cy="12" r="8.5" />
+        <path
+          d="M10.2 8.7l5.1 3.3-5.1 3.3z"
+          fill="currentColor"
+          stroke="none"
+        />
+      </svg>
+    );
+  }
+  if (view === "library") {
+    return (
+      <svg
+        aria-hidden="true"
+        className="nx-bottom-icon"
+        focusable="false"
+        viewBox="0 0 24 24"
+      >
+        <path d="M4.5 7h15M4.5 12h10M4.5 17h6" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      aria-hidden="true"
+      className="nx-bottom-icon"
+      focusable="false"
+      viewBox="0 0 24 24"
+    >
+      <path d="M5.5 19v-6M12 19V5.5M18.5 19v-9" />
+    </svg>
+  );
+}
+
 function App() {
   const controller = useLibraryController();
   const [view, setView] = useState<AppView>("now");
@@ -439,7 +481,7 @@ function App() {
             onClick={() => switchView(entry.view)}
             type="button"
           >
-            <span aria-hidden="true" className="nx-bottom-icon" />
+            <NavIcon view={entry.view} />
             {entry.label}
           </button>
         ))}

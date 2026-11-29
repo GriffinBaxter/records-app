@@ -8,6 +8,51 @@ export interface LibraryFilters {
   acquisition: string;
 }
 
+export type LibrarySort =
+  "rank" | "recent" | "finished" | "rating" | "title-asc" | "title-desc";
+
+export interface LibrarySortOption {
+  value: LibrarySort;
+  label: string;
+}
+
+const TITLE_SORTS: LibrarySortOption[] = [
+  { value: "title-asc", label: "Title A–Z" },
+  { value: "title-desc", label: "Title Z–A" },
+];
+
+export function defaultSortFor(facet: LibraryFacet): LibrarySort {
+  return facet === "backlog" || facet === "completed" ? "rank" : "recent";
+}
+
+export function sortOptionsFor(facet: LibraryFacet): LibrarySortOption[] {
+  if (facet === "backlog") {
+    return [
+      { value: "rank", label: "Rank" },
+      { value: "recent", label: "Recently played" },
+      ...TITLE_SORTS,
+    ];
+  }
+  if (facet === "completed") {
+    return [
+      { value: "rank", label: "Rank" },
+      { value: "finished", label: "Recently finished" },
+      { value: "recent", label: "Recently played" },
+      { value: "rating", label: "Highest rated" },
+      ...TITLE_SORTS,
+    ];
+  }
+  if (facet === "all") {
+    return [
+      { value: "recent", label: "Recently played" },
+      { value: "finished", label: "Recently finished" },
+      { value: "rating", label: "Highest rated" },
+      ...TITLE_SORTS,
+    ];
+  }
+  return [{ value: "recent", label: "Recently played" }, ...TITLE_SORTS];
+}
+
 export interface LibraryRun {
   playthrough: Playthrough;
   index: number;
@@ -71,6 +116,7 @@ export function buildLibraryEntries(
   records: GameData,
   facet: LibraryFacet,
   filters: LibraryFilters,
+  sort: LibrarySort = defaultSortFor(facet),
 ): LibraryEntry[] {
   const query = filters.query.trim().toLowerCase();
   const backlogRanks = rankMap(backlogGames(records.games));
@@ -180,28 +226,81 @@ export function buildLibraryEntries(
   }
 
   entries.sort((left, right) => {
-    if (facet === "completed" || facet === "backlog") {
-      return (left.rank ?? 0) - (right.rank ?? 0);
+    if (sort === "title-asc") {
+      return byTitle(left, right);
     }
-    if (facet === "in_progress") {
+    if (sort === "title-desc") {
+      return byTitle(right, left);
+    }
+    if (sort === "rating") {
+      const ratingOrder = (right.game.rating ?? -1) - (left.game.rating ?? -1);
+      if (ratingOrder !== 0) {
+        return ratingOrder;
+      }
+      if (left.game.rating !== undefined && right.game.rating !== undefined) {
+        return (
+          (left.rank ?? Infinity) - (right.rank ?? Infinity) ||
+          byTitle(left, right)
+        );
+      }
+      return byTitle(left, right);
+    }
+    if (sort === "rank") {
       return (
-        (dateOrder(left.primaryPlaythrough?.playthrough.started) ?? Infinity) -
-          (dateOrder(right.primaryPlaythrough?.playthrough.started) ??
-            Infinity) || left.game.name.localeCompare(right.game.name)
+        (left.rank ?? Infinity) - (right.rank ?? Infinity) ||
+        byTitle(left, right)
       );
     }
-    if (facet === "abandoned") {
-      return (
-        (dateOrder(right.primaryPlaythrough?.playthrough.lastPlayed, "end") ??
-          -Infinity) -
-          (dateOrder(left.primaryPlaythrough?.playthrough.lastPlayed, "end") ??
-            -Infinity) || left.game.name.localeCompare(right.game.name)
-      );
-    }
-    return left.game.name.localeCompare(right.game.name);
+    const kind = sort === "finished" ? "finished" : "recent";
+    return (
+      compareDesc(
+        entryDate(left, facet, kind),
+        entryDate(right, facet, kind),
+      ) || byTitle(left, right)
+    );
   });
 
   return entries;
+}
+
+function byTitle(left: LibraryEntry, right: LibraryEntry): number {
+  return left.game.name.localeCompare(right.game.name);
+}
+
+function compareDesc(left: number, right: number): number {
+  if (left === right) {
+    return 0;
+  }
+  return left > right ? -1 : 1;
+}
+
+function entryDate(
+  entry: LibraryEntry,
+  facet: LibraryFacet,
+  kind: "recent" | "finished",
+): number {
+  if (facet === "all") {
+    return Math.max(
+      -Infinity,
+      ...entry.playthroughs.map((run) => runDate(run.playthrough, kind)),
+    );
+  }
+  const playthrough = entry.primaryPlaythrough?.playthrough;
+  return playthrough ? runDate(playthrough, kind) : -Infinity;
+}
+
+function runDate(
+  playthrough: Playthrough,
+  kind: "recent" | "finished",
+): number {
+  if (kind === "finished") {
+    return dateOrder(playthrough.completed, "end") ?? -Infinity;
+  }
+  return Math.max(
+    dateOrder(playthrough.lastPlayed, "end") ?? -Infinity,
+    dateOrder(playthrough.completed, "end") ?? -Infinity,
+    dateOrder(playthrough.started, "end") ?? -Infinity,
+  );
 }
 
 function rankMap(games: Game[]): Map<string, number> {
