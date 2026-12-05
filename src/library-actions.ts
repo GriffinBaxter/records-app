@@ -1,18 +1,17 @@
+import { newId } from "../shared/ids";
 import type {
   BacklogDetails,
   Game,
+  GameData,
   GameStatus,
   Playthrough,
 } from "../shared/types";
 import {
-  backlogGames,
-  clearGameRank,
   mergeGames,
-  normalizeSectionRanks,
   rankGameAtPosition,
   rankGameAtStart,
   removeBacklogEntry,
-  reorderGamesByRank,
+  removeRank,
   updateGamePlaythroughs,
 } from "./library-utils";
 
@@ -25,11 +24,17 @@ export interface TitleSaveInput {
   backlog?: BacklogDetails;
 }
 
+function hasCompleted(game: Game): boolean {
+  return game.playthroughs.some(
+    (playthrough) => playthrough.status === "completed",
+  );
+}
+
 export function saveTitleToGames(
-  games: Game[],
+  records: GameData,
   input: TitleSaveInput,
-): ActionResult<Game[]> {
-  const duplicate = games.some(
+): ActionResult<GameData> {
+  const duplicate = records.titles.some(
     (game) =>
       game.name.toLowerCase() === input.name.toLowerCase() &&
       game.name !== input.titleName,
@@ -37,31 +42,32 @@ export function saveTitleToGames(
   if (duplicate) {
     return { error: `A game named “${input.name}” already exists.` };
   }
-  if (!games.some((game) => game.name === input.titleName)) {
+  const current = records.titles.find((game) => game.name === input.titleName);
+  if (!current) {
     return { error: "That game could not be found in the current draft." };
   }
 
-  const alreadyInBacklog = games.some(
-    (game) => game.name === input.titleName && game.backlog,
-  );
-  let nextGames = games.map((game) => {
-    if (game.name !== input.titleName) {
-      return game;
-    }
-    const updated: Game = { ...game, name: input.name };
-    delete updated.rating;
-    if (input.rating !== undefined) {
-      updated.rating = input.rating;
-    }
-    if (input.backlog) {
-      updated.backlog = input.backlog;
-    }
-    return updated;
-  });
-  if (input.backlog && !alreadyInBacklog) {
-    nextGames = rankGameAtStart(nextGames, input.name, "backlog");
+  let next: GameData = {
+    ...records,
+    titles: records.titles.map((game) => {
+      if (game.name !== input.titleName) {
+        return game;
+      }
+      const updated: Game = { ...game, name: input.name };
+      delete updated.rating;
+      if (input.rating !== undefined) {
+        updated.rating = input.rating;
+      }
+      if (input.backlog) {
+        updated.backlog = input.backlog;
+      }
+      return updated;
+    }),
+  };
+  if (input.backlog && !current.backlog && current.id) {
+    next = rankGameAtStart(next, current.id, "backlog");
   }
-  return { data: nextGames };
+  return { data: next };
 }
 
 export interface MergeInput {
@@ -72,13 +78,15 @@ export interface MergeInput {
 }
 
 export function mergeTitleIntoGames(
-  games: Game[],
+  records: GameData,
   input: MergeInput,
-): ActionResult<Game[]> {
-  const canonical = games.find(
+): ActionResult<GameData> {
+  const canonical = records.titles.find(
     (game) => game.name === input.canonicalTitleName,
   );
-  const source = games.find((game) => game.name === input.sourceTitleName);
+  const source = records.titles.find(
+    (game) => game.name === input.sourceTitleName,
+  );
   if (!canonical || !source || canonical === source) {
     return { error: "Both games must still exist to complete their merge." };
   }
@@ -89,24 +97,23 @@ export function mergeTitleIntoGames(
     input.rating,
     input.backlogNotes,
   );
-  let nextGames = games
-    .filter((game) => game.name !== source.name)
-    .map((game) => (game.name === canonical.name ? merged : game));
-  if (
-    merged.playthroughs.some(
-      (playthrough) => playthrough.status === "completed",
-    )
-  ) {
-    nextGames = rankGameAtStart(nextGames, merged.name, "completed");
+  let next: GameData = {
+    ...records,
+    titles: records.titles
+      .filter((game) => game.name !== source.name)
+      .map((game) => (game.name === canonical.name ? merged : game)),
+    rankings: {
+      completed: records.rankings.completed.filter((id) => id !== source.id),
+      backlog: records.rankings.backlog.filter((id) => id !== source.id),
+    },
+  };
+  if (merged.id && hasCompleted(merged)) {
+    next = rankGameAtStart(next, merged.id, "completed");
   }
-  if (merged.backlog) {
-    nextGames = rankGameAtStart(nextGames, merged.name, "backlog");
+  if (merged.id && merged.backlog) {
+    next = rankGameAtStart(next, merged.id, "backlog");
   }
-  nextGames = normalizeSectionRanks(
-    normalizeSectionRanks(nextGames, "completed"),
-    "backlog",
-  );
-  return { data: nextGames };
+  return { data: next };
 }
 
 export interface BacklogSaveInput {
@@ -117,55 +124,60 @@ export interface BacklogSaveInput {
 }
 
 export function saveBacklogToGames(
-  games: Game[],
+  records: GameData,
   input: BacklogSaveInput,
-): ActionResult<Game[]> {
+): ActionResult<GameData> {
   if (!input.titleName) {
     if (
-      games.some((game) => game.name.toLowerCase() === input.name.toLowerCase())
+      records.titles.some(
+        (game) => game.name.toLowerCase() === input.name.toLowerCase(),
+      )
     ) {
       return { error: `A game named “${input.name}” already exists.` };
     }
-    let nextGames: Game[] = [
-      ...games,
-      {
-        name: input.name,
-        playthroughs: [],
-        backlog: input.backlog,
-      },
-    ];
-    nextGames = rankGameAtPosition(
-      nextGames,
-      input.name,
+    const title: Game = {
+      id: newId(),
+      name: input.name,
+      playthroughs: [],
+      backlog: input.backlog,
+    };
+    let next: GameData = { ...records, titles: [...records.titles, title] };
+    next = rankGameAtPosition(
+      next,
+      title.id!,
       "backlog",
       (input.position ?? 1) - 1,
     );
-    return { data: nextGames };
+    return { data: next };
   }
 
-  const gameIndex = games.findIndex((game) => game.name === input.titleName);
-  if (gameIndex < 0) {
+  const current = records.titles.find((game) => game.name === input.titleName);
+  if (!current) {
     return { error: "That game could not be found in the current draft." };
   }
-  const currentGame = games[gameIndex];
-  const nextGame: Game = { ...currentGame, backlog: input.backlog };
-  const nextGames = [...games];
-  nextGames[gameIndex] = nextGame;
-  const rankedBacklog = backlogGames(games);
-  const orderedBacklogNames = rankedBacklog
-    .filter((game) => game.name !== currentGame.name)
-    .map((game) => game.name);
-  const existingRank = rankedBacklog.findIndex(
-    (game) => game.name === currentGame.name,
-  );
-  const insertAt =
-    existingRank >= 0
-      ? existingRank
-      : Math.min(Math.max(0, input.position ?? 0), orderedBacklogNames.length);
-  orderedBacklogNames.splice(insertAt, 0, currentGame.name);
-  return {
-    data: reorderGamesByRank(nextGames, orderedBacklogNames, "backlog"),
+  let next: GameData = {
+    ...records,
+    titles: records.titles.map((game) =>
+      game.name === input.titleName
+        ? { ...game, backlog: input.backlog }
+        : game,
+    ),
   };
+  if (current.id && !records.rankings.backlog.includes(current.id)) {
+    const existingRank = records.rankings.backlog.indexOf(current.id);
+    next = rankGameAtPosition(
+      next,
+      current.id,
+      "backlog",
+      existingRank >= 0
+        ? existingRank
+        : Math.min(
+            Math.max(0, input.position ?? 0),
+            records.rankings.backlog.length,
+          ),
+    );
+  }
+  return { data: next };
 }
 
 export interface NewPlaythroughGameInput {
@@ -176,29 +188,32 @@ export interface NewPlaythroughGameInput {
 }
 
 export function createGameWithPlaythrough(
-  games: Game[],
+  records: GameData,
   input: NewPlaythroughGameInput,
-): ActionResult<Game[]> {
+): ActionResult<GameData> {
   if (
-    games.some((game) => game.name.toLowerCase() === input.name.toLowerCase())
+    records.titles.some(
+      (game) => game.name.toLowerCase() === input.name.toLowerCase(),
+    )
   ) {
     return { error: `A game named “${input.name}” already exists.` };
   }
   const game: Game = {
+    id: newId(),
     name: input.name,
     playthroughs: [input.playthrough],
     ...(input.rating !== undefined ? { rating: input.rating } : {}),
   };
-  let nextGames = [...games, game];
+  let next: GameData = { ...records, titles: [...records.titles, game] };
   if (input.playthrough.status === "completed") {
-    nextGames = rankGameAtPosition(
-      nextGames,
-      input.name,
+    next = rankGameAtPosition(
+      next,
+      game.id!,
       "completed",
       (input.position ?? 1) - 1,
     );
   }
-  return { data: nextGames };
+  return { data: next };
 }
 
 export interface PlaythroughChangeInput {
@@ -214,22 +229,22 @@ export interface PlaythroughChangeInput {
 }
 
 export interface PlaythroughChangePlan {
-  games: Game[];
+  records: GameData;
   fields: string[];
   message: string;
 }
 
 export function planPlaythroughChange(
-  games: Game[],
+  records: GameData,
   input: PlaythroughChangeInput,
 ): ActionResult<PlaythroughChangePlan> {
-  const gameIndex = games.findIndex((game) => game.name === input.titleName);
-  if (gameIndex < 0) {
+  const game = records.titles.find((entry) => entry.name === input.titleName);
+  if (!game) {
     return { error: "That game could not be found in the current draft." };
   }
-  const currentGame = games[gameIndex];
-  const playthroughs = [...currentGame.playthroughs];
+  const playthroughs = [...game.playthroughs];
   let keptIndex: number;
+  const nextPlaythrough = input.playthrough;
   if (input.kind === "edit-playthrough") {
     keptIndex = input.playthroughIndex ?? -1;
     if (keptIndex < 0 || keptIndex >= playthroughs.length) {
@@ -237,7 +252,7 @@ export function planPlaythroughChange(
         error: "That playthrough could not be found in the current draft.",
       };
     }
-    playthroughs[keptIndex] = input.playthrough;
+    playthroughs[keptIndex] = nextPlaythrough;
   } else {
     playthroughs.push(input.playthrough);
     keptIndex = playthroughs.length - 1;
@@ -248,55 +263,57 @@ export function planPlaythroughChange(
       ? playthroughs.filter((_, index) => index !== keptIndex)
       : [];
   const nextPlaythroughs =
-    deletedRuns.length > 0 ? [input.playthrough] : playthroughs;
+    deletedRuns.length > 0 ? [nextPlaythrough] : playthroughs;
   const clearsRating =
-    currentGame.rating !== undefined &&
+    game.rating !== undefined &&
     !nextPlaythroughs.some((playthrough) => playthrough.status === "completed");
   const fields = [
     ...input.fieldsToClear,
     ...deletedRuns.map(
       (playthrough) =>
         `Other ${playthrough.status.replace("_", " ")} playthrough${
-          playthrough.started ? ` started ${playthrough.started}` : ""
+          playthrough.started ? ` started ${playthrough.started.value}` : ""
         }`,
     ),
     ...(clearsRating ? ["Overall rating"] : []),
   ];
 
-  let nextGame = updateGamePlaythroughs(
-    currentGame,
+  const nextGame = updateGamePlaythroughs(
+    game,
     nextPlaythroughs,
     input.clearRating || clearsRating
       ? undefined
-      : (input.rating ?? currentGame.rating),
+      : (input.rating ?? game.rating),
   );
-  if (input.kind === "add-playthrough" && input.moveFromBacklog) {
-    nextGame = removeBacklogEntry(nextGame);
+  let next: GameData = {
+    ...records,
+    titles: records.titles.map((entry) =>
+      entry.name === game.name ? nextGame : entry,
+    ),
+  };
+  if (input.kind === "add-playthrough" && input.moveFromBacklog && game.id) {
+    next = removeBacklogEntry(next, game.id);
   }
 
-  let nextGames = [...games];
-  nextGames[gameIndex] = nextGame;
   const hasCompletedRun = nextPlaythroughs.some(
     (playthrough) => playthrough.status === "completed",
   );
-  if (input.targetRank !== undefined && hasCompletedRun) {
-    nextGames = rankGameAtPosition(
-      nextGames,
-      nextGame.name,
-      "completed",
-      input.targetRank,
-    );
-  } else if (hasCompletedRun && currentGame.rankings?.completed === undefined) {
-    nextGames = rankGameAtStart(nextGames, nextGame.name, "completed");
+  if (game.id) {
+    if (hasCompletedRun && input.targetRank !== undefined) {
+      next = rankGameAtPosition(next, game.id, "completed", input.targetRank);
+    } else if (
+      hasCompletedRun &&
+      !records.rankings.completed.includes(game.id)
+    ) {
+      next = rankGameAtStart(next, game.id, "completed");
+    } else if (!hasCompletedRun) {
+      next = removeRank(next, game.id, "completed");
+    }
   }
-  nextGames = normalizeSectionRanks(
-    normalizeSectionRanks(nextGames, "completed"),
-    "backlog",
-  );
 
   return {
     data: {
-      games: nextGames,
+      records: next,
       fields,
       message:
         deletedRuns.length > 0
@@ -314,17 +331,17 @@ export interface PlaythroughDeleteInput {
 }
 
 export interface PlaythroughDeletePlan {
-  games: Game[];
+  records: GameData;
   warning: string;
   removesTitle: boolean;
   removesRating: boolean;
 }
 
 export function planPlaythroughDelete(
-  games: Game[],
+  records: GameData,
   input: PlaythroughDeleteInput,
 ): ActionResult<PlaythroughDeletePlan> {
-  const game = games.find((entry) => entry.name === input.titleName);
+  const game = records.titles.find((entry) => entry.name === input.titleName);
   if (!game) {
     return { error: "That game could not be found in the current draft." };
   }
@@ -353,22 +370,40 @@ export function planPlaythroughDelete(
       : []),
   ].join("\n\n");
 
-  const nextGames = removesTitle
-    ? games.filter((entry) => entry.name !== game.name)
-    : games.map((entry) => {
-        if (entry.name !== game.name) {
-          return entry;
-        }
-        const updated: Game = { ...entry, playthroughs: nextPlaythroughs };
-        if (removesRating) {
-          delete updated.rating;
-        }
-        return clearGameRank(updated, "completed");
-      });
+  let next: GameData;
+  if (removesTitle) {
+    next = {
+      ...records,
+      titles: records.titles.filter((entry) => entry.name !== game.name),
+      rankings: {
+        completed: records.rankings.completed.filter((id) => id !== game.id),
+        backlog: records.rankings.backlog.filter((id) => id !== game.id),
+      },
+    };
+  } else {
+    const updated: Game = { ...game, playthroughs: nextPlaythroughs };
+    if (removesRating) {
+      delete updated.rating;
+    }
+    next = {
+      ...records,
+      titles: records.titles.map((entry) =>
+        entry.name === game.name ? updated : entry,
+      ),
+      rankings: {
+        ...records.rankings,
+        completed: nextPlaythroughs.some(
+          (playthrough) => playthrough.status === "completed",
+        )
+          ? records.rankings.completed
+          : records.rankings.completed.filter((id) => id !== game.id),
+      },
+    };
+  }
 
   return {
     data: {
-      games: normalizeSectionRanks(nextGames, "completed"),
+      records: next,
       warning,
       removesTitle,
       removesRating,
@@ -377,23 +412,27 @@ export function planPlaythroughDelete(
 }
 
 export function removeBacklogFromGames(
-  games: Game[],
+  records: GameData,
   titleName: string,
-): ActionResult<Game[]> {
-  const game = games.find((entry) => entry.name === titleName);
+): ActionResult<GameData> {
+  const game = records.titles.find((entry) => entry.name === titleName);
   if (!game || !game.backlog) {
     return { error: "That game is not in the backlog." };
   }
-  const nextGames =
-    game.playthroughs.length === 0
-      ? games.filter((entry) => entry.name !== titleName)
-      : games.map((entry) => {
-          if (entry.name !== titleName) {
-            return entry;
-          }
-          const updated = { ...entry };
-          delete updated.backlog;
-          return clearGameRank(updated, "backlog");
-        });
-  return { data: normalizeSectionRanks(nextGames, "backlog") };
+  if (game.playthroughs.length === 0) {
+    return {
+      data: {
+        ...records,
+        titles: records.titles.filter((entry) => entry.name !== titleName),
+        rankings: {
+          completed: records.rankings.completed.filter((id) => id !== game.id),
+          backlog: records.rankings.backlog.filter((id) => id !== game.id),
+        },
+      },
+    };
+  }
+  if (!game.id) {
+    return { data: records };
+  }
+  return { data: removeBacklogEntry(records, game.id) };
 }

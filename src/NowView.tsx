@@ -1,8 +1,8 @@
-import type {
+﻿import type {
   Game,
   GameData,
+  InProgressPlaythrough,
   OptionsCatalog,
-  Playthrough,
 } from "../shared/types";
 import type { LibraryFacet } from "./library-bands";
 import { dateLabel, dateOrder, ratingStyle } from "./library-utils";
@@ -19,12 +19,12 @@ interface NowViewProps {
 
 interface PlayingEntry {
   game: Game;
-  playthrough: Playthrough;
+  playthrough: InProgressPlaythrough;
 }
 
 function platformLabels(keys: string[], options: OptionsCatalog): string[] {
   return keys.map(
-    (key) => options.platforms.find((entry) => entry.key === key)?.label ?? key,
+    (key) => options.platforms.find((entry) => entry.id === key)?.label ?? key,
   );
 }
 
@@ -37,10 +37,10 @@ export function NowView({
   onOpenFacet,
   onPickForMe,
 }: NowViewProps) {
-  const playing: PlayingEntry[] = records.games
+  const playing: PlayingEntry[] = records.titles
     .map((game) => {
       const playthrough = game.playthroughs.find(
-        (run) => run.status === "in_progress",
+        (run): run is InProgressPlaythrough => run.status === "in_progress",
       );
       return playthrough ? { game, playthrough } : null;
     })
@@ -50,14 +50,14 @@ export function NowView({
         (dateOrder(left.playthrough.started) ?? Infinity) -
         (dateOrder(right.playthrough.started) ?? Infinity),
     );
-  const abandonedCount = records.games.filter((game) =>
+  const abandonedCount = records.titles.filter((game) =>
     game.playthroughs.some((run) => run.status === "abandoned"),
   ).length;
   const upNext = backlogTitles.slice(0, 5);
   const completedRanks = new Map(
     completedTitles.map((game, index) => [game.name, index + 1]),
   );
-  const recentlyFinished = records.games
+  const recentlyFinished = records.titles
     .map((game) => {
       const completedRuns = game.playthroughs.filter(
         (run) => run.status === "completed",
@@ -73,7 +73,6 @@ export function NowView({
       return {
         game,
         completed: latest?.completed,
-        completedApproximate: latest?.completedApproximate,
         rank: completedRanks.get(game.name),
       };
     })
@@ -127,11 +126,11 @@ export function NowView({
         {playing.length > 0 ? (
           <div className="nx-now-grid">
             {playing.map(({ game, playthrough }) => {
-              const platforms = platformLabels(playthrough.platforms, options);
-              const started = dateLabel(
-                playthrough.started,
-                playthrough.startedApproximate,
+              const platforms = platformLabels(
+                playthrough.platformIds,
+                options,
               );
+              const started = dateLabel(playthrough.started);
               return (
                 <article className="nx-now-card" key={game.name}>
                   <div className="nx-now-card-top">
@@ -152,8 +151,8 @@ export function NowView({
                       </div>
                     )}
                   </div>
-                  {playthrough.notes && (
-                    <p className="nx-now-note">{playthrough.notes}</p>
+                  {playthrough.note && (
+                    <p className="nx-now-note">{playthrough.note}</p>
                   )}
                   <div className="nx-now-card-foot">
                     <span className="nx-muted">
@@ -207,9 +206,10 @@ export function NowView({
                     <span className="nx-row-title">{game.name}</span>
                     <span className="nx-row-meta">
                       {game.backlog
-                        ? platformLabels(game.backlog.platforms, options).join(
-                            ", ",
-                          )
+                        ? platformLabels(
+                            game.backlog.platformIds,
+                            options,
+                          ).join(", ")
                         : "Backlog"}
                     </span>
                   </button>
@@ -241,48 +241,43 @@ export function NowView({
           </div>
           {recentlyFinished.length > 0 ? (
             <div className="nx-list">
-              {recentlyFinished.map(
-                ({ game, completed, completedApproximate, rank }) => (
-                  <div className="nx-row" key={game.name}>
-                    <span aria-hidden="true" className="nx-rank-static">
-                      <span className="nx-status-dot is-completed" />
+              {recentlyFinished.map(({ game, completed, rank }) => (
+                <div className="nx-row" key={game.name}>
+                  <span aria-hidden="true" className="nx-rank-static">
+                    <span className="nx-status-dot is-completed" />
+                  </span>
+                  <button
+                    className="nx-row-main"
+                    onClick={() => onOpenGame(game.name, "completed")}
+                    type="button"
+                  >
+                    <span className="nx-row-title">{game.name}</span>
+                    <span className="nx-row-meta">
+                      {game.playthroughs
+                        .filter((run) => run.status === "completed")
+                        .at(-1)
+                        ?.platformIds.map(
+                          (key) =>
+                            options.platforms.find((entry) => entry.id === key)
+                              ?.label ?? key,
+                        )
+                        .join(", ") ?? "Completed"}
+                      {rank !== undefined ? ` · Rank ${rank}` : ""}
+                      {completed ? ` · Finished ${dateLabel(completed)}` : ""}
                     </span>
-                    <button
-                      className="nx-row-main"
-                      onClick={() => onOpenGame(game.name, "completed")}
-                      type="button"
+                  </button>
+                  {game.rating !== undefined && (
+                    <span
+                      aria-label={`Rating ${game.rating} out of 10`}
+                      className="nx-rating"
+                      style={ratingStyle(game.rating)}
                     >
-                      <span className="nx-row-title">{game.name}</span>
-                      <span className="nx-row-meta">
-                        {game.playthroughs
-                          .filter((run) => run.status === "completed")
-                          .at(-1)
-                          ?.platforms.map(
-                            (key) =>
-                              options.platforms.find(
-                                (entry) => entry.key === key,
-                              )?.label ?? key,
-                          )
-                          .join(", ") ?? "Completed"}
-                        {rank !== undefined ? ` · Rank ${rank}` : ""}
-                        {completed
-                          ? ` · Finished ${dateLabel(completed, completedApproximate)}`
-                          : ""}
-                      </span>
-                    </button>
-                    {game.rating !== undefined && (
-                      <span
-                        aria-label={`Rating ${game.rating} out of 10`}
-                        className="nx-rating"
-                        style={ratingStyle(game.rating)}
-                      >
-                        {game.rating}
-                        <span>/10</span>
-                      </span>
-                    )}
-                  </div>
-                ),
-              )}
+                      {game.rating}
+                      <span>/10</span>
+                    </span>
+                  )}
+                </div>
+              ))}
             </div>
           ) : (
             <div className="nx-empty">

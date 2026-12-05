@@ -4,13 +4,19 @@ import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { GameData, OptionsCatalog } from "../shared/types.js";
 import { dataDirectory } from "./paths.js";
-import { isOptionsCatalog } from "./validation.js";
+import { validateOptionsCatalog } from "./validation.js";
 
 const gamesPath = resolve(dataDirectory, "games-ranked.json");
 const optionsPath = resolve(dataDirectory, "game-options.json");
 
-const EMPTY_GAMES: GameData = { games: [] };
-const EMPTY_OPTIONS: OptionsCatalog = { platforms: [], acquisitions: [] };
+const EMPTY_GAMES: GameData = {
+  titles: [],
+  rankings: { completed: [], backlog: [] },
+};
+const EMPTY_OPTIONS: OptionsCatalog = {
+  platforms: [],
+  acquisitions: [],
+};
 
 export async function ensureDataFiles(): Promise<void> {
   await mkdir(dataDirectory, { recursive: true });
@@ -86,8 +92,27 @@ export interface GamesFile {
   revision: string;
 }
 
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [
+          key,
+          canonicalize((value as Record<string, unknown>)[key]),
+        ]),
+    );
+  }
+  return value;
+}
+
 export function revisionFor(value: unknown): string {
-  return createHash("sha256").update(serializeJson(value)).digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify(canonicalize(value)))
+    .digest("hex");
 }
 
 export async function readGamesFile(): Promise<GamesFile> {
@@ -97,10 +122,13 @@ export async function readGamesFile(): Promise<GamesFile> {
 
 export async function readOptions(): Promise<OptionsCatalog> {
   const value = await readJson(optionsPath);
-  if (!isOptionsCatalog(value)) {
-    throw new Error("game-options.json contains an invalid options catalog.");
+  const errors = validateOptionsCatalog(value);
+  if (errors.length > 0) {
+    throw new Error(
+      `game-options.json contains an invalid options catalog: ${errors.join(" ")}`,
+    );
   }
-  return value;
+  return value as OptionsCatalog;
 }
 
 export async function writeJsonAtomically(

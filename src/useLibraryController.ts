@@ -31,6 +31,7 @@ import {
   completedGames,
   rankGameAtPosition,
   sameJsonValue,
+  withIds,
 } from "./library-utils";
 import {
   createGameWithPlaythrough,
@@ -357,21 +358,22 @@ export function useLibraryController() {
   }, [draftRecords, records, loading, saving, conflict]);
 
   const completedTitles = useMemo(
-    () => (draftRecords ? completedGames(draftRecords.games) : []),
+    () => (draftRecords ? completedGames(draftRecords) : []),
     [draftRecords],
   );
   const backlogTitles = useMemo(
-    () => (draftRecords ? backlogGames(draftRecords.games) : []),
+    () => (draftRecords ? backlogGames(draftRecords) : []),
     [draftRecords],
   );
 
   function applyDraft(nextDraft: GameData, message: string) {
+    const identified = withIds(nextDraft);
     const current = draftRecordsRef.current;
-    if (current && !sameJsonValue(current, nextDraft)) {
+    if (current && !sameJsonValue(current, identified)) {
       historyRef.current = [...historyRef.current.slice(-29), current];
       setCanUndo(true);
     }
-    setDraftRecords(nextDraft);
+    setDraftRecords(identified);
     setNotice(message);
   }
 
@@ -384,7 +386,7 @@ export function useLibraryController() {
     if (!draftRecords) {
       return false;
     }
-    const result = saveTitleToGames(draftRecords.games, {
+    const result = saveTitleToGames(draftRecords, {
       titleName,
       name,
       rating,
@@ -394,7 +396,7 @@ export function useLibraryController() {
       setError(result.error);
       return false;
     }
-    applyDraft({ ...draftRecords, games: result.data }, "Game updated.");
+    applyDraft(result.data, "Game updated.");
     if (name !== titleName) {
       setSelectedGameName(name);
     }
@@ -446,19 +448,20 @@ export function useLibraryController() {
       setError(`Choose a rank from 1 to ${sectionGames.length}.`);
       return false;
     }
-    const games = rankGameAtPosition(
-      draftRecords.games,
-      titleName,
+    const game = draftRecords.titles.find((entry) => entry.name === titleName);
+    if (!game?.id) {
+      return false;
+    }
+    const next = rankGameAtPosition(
+      draftRecords,
+      game.id,
       section,
       newRank - 1,
     );
-    if (games === draftRecords.games) {
+    if (next === draftRecords) {
       return false;
     }
-    applyDraft(
-      { ...draftRecords, games },
-      `Moved “${titleName}” to rank ${newRank}.`,
-    );
+    applyDraft(next, `Moved “${titleName}” to rank ${newRank}.`);
     setError("");
     return true;
   }
@@ -476,7 +479,7 @@ export function useLibraryController() {
       return false;
     }
     if (
-      draftRecords.games.some(
+      draftRecords.titles.some(
         (game) =>
           game.name !== titleName &&
           game.name.toLowerCase() === cleanName.toLowerCase(),
@@ -487,11 +490,11 @@ export function useLibraryController() {
       );
       return false;
     }
-    const games = draftRecords.games.map((game) =>
+    const titles = draftRecords.titles.map((game) =>
       game.name === titleName ? { ...game, name: cleanName } : game,
     );
     applyDraft(
-      { ...draftRecords, games },
+      { ...draftRecords, titles },
       `Renamed “${titleName}” to “${cleanName}”.`,
     );
     setSelectedGameName(cleanName);
@@ -503,7 +506,7 @@ export function useLibraryController() {
     if (!draftRecords) {
       return false;
     }
-    const game = draftRecords.games.find((entry) => entry.name === titleName);
+    const game = draftRecords.titles.find((entry) => entry.name === titleName);
     if (!game) {
       return false;
     }
@@ -517,7 +520,7 @@ export function useLibraryController() {
       setError("Rating must be a whole number from 1 to 10.");
       return false;
     }
-    const games = draftRecords.games.map((entry) => {
+    const titles = draftRecords.titles.map((entry) => {
       if (entry.name !== titleName) {
         return entry;
       }
@@ -529,7 +532,7 @@ export function useLibraryController() {
       }
       return updated;
     });
-    applyDraft({ ...draftRecords, games }, "Rating updated.");
+    applyDraft({ ...draftRecords, titles }, "Rating updated.");
     setError("");
     return true;
   }
@@ -538,25 +541,25 @@ export function useLibraryController() {
     if (!draftRecords) {
       return false;
     }
-    const game = draftRecords.games.find((entry) => entry.name === titleName);
+    const game = draftRecords.titles.find((entry) => entry.name === titleName);
     if (!game?.backlog) {
       return false;
     }
     const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
-    const games = draftRecords.games.map((entry) => {
+    const titles = draftRecords.titles.map((entry) => {
       if (entry.name !== titleName || !entry.backlog) {
         return entry;
       }
       const backlog = { ...entry.backlog };
       if (cleanNotes) {
-        backlog.notes = cleanNotes;
+        backlog.note = cleanNotes;
       } else {
-        delete backlog.notes;
+        delete backlog.note;
       }
       return { ...entry, backlog };
     });
     applyDraft(
-      { ...draftRecords, games },
+      { ...draftRecords, titles },
       cleanNotes ? "Backlog note updated." : "Backlog note removed.",
     );
     setError("");
@@ -565,10 +568,10 @@ export function useLibraryController() {
 
   function reviewMerge(sourceTitleName: string, canonicalTitleName: string) {
     if (!draftRecords) return;
-    const sourceGame = draftRecords.games.find(
+    const sourceGame = draftRecords.titles.find(
       (game) => game.name === sourceTitleName,
     );
-    const canonicalGame = draftRecords.games.find(
+    const canonicalGame = draftRecords.titles.find(
       (game) => game.name === canonicalTitleName,
     );
     if (!sourceGame || !canonicalGame || sourceGame === canonicalGame) {
@@ -586,7 +589,7 @@ export function useLibraryController() {
 
   function confirmMerge(rating: number | undefined, backlogNotes: string) {
     if (!draftRecords || dialog?.kind !== "merge-review") return;
-    const result = mergeTitleIntoGames(draftRecords.games, {
+    const result = mergeTitleIntoGames(draftRecords, {
       sourceTitleName: dialog.sourceTitleName,
       canonicalTitleName: dialog.canonicalTitleName,
       rating,
@@ -598,7 +601,7 @@ export function useLibraryController() {
       return;
     }
     applyDraft(
-      { ...draftRecords, games: result.data },
+      result.data,
       `“${dialog.sourceTitleName}” merged into “${dialog.canonicalTitleName}”.`,
     );
     setSelectedGameName(dialog.canonicalTitleName);
@@ -623,7 +626,7 @@ export function useLibraryController() {
         setError("Enter a game name.");
         return false;
       }
-      const backlogResult = saveBacklogToGames(draftRecords.games, {
+      const backlogResult = saveBacklogToGames(draftRecords, {
         titleName,
         name: titleName ?? name,
         backlog: result.backlog,
@@ -634,7 +637,7 @@ export function useLibraryController() {
         return false;
       }
       applyDraft(
-        { ...draftRecords, games: backlogResult.data },
+        backlogResult.data,
         titleName
           ? `“${titleName}” added to Backlog.`
           : "Game added to backlog.",
@@ -650,7 +653,7 @@ export function useLibraryController() {
         setError("Enter a game name.");
         return false;
       }
-      const createResult = createGameWithPlaythrough(draftRecords.games, {
+      const createResult = createGameWithPlaythrough(draftRecords, {
         name,
         playthrough: result.playthrough,
         rating: result.rating,
@@ -660,13 +663,13 @@ export function useLibraryController() {
         setError(createResult.error);
         return false;
       }
-      applyDraft({ ...draftRecords, games: createResult.data }, "Game added.");
+      applyDraft(createResult.data, "Game added.");
       setDialog(null);
       setError("");
       return true;
     }
 
-    const plan = planPlaythroughChange(draftRecords.games, {
+    const plan = planPlaythroughChange(draftRecords, {
       titleName: dialog.titleName,
       kind: dialog.kind,
       playthroughIndex:
@@ -696,7 +699,7 @@ export function useLibraryController() {
     ) {
       return false;
     }
-    applyDraft({ ...draftRecords, games: plan.data.games }, plan.data.message);
+    applyDraft(plan.data.records, plan.data.message);
     if (dialog.kind === "add-playthrough" && dialog.moveFromBacklog) {
       setActiveFacet(result.playthrough.status);
       setSelectedGameName(dialog.titleName);
@@ -716,7 +719,7 @@ export function useLibraryController() {
     if (!draftRecords) {
       return;
     }
-    const plan = planPlaythroughDelete(draftRecords.games, {
+    const plan = planPlaythroughDelete(draftRecords, {
       titleName: game.name,
       playthroughIndex,
       status,
@@ -729,10 +732,7 @@ export function useLibraryController() {
     if (!window.confirm(plan.data.warning)) {
       return;
     }
-    applyDraft(
-      { ...draftRecords, games: plan.data.games },
-      "Playthrough removed.",
-    );
+    applyDraft(plan.data.records, "Playthrough removed.");
     setError("");
   }
 
@@ -743,15 +743,12 @@ export function useLibraryController() {
     if (!window.confirm(`Remove “${game.name}” from your backlog?`)) {
       return;
     }
-    const result = removeBacklogFromGames(draftRecords.games, game.name);
+    const result = removeBacklogFromGames(draftRecords, game.name);
     if ("error" in result) {
       setError(result.error);
       return;
     }
-    applyDraft(
-      { ...draftRecords, games: result.data },
-      "Game removed from the backlog.",
-    );
+    applyDraft(result.data, "Game removed from the backlog.");
     setError("");
   }
 
@@ -1079,14 +1076,14 @@ export function useLibraryController() {
 
   const titleDialogGame =
     dialog?.kind === "title"
-      ? draftRecords?.games.find((game) => game.name === dialog.titleName)
+      ? draftRecords?.titles.find((game) => game.name === dialog.titleName)
       : undefined;
   const playthroughDialogGame =
     dialog &&
     dialog.kind !== "new-title" &&
     dialog.kind !== "title" &&
     dialog.kind !== "merge-review"
-      ? draftRecords?.games.find((game) => game.name === dialog.titleName)
+      ? draftRecords?.titles.find((game) => game.name === dialog.titleName)
       : undefined;
   const initialPlaythrough =
     dialog?.kind === "edit-playthrough"

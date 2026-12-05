@@ -216,7 +216,7 @@ function HorizontalBars({
 }
 
 export function StatsView({ records, options }: StatsViewProps) {
-  const games = records.games;
+  const games = records.titles;
   const overview = useMemo(() => overviewStats(games), [games]);
   const pace = useMemo(() => completionPace(games), [games]);
   const years = useMemo(() => availableYears(games), [games]);
@@ -239,9 +239,9 @@ export function StatsView({ records, options }: StatsViewProps) {
     [games, options],
   );
   const ratings = useMemo(() => ratingStats(games, options), [games, options]);
-  const comparison = useMemo(() => rankRatingComparison(games), [games]);
+  const comparison = useMemo(() => rankRatingComparison(records), [records]);
   const finish = useMemo(() => timeToFinish(games), [games]);
-  const backlog = useMemo(() => backlogStats(games), [games]);
+  const backlog = useMemo(() => backlogStats(records), [records]);
   const currentYear = new Date().getFullYear();
 
   const platformRuns = platforms

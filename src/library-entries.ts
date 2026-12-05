@@ -1,5 +1,5 @@
-import type { Game, GameData, GameStatus, Playthrough } from "../shared/types";
-import { backlogGames, completedGames, dateOrder } from "./library-utils";
+﻿import type { Game, GameData, GameStatus, Playthrough } from "../shared/types";
+import { dateOrder } from "./library-utils";
 import type { LibraryFacet } from "./library-bands";
 
 export interface LibraryFilters {
@@ -89,7 +89,7 @@ export function countFacets(records: GameData): FacetCounts {
   let completed = 0;
   let abandoned = 0;
   let backlog = 0;
-  for (const game of records.games) {
+  for (const game of records.titles) {
     if (game.playthroughs.some((run) => run.status === "in_progress")) {
       inProgress += 1;
     }
@@ -104,7 +104,7 @@ export function countFacets(records: GameData): FacetCounts {
     }
   }
   return {
-    all: records.games.length,
+    all: records.titles.length,
     in_progress: inProgress,
     backlog,
     completed,
@@ -119,11 +119,11 @@ export function buildLibraryEntries(
   sort: LibrarySort = defaultSortFor(facet),
 ): LibraryEntry[] {
   const query = filters.query.trim().toLowerCase();
-  const backlogRanks = rankMap(backlogGames(records.games));
-  const completedRanks = rankMap(completedGames(records.games));
+  const backlogRanks = rankMap(records, "backlog");
+  const completedRanks = rankMap(records, "completed");
   const entries: LibraryEntry[] = [];
 
-  for (const game of records.games) {
+  for (const game of records.titles) {
     if (query && !game.name.toLowerCase().includes(query)) {
       continue;
     }
@@ -131,9 +131,9 @@ export function buildLibraryEntries(
     const matchingRuns = runs.filter(
       (run) =>
         (!filters.platform ||
-          run.playthrough.platforms.includes(filters.platform)) &&
+          run.playthrough.platformIds.includes(filters.platform)) &&
         (!filters.acquisition ||
-          run.playthrough.acquisitions.includes(filters.acquisition)),
+          run.playthrough.acquisitionIds.includes(filters.acquisition)),
     );
 
     if (facet === "backlog") {
@@ -142,13 +142,13 @@ export function buildLibraryEntries(
       }
       if (
         filters.platform &&
-        !game.backlog.platforms.includes(filters.platform)
+        !game.backlog.platformIds.includes(filters.platform)
       ) {
         continue;
       }
       if (
         filters.acquisition &&
-        !game.backlog.acquisitions.includes(filters.acquisition)
+        !game.backlog.acquisitionIds.includes(filters.acquisition)
       ) {
         continue;
       }
@@ -169,9 +169,10 @@ export function buildLibraryEntries(
       const backlog = game.backlog;
       const hasMatchingBacklog =
         Boolean(backlog) &&
-        (!filters.platform || backlog?.platforms.includes(filters.platform)) &&
+        (!filters.platform ||
+          backlog?.platformIds.includes(filters.platform)) &&
         (!filters.acquisition ||
-          backlog?.acquisitions.includes(filters.acquisition));
+          backlog?.acquisitionIds.includes(filters.acquisition));
       if (
         (filters.platform || filters.acquisition) &&
         !hasMatchingRun &&
@@ -294,17 +295,39 @@ function runDate(
   kind: "recent" | "finished",
 ): number {
   if (kind === "finished") {
-    return dateOrder(playthrough.completed, "end") ?? -Infinity;
+    return playthrough.status === "completed"
+      ? (dateOrder(playthrough.completed, "end") ?? -Infinity)
+      : -Infinity;
   }
   return Math.max(
-    dateOrder(playthrough.lastPlayed, "end") ?? -Infinity,
-    dateOrder(playthrough.completed, "end") ?? -Infinity,
+    playthrough.status === "abandoned"
+      ? (dateOrder(playthrough.lastPlayed, "end") ?? -Infinity)
+      : -Infinity,
+    playthrough.status === "completed"
+      ? (dateOrder(playthrough.completed, "end") ?? -Infinity)
+      : -Infinity,
     dateOrder(playthrough.started, "end") ?? -Infinity,
   );
 }
 
-function rankMap(games: Game[]): Map<string, number> {
-  return new Map(games.map((game, index) => [game.name, index + 1]));
+function rankMap(
+  records: GameData,
+  section: "completed" | "backlog",
+): Map<string, number> {
+  const names = new Map<string, string>();
+  for (const game of records.titles) {
+    if (game.id) {
+      names.set(game.id, game.name);
+    }
+  }
+  const ranks = new Map<string, number>();
+  records.rankings[section].forEach((id, index) => {
+    const name = names.get(id);
+    if (name) {
+      ranks.set(name, index + 1);
+    }
+  });
+  return ranks;
 }
 
 function sortedRuns(game: Game): LibraryRun[] {
@@ -365,18 +388,30 @@ function earliestStarted(runs: LibraryRun[]): LibraryRun | undefined {
   )[0];
 }
 
+function completedDate(run: LibraryRun) {
+  return run.playthrough.status === "completed"
+    ? run.playthrough.completed
+    : undefined;
+}
+
+function lastPlayedDate(run: LibraryRun) {
+  return run.playthrough.status === "abandoned"
+    ? run.playthrough.lastPlayed
+    : undefined;
+}
+
 function latestCompleted(runs: LibraryRun[]): LibraryRun | undefined {
   return [...runs].sort(
     (left, right) =>
-      (dateOrder(right.playthrough.completed, "end") ?? -Infinity) -
-      (dateOrder(left.playthrough.completed, "end") ?? -Infinity),
+      (dateOrder(completedDate(right), "end") ?? -Infinity) -
+      (dateOrder(completedDate(left), "end") ?? -Infinity),
   )[0];
 }
 
 function latestLastPlayed(runs: LibraryRun[]): LibraryRun | undefined {
   return [...runs].sort(
     (left, right) =>
-      (dateOrder(right.playthrough.lastPlayed, "end") ?? -Infinity) -
-      (dateOrder(left.playthrough.lastPlayed, "end") ?? -Infinity),
+      (dateOrder(lastPlayedDate(right), "end") ?? -Infinity) -
+      (dateOrder(lastPlayedDate(left), "end") ?? -Infinity),
   )[0];
 }

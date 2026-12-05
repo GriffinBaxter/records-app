@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+﻿import { lazy, Suspense, useState } from "react";
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
 import { HistoryPanel } from "./HistoryPanel";
@@ -559,7 +559,7 @@ function App() {
           backlogCount={backlogTitles.length}
           game={playthroughDialogGame}
           initialPlaythrough={initialPlaythrough}
-          existingNames={draftRecords.games.map((game) => game.name)}
+          existingNames={draftRecords.titles.map((game) => game.name)}
           initialStatus={
             dialog.kind === "edit-playthrough"
               ? dialog.initialStatus
@@ -584,7 +584,7 @@ function App() {
       )}
       {dialog?.kind === "title" && titleDialogGame && (
         <TitleDialog
-          existingNames={draftRecords.games.map((game) => game.name)}
+          existingNames={draftRecords.titles.map((game) => game.name)}
           game={titleDialogGame}
           onClose={() => setDialog(null)}
           onMerge={(name) => reviewMerge(dialog.titleName, name)}
@@ -596,7 +596,7 @@ function App() {
       )}
       {dialog?.kind === "merge-review" && (
         <MergeReviewDialog
-          canonical={draftRecords.games.find(
+          canonical={draftRecords.titles.find(
             (game) => game.name === dialog.canonicalTitleName,
           )!}
           onCancel={() => setDialog(null)}

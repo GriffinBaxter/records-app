@@ -1,171 +1,140 @@
 import type { CSSProperties } from "react";
-import type { Game, GameRankings, Playthrough } from "../shared/types";
-
-export function dateLabel(
-  value: string | undefined,
-  approximate: boolean | undefined,
-): string | null {
-  if (!value) {
-    return null;
-  }
-  return `${value}${approximate ? "?" : ""}`;
-}
+import { dateOrder as dateOrderValue } from "../shared/dates";
+import { newId } from "../shared/ids";
+import type {
+  BacklogDetails,
+  DateValue,
+  Game,
+  GameData,
+  Playthrough,
+} from "../shared/types";
 
 export function dateOrder(
-  value: string | undefined,
+  date: DateValue | undefined,
   rangeEndpoint: "start" | "end" = "start",
 ): number | null {
-  const parts = value?.split("/");
-  const date = parts?.[rangeEndpoint === "start" ? 0 : parts.length - 1];
-  const match = date?.match(/^(\d{4})(?:-(\d{2})-(\d{2}))?/);
-  if (!match) {
+  return dateOrderValue(date?.value, rangeEndpoint);
+}
+
+export function dateLabel(date: DateValue | undefined): string | null {
+  if (!date) {
     return null;
   }
-  return (
-    Number(match[1]) * 10000 +
-    Number(match[2] ?? 0) * 100 +
-    Number(match[3] ?? 0)
-  );
+  return `${date.value}${date.approximate ? "?" : ""}`;
 }
 
-export function completedGames(games: Game[]): Game[] {
-  return rankedGames(
-    games.filter((game) =>
-      game.playthroughs.some(
-        (playthrough) => playthrough.status === "completed",
-      ),
-    ),
-    "completed",
-  );
-}
-
-export function backlogGames(games: Game[]): Game[] {
-  return rankedGames(
-    games.filter((game) => Boolean(game.backlog)),
-    "backlog",
-  );
-}
-
-function rankedGames(games: Game[], section: keyof GameRankings): Game[] {
-  return games.sort((left, right) => {
-    const leftRank = left.rankings?.[section];
-    const rightRank = right.rankings?.[section];
-    if (leftRank === undefined) {
-      throw new Error(`Missing ${section} rank for "${left.name}".`);
+export function withIds(records: GameData): GameData {
+  let changed = false;
+  const titles = records.titles.map((title) => {
+    if (title.id) {
+      return title;
     }
-    if (rightRank === undefined) {
-      throw new Error(`Missing ${section} rank for "${right.name}".`);
-    }
-    return leftRank - rightRank;
+    changed = true;
+    return { ...title, id: newId() };
   });
+  return changed ? { ...records, titles } : records;
 }
 
-export function rankGameAtEnd(
-  games: Game[],
-  gameName: string,
-  section: keyof GameRankings,
-): Game[] {
-  const game = games.find((entry) => entry.name === gameName);
-  if (!game || game.rankings?.[section] !== undefined) return games;
-
-  const nextRank =
-    Math.max(0, ...games.map((entry) => entry.rankings?.[section] ?? 0)) + 1;
-  return games.map((entry) =>
-    entry.name === gameName
-      ? {
-          ...entry,
-          rankings:
-            section === "completed"
-              ? { ...entry.rankings, completed: nextRank }
-              : { ...entry.rankings, backlog: nextRank },
-        }
-      : entry,
+function hasCompleted(title: Game): boolean {
+  return title.playthroughs.some(
+    (playthrough) => playthrough.status === "completed",
   );
 }
 
-export function rankGameAtStart(
-  games: Game[],
-  gameName: string,
-  section: keyof GameRankings,
-): Game[] {
-  const game = games.find((entry) => entry.name === gameName);
-  if (!game || game.rankings?.[section] !== undefined) return games;
-  return rankGameAtPosition(games, gameName, section, 0);
+export function completedGames(records: GameData): Game[] {
+  const byId = new Map(records.titles.map((title) => [title.id, title]));
+  return records.rankings.completed
+    .map((id) => byId.get(id))
+    .filter((title): title is Game => title !== undefined);
+}
+
+export function backlogGames(records: GameData): Game[] {
+  const byId = new Map(records.titles.map((title) => [title.id, title]));
+  return records.rankings.backlog
+    .map((id) => byId.get(id))
+    .filter((title): title is Game => title !== undefined);
+}
+
+function rankList(
+  records: GameData,
+  section: "completed" | "backlog",
+): string[] {
+  return records.rankings[section];
 }
 
 export function rankGameAtPosition(
-  games: Game[],
-  gameName: string,
-  section: keyof GameRankings,
+  records: GameData,
+  titleId: string,
+  section: "completed" | "backlog",
   targetIndex: number,
-): Game[] {
-  if (!games.some((game) => game.name === gameName)) return games;
-
-  const rankedGames = rankGameAtEnd(games, gameName, section);
-  const orderedNames = (
-    section === "completed"
-      ? completedGames(rankedGames)
-      : backlogGames(rankedGames)
-  )
-    .filter((game) => game.name !== gameName)
-    .map((game) => game.name);
-  orderedNames.splice(
-    Math.min(Math.max(targetIndex, 0), orderedNames.length),
-    0,
-    gameName,
-  );
-  return reorderGamesByRank(rankedGames, orderedNames, section);
-}
-
-export function clearGameRank(game: Game, section: keyof GameRankings): Game {
-  if (!game.rankings || game.rankings[section] === undefined) return game;
-  const updated: Game = { ...game };
-  const rankings = { ...game.rankings };
-  delete rankings[section];
-  if (Object.keys(rankings).length === 0) {
-    delete updated.rankings;
-  } else {
-    updated.rankings = rankings;
+): GameData {
+  const title = records.titles.find((entry) => entry.id === titleId);
+  if (!title) {
+    return records;
   }
-  return updated;
+  const eligible =
+    section === "completed" ? hasCompleted(title) : Boolean(title.backlog);
+  if (!eligible) {
+    return records;
+  }
+  const ids = rankList(records, section).filter((id) => id !== titleId);
+  const index = Math.min(Math.max(targetIndex, 0), ids.length);
+  ids.splice(index, 0, titleId);
+  return {
+    ...records,
+    rankings: { ...records.rankings, [section]: ids },
+  };
 }
 
-export function removeBacklogEntry(game: Game): Game {
-  const updated = { ...game };
-  delete updated.backlog;
-  return clearGameRank(updated, "backlog");
+export function rankGameAtStart(
+  records: GameData,
+  titleId: string,
+  section: "completed" | "backlog",
+): GameData {
+  return rankGameAtPosition(records, titleId, section, 0);
 }
 
-export function reorderGamesByRank(
-  games: Game[],
-  orderedNames: string[],
-  section: keyof GameRankings,
-): Game[] {
-  const ranks = new Map(orderedNames.map((name, index) => [name, index + 1]));
-  return games.map((game) => {
-    const rank = ranks.get(game.name);
-    if (rank === undefined) return game;
-    return {
-      ...game,
-      rankings:
-        section === "completed"
-          ? { ...game.rankings, completed: rank }
-          : { ...game.rankings, backlog: rank },
-    };
-  });
-}
-
-export function normalizeSectionRanks(
-  games: Game[],
-  section: keyof GameRankings,
-): Game[] {
-  const sectionGames =
-    section === "completed" ? completedGames(games) : backlogGames(games);
-  return reorderGamesByRank(
-    games,
-    sectionGames.map((game) => game.name),
+export function rankGameAtEnd(
+  records: GameData,
+  titleId: string,
+  section: "completed" | "backlog",
+): GameData {
+  return rankGameAtPosition(
+    records,
+    titleId,
     section,
+    rankList(records, section).length,
   );
+}
+
+export function removeRank(
+  records: GameData,
+  titleId: string,
+  section: "completed" | "backlog",
+): GameData {
+  return {
+    ...records,
+    rankings: {
+      ...records.rankings,
+      [section]: records.rankings[section].filter((id) => id !== titleId),
+    },
+  };
+}
+
+export function removeBacklogEntry(
+  records: GameData,
+  titleId: string,
+): GameData {
+  return {
+    ...records,
+    titles: records.titles.map((title) =>
+      title.id === titleId ? { ...title, backlog: undefined } : title,
+    ),
+    rankings: {
+      ...records.rankings,
+      backlog: records.rankings.backlog.filter((id) => id !== titleId),
+    },
+  };
 }
 
 export function updateGamePlaythroughs(
@@ -179,9 +148,7 @@ export function updateGamePlaythroughs(
   } else {
     updated.rating = rating;
   }
-  return playthroughs.some((playthrough) => playthrough.status === "completed")
-    ? updated
-    : clearGameRank(updated, "completed");
+  return updated;
 }
 
 export function initialMergeBacklogNote(
@@ -207,40 +174,29 @@ export function mergeGames(
   rating: number | undefined,
   backlogNotes: string | undefined,
 ): Game {
-  const backlog =
+  const backlog: BacklogDetails | undefined =
     canonical.backlog || source.backlog
       ? {
-          platforms: [
+          platformIds: [
             ...new Set([
-              ...(canonical.backlog?.platforms ?? []),
-              ...(source.backlog?.platforms ?? []),
+              ...(canonical.backlog?.platformIds ?? []),
+              ...(source.backlog?.platformIds ?? []),
             ]),
           ],
-          acquisitions: [
+          acquisitionIds: [
             ...new Set([
-              ...(canonical.backlog?.acquisitions ?? []),
-              ...(source.backlog?.acquisitions ?? []),
+              ...(canonical.backlog?.acquisitionIds ?? []),
+              ...(source.backlog?.acquisitionIds ?? []),
             ]),
           ],
-          ...(backlogNotes ? { notes: backlogNotes } : {}),
+          ...(backlogNotes ? { note: backlogNotes } : {}),
         }
       : undefined;
-  const completedRank =
-    canonical.rankings?.completed ?? source.rankings?.completed;
-  const backlogRank = canonical.rankings?.backlog ?? source.rankings?.backlog;
-  let rankings: GameRankings | undefined;
-  if (completedRank !== undefined && backlogRank !== undefined) {
-    rankings = { completed: completedRank, backlog: backlogRank };
-  } else if (completedRank !== undefined) {
-    rankings = { completed: completedRank };
-  } else if (backlogRank !== undefined) {
-    rankings = { backlog: backlogRank };
-  }
   const merged: Game = {
+    ...(canonical.id ? { id: canonical.id } : {}),
     name: canonical.name,
     playthroughs: [...canonical.playthroughs, ...source.playthroughs],
     ...(backlog ? { backlog } : {}),
-    ...(rankings ? { rankings } : {}),
   };
   if (rating !== undefined) {
     merged.rating = rating;
@@ -263,11 +219,11 @@ export function defaultPlaythrough(game: Game): Playthrough {
   const source = dated.at(-1)?.playthrough ?? game.playthroughs.at(-1);
   return {
     status: "in_progress",
-    platforms: [...(source?.platforms ?? game.backlog?.platforms ?? [])],
-    acquisitions: [
-      ...(source?.acquisitions ?? game.backlog?.acquisitions ?? []),
+    platformIds: [...(source?.platformIds ?? game.backlog?.platformIds ?? [])],
+    acquisitionIds: [
+      ...(source?.acquisitionIds ?? game.backlog?.acquisitionIds ?? []),
     ],
-    ...(game.backlog?.notes ? { notes: game.backlog.notes } : {}),
+    ...(game.backlog?.note ? { note: game.backlog.note } : {}),
   };
 }
 

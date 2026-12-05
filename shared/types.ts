@@ -1,47 +1,66 @@
 export type GameStatus = "completed" | "in_progress" | "abandoned";
 
-export interface Playthrough {
-  status: GameStatus;
-  platforms: string[];
-  acquisitions: string[];
-  started?: string;
-  startedApproximate?: boolean;
-  completed?: string;
-  completedApproximate?: boolean;
-  lastPlayed?: string;
-  lastPlayedApproximate?: boolean;
-  notes?: string;
+export interface DateValue {
+  value: string;
+  approximate?: boolean;
 }
+
+interface PlaythroughCommon {
+  platformIds: string[];
+  acquisitionIds: string[];
+  started?: DateValue;
+  note?: string;
+}
+
+export interface CompletedPlaythrough extends PlaythroughCommon {
+  status: "completed";
+  completed?: DateValue;
+}
+
+export interface InProgressPlaythrough extends PlaythroughCommon {
+  status: "in_progress";
+}
+
+export interface AbandonedPlaythrough extends PlaythroughCommon {
+  status: "abandoned";
+  lastPlayed?: DateValue;
+}
+
+export type Playthrough =
+  CompletedPlaythrough | InProgressPlaythrough | AbandonedPlaythrough;
 
 export interface BacklogDetails {
-  platforms: string[];
-  acquisitions: string[];
-  notes?: string;
+  platformIds: string[];
+  acquisitionIds: string[];
+  note?: string;
 }
 
-export type GameRankings =
-  | { completed: number; backlog?: number }
-  | { completed?: number; backlog: number };
-
 export interface Game {
+  id?: string;
   name: string;
   rating?: number;
   playthroughs: Playthrough[];
   backlog?: BacklogDetails;
-  rankings?: GameRankings;
+}
+
+export interface Rankings {
+  completed: string[];
+  backlog: string[];
 }
 
 export interface GameData {
   $schema?: string;
-  games: Game[];
+  titles: Game[];
+  rankings: Rankings;
 }
 
 export interface CatalogEntry {
-  key: string;
+  id: string;
   label: string;
 }
 
 export interface OptionsCatalog {
+  $schema?: string;
   platforms: CatalogEntry[];
   acquisitions: CatalogEntry[];
 }

@@ -24,12 +24,12 @@ npm run dev
 
 Open http://127.0.0.1:5173. The API runs alongside the development server.
 
-The data directory defaults to `records-data/Games` beside the application
-checkout, and Records creates it with empty files on first run. To use a
-directory elsewhere, set `RECORDS_DATA_DIR`, for example in a `.env` file:
+The data directory defaults to `records-data` beside the application checkout,
+and Records creates it with empty files on first run. To use a directory
+elsewhere, set `RECORDS_DATA_DIR`, for example in a `.env` file:
 
 ```bash
-RECORDS_DATA_DIR=/srv/records/Games
+RECORDS_DATA_DIR=/srv/records
 ```
 
 Relative paths resolve against the working directory.
@@ -86,43 +86,34 @@ address and port.
 
 ## Data files
 
-The data directory holds `games-ranked.json` and `game-options.json`.
+The data directory holds two files:
 
-`games-ranked.json` holds a `games` array. Each entry is a title with:
+- `games-ranked.json` holds your games, their playthroughs, ratings, dates,
+  notes and the completed and backlog rankings.
+- `game-options.json` holds the platform and acquisition choices used by
+  playthroughs and backlog items.
 
-- a unique `name`
-- an optional `rating` and a `backlog` item
-- any number of `playthroughs`, each with a status, platforms, acquisitions,
-  dates and a single-line note
-- `rankings` for the completed and backlog sections
-
-A title can appear in both its playthrough section and the backlog. Ranks are
-stored per title, so every completed title and backlog item needs its matching
-rank. The `games` array order does not matter.
-
-Platform and acquisition keys are stored on playthroughs and backlog items.
-Their display labels live in `game-options.json`. The schema for the game data
-is `schema/games-ranked.schema.json`.
+Both files are plain JSON, so you can edit them by hand and keep them in Git.
+Their schemas live in `schema/`.
 
 ## Configuration
 
-| Variable                      | Purpose                                                                                              |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `HOST`                        | Bind address. Defaults to `127.0.0.1`.                                                               |
-| `PORT`                        | Port. Defaults to `3001`.                                                                            |
-| `RECORDS_APP_ROOT`            | Application checkout. Defaults to the working directory.                                             |
-| `RECORDS_DATA_DIR`            | Directory holding the JSON files. Defaults to `records-data/Games` beside the application checkout.  |
-| `RECORDS_DATA_REPO_ROOT`      | Git checkout that contains the data directory. Defaults to its parent.                               |
-| `RECORDS_SCHEMA_PATH`         | Schema file. Defaults to `schema/games-ranked.schema.json`.                                          |
-| `RECORDS_USERNAME`            | Sign-in username.                                                                                    |
-| `RECORDS_PASSWORD_HASH`       | Hash from `npm run hash-password`.                                                                   |
-| `GITHUB_APP_ID`               | GitHub App ID, set with the two variables below.                                                     |
-| `GITHUB_APP_INSTALLATION_ID`  | GitHub App installation ID.                                                                          |
-| `GITHUB_APP_PRIVATE_KEY_PATH` | Path to the App's private key.                                                                       |
-| `RECORDS_GIT_AUTHOR_NAME`     | Commit author name. Defaults to `Records App`.                                                       |
-| `RECORDS_GIT_AUTHOR_EMAIL`    | Commit author email.                                                                                 |
-| `RECORDS_APP_UPDATE`          | Set to `1` to pull and rebuild the application from `origin/main`.                                   |
-| `RECORDS_APP_GIT_AUTH`        | Set to `app` to authenticate the application checkout with the GitHub App, for a private repository. |
+| Variable                      | Purpose                                                                                                                                                     |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`                        | Bind address. Defaults to `127.0.0.1`.                                                                                                                      |
+| `PORT`                        | Port. Defaults to `3001`.                                                                                                                                   |
+| `RECORDS_APP_ROOT`            | Application checkout. Defaults to the working directory.                                                                                                    |
+| `RECORDS_DATA_DIR`            | Directory holding the JSON files. Defaults to `records-data` beside the application checkout.                                                               |
+| `RECORDS_DATA_REPO_ROOT`      | Git checkout that contains the data directory. Defaults to the data directory for the default data directory, or its parent when `RECORDS_DATA_DIR` is set. |
+| `RECORDS_USERNAME`            | Sign-in username.                                                                                                                                           |
+| `RECORDS_PASSWORD_HASH`       | Hash from `npm run hash-password`.                                                                                                                          |
+| `GITHUB_APP_ID`               | GitHub App ID, set with the two variables below.                                                                                                            |
+| `GITHUB_APP_INSTALLATION_ID`  | GitHub App installation ID.                                                                                                                                 |
+| `GITHUB_APP_PRIVATE_KEY_PATH` | Path to the App's private key.                                                                                                                              |
+| `RECORDS_GIT_AUTHOR_NAME`     | Commit author name. Defaults to `Records App`.                                                                                                              |
+| `RECORDS_GIT_AUTHOR_EMAIL`    | Commit author email.                                                                                                                                        |
+| `RECORDS_APP_UPDATE`          | Set to `1` to pull and rebuild the application from `origin/main`.                                                                                          |
+| `RECORDS_APP_GIT_AUTH`        | Set to `app` to authenticate the application checkout with the GitHub App, for a private repository.                                                        |
 
 ## Hosting
 
@@ -151,7 +142,7 @@ automatic updates and maintenance.
 | Command                | What it does                                       |
 | ---------------------- | -------------------------------------------------- |
 | `npm test`             | Server, storage, validation, API and library tests |
-| `npm run validate`     | Validates the fixture data against its schema      |
+| `npm run validate`     | Validates the fixtures against both schemas        |
 | `npm run format:check` | Checks formatting                                  |
 | `npm run build`        | Type-checks the server and builds the web app      |
 
@@ -160,5 +151,6 @@ GitHub Actions runs all four on pushes and pull requests.
 To validate a data file outside the fixture, point `ajv` at it directly:
 
 ```bash
-npx ajv validate --spec=draft2020 -s schema/games-ranked.schema.json -d path/to/games-ranked.json
+npx ajv validate --spec=draft2020 -s schema/records.schema.json -d path/to/games-ranked.json
+npx ajv validate --spec=draft2020 -s schema/catalog.schema.json -d path/to/game-options.json
 ```

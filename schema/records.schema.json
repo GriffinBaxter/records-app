@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://records.local/schemas/records.schema.json",
+  "title": "Records data",
+  "type": "object",
+  "required": ["titles", "rankings"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "titles": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/title" }
+    },
+    "rankings": { "$ref": "#/$defs/rankings" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$"
+    },
+    "catalogKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "keyList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/catalogKey" }
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000,
+      "pattern": "^[^\\r\\n]*$"
+    },
+    "dateValue": {
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9]{4}(?:-[0-9]{2}-[0-9]{2})?(?:/[0-9]{4}(?:-[0-9]{2}-[0-9]{2})?)?$"
+        },
+        "approximate": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "backlog": {
+      "type": "object",
+      "required": ["platformIds", "acquisitionIds"],
+      "properties": {
+        "platformIds": { "$ref": "#/$defs/keyList" },
+        "acquisitionIds": { "$ref": "#/$defs/keyList" },
+        "note": { "$ref": "#/$defs/note" }
+      },
+      "additionalProperties": false
+    },
+    "playthroughCommon": {
+      "type": "object",
+      "required": ["status", "platformIds", "acquisitionIds"],
+      "properties": {
+        "status": {
+          "enum": ["completed", "in_progress", "abandoned"]
+        },
+        "platformIds": { "$ref": "#/$defs/keyList" },
+        "acquisitionIds": { "$ref": "#/$defs/keyList" },
+        "started": { "$ref": "#/$defs/dateValue" },
+        "note": { "$ref": "#/$defs/note" }
+      }
+    },
+    "completedPlaythrough": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/playthroughCommon" },
+        {
+          "type": "object",
+          "properties": {
+            "status": { "const": "completed" },
+            "completed": { "$ref": "#/$defs/dateValue" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "inProgressPlaythrough": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/playthroughCommon" },
+        {
+          "type": "object",
+          "properties": {
+            "status": { "const": "in_progress" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "abandonedPlaythrough": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/playthroughCommon" },
+        {
+          "type": "object",
+          "properties": {
+            "status": { "const": "abandoned" },
+            "lastPlayed": { "$ref": "#/$defs/dateValue" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "playthrough": {
+      "oneOf": [
+        { "$ref": "#/$defs/completedPlaythrough" },
+        { "$ref": "#/$defs/inProgressPlaythrough" },
+        { "$ref": "#/$defs/abandonedPlaythrough" }
+      ]
+    },
+    "title": {
+      "type": "object",
+      "required": ["id", "name", "playthroughs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^\\S(?:.*\\S)?$"
+        },
+        "rating": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "backlog": { "$ref": "#/$defs/backlog" },
+        "playthroughs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/playthrough" }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "playthroughs": { "type": "array", "maxItems": 0 }
+            },
+            "required": ["playthroughs"]
+          },
+          "then": { "required": ["backlog"] }
+        },
+        {
+          "if": {
+            "properties": {
+              "playthroughs": {
+                "type": "array",
+                "not": {
+                  "contains": {
+                    "type": "object",
+                    "properties": { "status": { "const": "completed" } },
+                    "required": ["status"]
+                  }
+                }
+              }
+            },
+            "required": ["playthroughs"]
+          },
+          "then": { "not": { "required": ["rating"] } }
+        }
+      ]
+    },
+    "rankings": {
+      "type": "object",
+      "required": ["completed", "backlog"],
+      "properties": {
+        "completed": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "backlog": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

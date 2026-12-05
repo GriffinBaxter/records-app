@@ -9,7 +9,12 @@ import {
   diffGameData,
   type HistoryFieldChange,
 } from "../shared/history.js";
-import type { Game, GameData, OptionsCatalog } from "../shared/types.js";
+import type {
+  Game,
+  GameData,
+  OptionsCatalog,
+  Playthrough,
+} from "../shared/types.js";
 import {
   readCommittedHistory,
   withCurrentPoint,
@@ -18,35 +23,61 @@ import {
 
 const OPTIONS: OptionsCatalog = {
   platforms: [
-    { key: "pc", label: "PC" },
-    { key: "switch", label: "Switch" },
+    { id: "pc", label: "PC" },
+    { id: "switch", label: "Switch" },
   ],
-  acquisitions: [{ key: "gift", label: "Gift" }],
+  acquisitions: [{ id: "gift", label: "Gift" }],
 };
 
-const PLAYTHROUGH = {
-  status: "completed" as const,
-  platforms: ["pc"],
-  acquisitions: ["gift"],
-  started: "2025",
-  completed: "2025",
+const PLAYTHROUGH: Playthrough = {
+  status: "completed",
+  platformIds: ["pc"],
+  acquisitionIds: ["gift"],
+  started: { value: "2025" },
+  completed: { value: "2025" },
 };
 
-function backlogGame(name: string, rank: number): Game {
+function titleId(name: string): string {
+  return `title-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
+function backlogGame(name: string): Game {
   return {
+    id: titleId(name),
     name,
     playthroughs: [],
-    backlog: { platforms: ["pc"], acquisitions: ["gift"] },
-    rankings: { backlog: rank },
+    backlog: { platformIds: ["pc"], acquisitionIds: ["gift"] },
   };
 }
 
-function completedGame(name: string, rank: number, rating?: number): Game {
+function completedGame(name: string, rating?: number): Game {
   return {
+    id: titleId(name),
     name,
     ...(rating === undefined ? {} : { rating }),
     playthroughs: [{ ...PLAYTHROUGH }],
-    rankings: { completed: rank },
+  };
+}
+
+function records(
+  titles: Game[],
+  completedOrder?: string[],
+  backlogOrder?: string[],
+): GameData {
+  return {
+    titles,
+    rankings: {
+      completed:
+        completedOrder ??
+        titles
+          .filter((game) =>
+            game.playthroughs.some((run) => run.status === "completed"),
+          )
+          .map((game) => game.id!),
+      backlog:
+        backlogOrder ??
+        titles.filter((game) => game.backlog).map((game) => game.id!),
+    },
   };
 }
 
@@ -68,12 +99,10 @@ after(async () => {
 });
 
 test("collapses rank-only shifts into a re-ranked count", () => {
-  const previous: GameData = {
-    games: [backlogGame("Alpha", 1), backlogGame("Beta", 2)],
-  };
-  const next: GameData = {
-    games: [backlogGame("Alpha", 2), backlogGame("Beta", 1)],
-  };
+  const alpha = backlogGame("Alpha");
+  const beta = backlogGame("Beta");
+  const previous = records([alpha, beta], [], [alpha.id!, beta.id!]);
+  const next = records([alpha, beta], [], [beta.id!, alpha.id!]);
 
   const diff = diffGameData(previous, next, OPTIONS);
 
@@ -87,19 +116,35 @@ test("collapses rank-only shifts into a re-ranked count", () => {
   assert.equal(diff.summary, "2 re-ranked");
 });
 
+test("renames are edits when the title id is stable", () => {
+  const previous = records([backlogGame("Alpha")]);
+  const next = records([
+    { ...backlogGame("Alpha Prime"), id: titleId("Alpha") },
+  ]);
+
+  const diff = diffGameData(previous, next, OPTIONS);
+
+  assert.deepEqual(
+    diff.titles.map((entry) => [entry.name, entry.kind]),
+    [["Alpha Prime", "changed"]],
+  );
+  assert.deepEqual(field(diff.titles[0]!.changes, "name"), {
+    field: "name",
+    label: "Title",
+    before: "Alpha",
+    after: "Alpha Prime",
+  });
+  assert.equal(diff.summary, "1 edited");
+});
+
 test("reports added, removed and edited titles with resolved labels", () => {
-  const previous: GameData = {
-    games: [completedGame("Alpha", 1, 8), backlogGame("Beta", 1)],
-  };
-  const next: GameData = {
-    games: [
-      completedGame("Alpha", 1, 9),
-      {
-        ...backlogGame("Gamma", 1),
-        backlog: { platforms: ["switch"], acquisitions: ["gift"] },
-      },
-    ],
-  };
+  const alpha = completedGame("Alpha", 8);
+  const beta = backlogGame("Beta");
+  const previous = records([alpha, beta]);
+
+  const nextAlpha = completedGame("Alpha", 9);
+  const gamma = backlogGame("Gamma");
+  const next = records([nextAlpha, gamma]);
 
   const diff = diffGameData(previous, next, OPTIONS);
 
@@ -121,15 +166,13 @@ test("reports added, removed and edited titles with resolved labels", () => {
 
   const backlogDiff = diffGameData(
     previous,
-    {
-      games: [
-        completedGame("Alpha", 1, 8),
-        {
-          ...backlogGame("Beta", 1),
-          backlog: { platforms: ["switch"], acquisitions: ["gift"] },
-        },
-      ],
-    },
+    records([
+      completedGame("Alpha", 8),
+      {
+        ...backlogGame("Beta"),
+        backlog: { platformIds: ["switch"], acquisitionIds: ["gift"] },
+      },
+    ]),
     OPTIONS,
   );
   const backlog = field(backlogDiff.titles[0]!.changes, "backlog");
@@ -139,7 +182,7 @@ test("reports added, removed and edited titles with resolved labels", () => {
 
 test("describes the earliest version as a starting point", () => {
   const diff = baselineDiff(
-    { games: [backlogGame("Alpha", 1), completedGame("Beta", 1, 7)] },
+    records([backlogGame("Alpha"), completedGame("Beta", 7)]),
     OPTIONS,
   );
 
@@ -155,7 +198,7 @@ test("describes the earliest version as a starting point", () => {
 test("stops at the first version that no longer validates", async () => {
   const root = await mkdtemp(join(tmpdir(), "records-history-wall-"));
   roots.push(root);
-  const gamesDirectory = join(root, "Games");
+  const gamesDirectory = join(root, "data");
   await mkdir(gamesDirectory, { recursive: true });
   execFileSync("git", ["init", "-b", "main"], { cwd: root });
 
@@ -165,10 +208,10 @@ test("stops at the first version that no longer validates", async () => {
     optionsPath: join(gamesDirectory, "game-options.json"),
   };
 
-  async function commit(games: GameData, message: string): Promise<string> {
+  async function commit(records: GameData, message: string): Promise<string> {
     await writeFile(
       source.gamesPath,
-      `${JSON.stringify(games, null, 2)}\n`,
+      `${JSON.stringify(records, null, 2)}\n`,
       "utf8",
     );
     await writeFile(
@@ -176,7 +219,7 @@ test("stops at the first version that no longer validates", async () => {
       `${JSON.stringify(OPTIONS, null, 2)}\n`,
       "utf8",
     );
-    execFileSync("git", ["add", "Games"], { cwd: root });
+    execFileSync("git", ["add", "data"], { cwd: root });
     execFileSync(
       "git",
       [
@@ -196,20 +239,20 @@ test("stops at the first version that no longer validates", async () => {
     }).trim();
   }
 
+  await commit(records([backlogGame("Alpha"), backlogGame("Beta")]), "first");
   await commit(
-    { games: [backlogGame("Alpha", 1), backlogGame("Beta", 2)] },
-    "first",
-  );
-  await commit(
-    { games: [completedGame("Alpha", 1, 8), backlogGame("Beta", 1)] },
+    records([completedGame("Alpha", 8), backlogGame("Beta")]),
     "second",
   );
   const broken = await commit(
-    { games: [{ name: "Alpha", playthroughs: [], rankings: { backlog: 1 } }] },
+    {
+      titles: [{ id: "title-alpha-broken", name: "Alpha", playthroughs: [] }],
+      rankings: { completed: [], backlog: [] },
+    },
     "broken",
   );
   const newest = await commit(
-    { games: [completedGame("Alpha", 1, 8), backlogGame("Beta", 1)] },
+    records([completedGame("Alpha", 8), backlogGame("Beta")]),
     "fourth",
   );
 
@@ -229,7 +272,7 @@ test("stops at the first version that no longer validates", async () => {
 test("stops at the point limit and keeps the newest versions", async () => {
   const root = await mkdtemp(join(tmpdir(), "records-history-cap-"));
   roots.push(root);
-  const gamesDirectory = join(root, "Games");
+  const gamesDirectory = join(root, "data");
   await mkdir(gamesDirectory, { recursive: true });
   execFileSync("git", ["init", "-b", "main"], { cwd: root });
 
@@ -243,7 +286,7 @@ test("stops at the point limit and keeps the newest versions", async () => {
   for (const [index, rating] of [6, 7, 8].entries()) {
     await writeFile(
       source.gamesPath,
-      `${JSON.stringify({ games: [completedGame("Alpha", 1, rating)] }, null, 2)}\n`,
+      `${JSON.stringify(records([completedGame("Alpha", rating)]), null, 2)}\n`,
       "utf8",
     );
     await writeFile(
@@ -251,7 +294,7 @@ test("stops at the point limit and keeps the newest versions", async () => {
       `${JSON.stringify(OPTIONS, null, 2)}\n`,
       "utf8",
     );
-    execFileSync("git", ["add", "Games"], { cwd: root });
+    execFileSync("git", ["add", "data"], { cwd: root });
     execFileSync(
       "git",
       [
@@ -288,7 +331,7 @@ test("stops at the point limit and keeps the newest versions", async () => {
 });
 
 test("adds the unsaved draft only when it differs from the newest commit", () => {
-  const games: GameData = { games: [completedGame("Alpha", 1, 8)] };
+  const games = records([completedGame("Alpha", 8)]);
   const walk: HistoryWalk = {
     gitConfigured: true,
     points: [
@@ -301,14 +344,14 @@ test("adds the unsaved draft only when it differs from the newest commit", () =>
       },
     ],
     end: { kind: "initial" },
-    newest: { games, options: OPTIONS },
+    newest: { records: games, options: OPTIONS },
   };
 
   const unchanged = withCurrentPoint(walk, games, OPTIONS);
   assert.equal(unchanged.points.length, 1);
   assert.equal(unchanged.points[0]!.current, false);
 
-  const draft: GameData = { games: [completedGame("Alpha", 1, 9)] };
+  const draft = records([completedGame("Alpha", 9)]);
   const changed = withCurrentPoint(walk, draft, OPTIONS);
   assert.equal(changed.points.length, 2);
   assert.equal(changed.points[0]!.current, true);

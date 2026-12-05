@@ -4,79 +4,35 @@ import test from "node:test";
 import { resolve } from "node:path";
 import type { GameData, OptionsCatalog } from "../shared/types.js";
 import { isValidDateValue } from "../shared/dates.js";
-import { isOptionsCatalog, validateGameData } from "./validation.js";
+import {
+  isOptionsCatalog,
+  validateGameData,
+  validateOptionsCatalog,
+} from "./validation.js";
 
-const gamesPath = resolve(process.cwd(), "fixtures", "games-ranked.json");
-const optionsPath = resolve(process.cwd(), "fixtures", "game-options.json");
-const sourceGames: GameData = JSON.parse(readFileSync(gamesPath, "utf8"));
-const parsedOptions: unknown = JSON.parse(readFileSync(optionsPath, "utf8"));
+const recordsPath = resolve(process.cwd(), "fixtures", "games-ranked.json");
+const catalogPath = resolve(process.cwd(), "fixtures", "game-options.json");
+const sourceRecords: unknown = JSON.parse(readFileSync(recordsPath, "utf8"));
+const sourceCatalog: unknown = JSON.parse(readFileSync(catalogPath, "utf8"));
 
-if (!isOptionsCatalog(parsedOptions)) {
-  throw new Error("The fixture options catalog is invalid.");
-}
-
-const options: OptionsCatalog = parsedOptions;
-const platformKey = options.platforms[0].key;
-const acquisitionKey = options.acquisitions[0].key;
-
-function nextRank(data: GameData, section: "completed" | "backlog"): number {
-  return (
-    Math.max(0, ...data.games.map((game) => game.rankings?.[section] ?? 0)) + 1
+assert.deepEqual(validateOptionsCatalog(sourceCatalog), []);
+const catalog = sourceCatalog as OptionsCatalog;
+const fixtureResult = validateGameData(sourceRecords, catalog);
+if (!fixtureResult.data) {
+  throw new Error(
+    `The fixture game data is invalid: ${fixtureResult.errors.join(" ")}`,
   );
 }
+const fixture = fixtureResult.data as GameData;
 
 function validData(): GameData {
-  const result = validateGameData(sourceGames, options);
-  assert.ok(result.data);
-  return structuredClone(result.data);
+  return structuredClone(fixture);
 }
 
 test("fixture game data validates and preserves the library", () => {
-  const result = validateGameData(sourceGames, options);
+  const result = validateGameData(sourceRecords, catalog);
   assert.deepEqual(result.errors, []);
-  assert.ok(result.data);
-  assert.deepEqual(result.data, sourceGames);
-});
-
-test("game data validates and preserves an abandoned playthrough", () => {
-  const data = validData();
-  const game = data.games.find((entry) =>
-    entry.playthroughs.some((run) => run.status === "in_progress"),
-  );
-  assert.ok(game);
-  const gameIndex = data.games.indexOf(game);
-  data.games.splice(gameIndex, 1);
-  game.playthroughs[0] = {
-    ...game.playthroughs[0],
-    status: "abandoned",
-    lastPlayed: "2026-01-20",
-    lastPlayedApproximate: true,
-  };
-  const firstBacklogIndex = data.games.findIndex(
-    (entry) => entry.playthroughs.length === 0,
-  );
-  data.games.splice(
-    firstBacklogIndex === -1 ? data.games.length : firstBacklogIndex,
-    0,
-    game,
-  );
-
-  const result = validateGameData(data, options);
-  assert.deepEqual(result.errors, []);
-  assert.deepEqual(
-    result.data?.games.find((entry) => entry.name === game.name),
-    {
-      ...game,
-      playthroughs: [
-        {
-          ...game.playthroughs[0],
-          status: "abandoned",
-          lastPlayed: "2026-01-20",
-          lastPlayedApproximate: true,
-        },
-      ],
-    },
-  );
+  assert.deepEqual(result.data, sourceRecords);
 });
 
 test("date values accept years, full dates, and ranges but reject impossible dates", () => {
@@ -88,20 +44,21 @@ test("date values accept years, full dates, and ranges but reject impossible dat
   assert.equal(isValidDateValue("2025-13-01"), false);
 });
 
-test("game validation rejects ratings outside the agreed scale", () => {
+test("validation rejects ratings outside the agreed scale", () => {
   const data = validData();
-  data.games[0].rating = 11;
+  data.titles[0]!.rating = 11;
 
-  const result = validateGameData(data, options);
+  const result = validateGameData(data, catalog);
   assert.ok(result.errors.some((error) => error.includes("rating")));
 });
 
-test("game validation rejects unregistered platform and acquisition keys", () => {
+test("validation rejects unregistered platform and acquisition keys", () => {
   const data = validData();
-  data.games[0].playthroughs[0].platforms.push("unregistered-platform");
-  data.games[0].playthroughs[0].acquisitions.push("unregistered-store");
+  const run = data.titles[0]!.playthroughs[0]!;
+  run.platformIds.push("unregistered-platform");
+  run.acquisitionIds.push("unregistered-store");
 
-  const result = validateGameData(data, options);
+  const result = validateGameData(data, catalog);
   assert.ok(
     result.errors.some((error) => error.includes("unregistered-platform")),
   );
@@ -110,20 +67,21 @@ test("game validation rejects unregistered platform and acquisition keys", () =>
   );
 });
 
-test("game validation checks registered options for abandoned playthroughs", () => {
+test("validation checks registered options for abandoned playthroughs", () => {
   const data = validData();
-  data.games.push({
+  data.titles.push({
+    id: "title-abandoned",
     name: "Abandoned game",
     playthroughs: [
       {
         status: "abandoned",
-        platforms: ["unregistered-platform"],
-        acquisitions: [acquisitionKey],
+        platformIds: ["unregistered-platform"],
+        acquisitionIds: ["steam"],
       },
     ],
   });
 
-  const result = validateGameData(data, options);
+  const result = validateGameData(data, catalog);
   assert.ok(
     result.errors.some((error) => error.includes("unregistered-platform")),
   );
@@ -131,321 +89,260 @@ test("game validation checks registered options for abandoned playthroughs", () 
 
 test("notes are supported on every playthrough status and backlog entries", () => {
   const completedWithNotes = validData();
-  completedWithNotes.games[0].playthroughs[0].notes = "Main story and DLC";
-  assert.deepEqual(validateGameData(completedWithNotes, options).errors, []);
+  completedWithNotes.titles[0]!.playthroughs[0]!.note = "Main story and DLC";
+  assert.deepEqual(validateGameData(completedWithNotes, catalog).errors, []);
 
   const inProgressWithNotes = validData();
-  const run = inProgressWithNotes.games
-    .find((game) =>
-      game.playthroughs.some(
-        (playthrough) => playthrough.status === "in_progress",
-      ),
-    )
-    ?.playthroughs.find((playthrough) => playthrough.status === "in_progress");
+  const run = inProgressWithNotes.titles
+    .flatMap((title) => title.playthroughs)
+    .find((playthrough) => playthrough.status === "in_progress");
   assert.ok(run);
-  run.notes = "Main story";
-  assert.deepEqual(validateGameData(inProgressWithNotes, options).errors, []);
+  run.note = "Main story";
+  assert.deepEqual(validateGameData(inProgressWithNotes, catalog).errors, []);
 
   const backlogWithNotes = validData();
-  const backlog = backlogWithNotes.games.find(
-    (game) => game.playthroughs.length === 0,
-  );
+  const backlog = backlogWithNotes.titles.find((title) => title.backlog);
   assert.ok(backlog?.backlog);
-  backlog.backlog.notes = "Wait to play with a friend";
-  assert.deepEqual(validateGameData(backlogWithNotes, options).errors, []);
+  backlog.backlog.note = "Wait to play with a friend";
+  assert.deepEqual(validateGameData(backlogWithNotes, catalog).errors, []);
 
-  run.notes = "First line\nsecond line";
-  assert.ok(validateGameData(inProgressWithNotes, options).errors.length > 0);
+  run.note = "First line\nsecond line";
+  assert.ok(validateGameData(inProgressWithNotes, catalog).errors.length > 0);
 });
 
-test("section ranks are required for their lists and must be positive", () => {
-  const data = validData();
-  const completedGame = data.games.find((entry) =>
-    entry.playthroughs.some((run) => run.status === "completed"),
+test("completed and backlog rankings must contain every eligible title exactly once", () => {
+  const missingCompleted = validData();
+  const completedId = missingCompleted.rankings.completed[0];
+  assert.ok(completedId);
+  missingCompleted.rankings.completed =
+    missingCompleted.rankings.completed.filter((id) => id !== completedId);
+  assert.ok(
+    validateGameData(missingCompleted, catalog).errors.some((error) =>
+      error.includes("rankings.completed is missing"),
+    ),
   );
-  const backlogGame = data.games.find((entry) => entry.backlog);
-  assert.ok(completedGame);
-  assert.ok(backlogGame);
 
-  const missingCompletedRank = structuredClone(data);
-  const completedWithoutRank = missingCompletedRank.games.find((game) =>
-    game.playthroughs.some((run) => run.status === "completed"),
+  const missingBacklog = validData();
+  const backlogId = missingBacklog.rankings.backlog[0];
+  assert.ok(backlogId);
+  missingBacklog.rankings.backlog = missingBacklog.rankings.backlog.filter(
+    (id) => id !== backlogId,
   );
-  assert.ok(completedWithoutRank?.rankings);
-  delete completedWithoutRank.rankings.completed;
-  if (Object.keys(completedWithoutRank.rankings).length === 0) {
-    delete completedWithoutRank.rankings;
+  assert.ok(
+    validateGameData(missingBacklog, catalog).errors.some((error) =>
+      error.includes("rankings.backlog is missing"),
+    ),
+  );
+
+  const extra = validData();
+  const ineligible = extra.titles.find(
+    (title) =>
+      !title.backlog && !extra.rankings.backlog.includes(title.id ?? ""),
+  );
+  assert.ok(ineligible);
+  extra.rankings.backlog.push(ineligible.id!);
+  assert.ok(
+    validateGameData(extra, catalog).errors.some((error) =>
+      error.includes("has no backlog entry"),
+    ),
+  );
+});
+
+test("rankings reject unknown and duplicate title ids", () => {
+  const unknown = validData();
+  unknown.rankings.completed.push("title-missing");
+  assert.ok(
+    validateGameData(unknown, catalog).errors.some((error) =>
+      error.includes("missing title id"),
+    ),
+  );
+
+  const duplicate = validData();
+  duplicate.rankings.completed.push(duplicate.rankings.completed[0]!);
+  assert.ok(
+    validateGameData(duplicate, catalog).errors.some(
+      (error) =>
+        error.includes("duplicate") ||
+        error.includes("must NOT have duplicate"),
+    ),
+  );
+});
+
+test("validation rejects status-incompatible fields", () => {
+  const data = validData();
+  const completed = data.titles[0]!.playthroughs[0]!;
+  (completed as unknown as { lastPlayed: { value: string } }).lastPlayed = {
+    value: "2025",
+  };
+  assert.ok(validateGameData(data, catalog).errors.length > 0);
+});
+
+test("validation rejects completed and last-played dates before started", () => {
+  const completed = validData();
+  const run = completed.titles[0]!.playthroughs[0]!;
+  if (run.status === "completed") {
+    run.started = { value: "2025-02-01" };
+    run.completed = { value: "2025-01-01" };
   }
   assert.ok(
-    validateGameData(missingCompletedRank, options).errors.some(
-      (error) => error.includes("rankings") || error.includes("completed"),
+    validateGameData(completed, catalog).errors.some((error) =>
+      error.includes("completed cannot be before started"),
     ),
   );
 
-  const missingBacklogRank = structuredClone(data);
-  const backlogWithoutRank = missingBacklogRank.games.find(
-    (game) => game.backlog,
-  );
-  assert.ok(backlogWithoutRank?.rankings);
-  delete backlogWithoutRank.rankings.backlog;
-  if (Object.keys(backlogWithoutRank.rankings).length === 0) {
-    delete backlogWithoutRank.rankings;
+  const abandoned = validData();
+  const abandonedRun = abandoned.titles
+    .flatMap((title) => title.playthroughs)
+    .find((playthrough) => playthrough.status === "abandoned");
+  assert.ok(abandonedRun);
+  if (abandonedRun.status !== "abandoned") {
+    throw new Error("Expected an abandoned playthrough.");
   }
+  abandonedRun.started = { value: "2025-02-01" };
+  abandonedRun.lastPlayed = { value: "2025-01-01" };
   assert.ok(
-    validateGameData(missingBacklogRank, options).errors.some(
-      (error) => error.includes("rankings") || error.includes("backlog"),
-    ),
-  );
-
-  const nonPositiveRank = structuredClone(data);
-  const backlogWithRank = nonPositiveRank.games.find((game) => game.backlog);
-  assert.ok(backlogWithRank?.rankings);
-  backlogWithRank.rankings.backlog = 0;
-  assert.ok(
-    validateGameData(nonPositiveRank, options).errors.some((error) =>
-      error.includes("rankings"),
-    ),
-  );
-
-  assert.deepEqual(validateGameData(data, options).errors, []);
-});
-
-test("rankings are rejected for sections a game is not in", () => {
-  const data = validData();
-  const backlogOnlyGame = data.games.find(
-    (game) =>
-      game.backlog &&
-      !game.playthroughs.some((run) => run.status === "completed"),
-  );
-  assert.ok(backlogOnlyGame?.rankings);
-  backlogOnlyGame.rankings.completed = 1;
-
-  assert.ok(
-    validateGameData(data, options).errors.some((error) =>
-      error.includes("completed entry"),
+    validateGameData(abandoned, catalog).errors.some((error) =>
+      error.includes("lastPlayed cannot be before started"),
     ),
   );
 });
 
-test("section ranks are unique within each ranked list", () => {
-  const data = validData();
-  const backlogGames = data.games.filter((game) => game.backlog);
-  assert.ok(backlogGames.length > 1);
-  backlogGames[0].rankings = { ...backlogGames[0].rankings, backlog: 1 };
-  backlogGames[1].rankings = { ...backlogGames[1].rankings, backlog: 1 };
-
+test("validation rejects reversed ranges and future dates", () => {
+  const reversed = validData();
+  const reversedRun = reversed.titles[0]!.playthroughs[0]!;
+  reversedRun.started = { value: "2025/2024" };
   assert.ok(
-    validateGameData(data, options).errors.some((error) =>
-      error.includes("duplicate backlog rank"),
+    validateGameData(reversed, catalog).errors.some((error) =>
+      error.includes("range that ends before it starts"),
+    ),
+  );
+
+  const future = validData();
+  const futureRun = future.titles
+    .flatMap((title) => title.playthroughs)
+    .find((playthrough) => playthrough.status === "completed");
+  assert.ok(futureRun);
+  if (futureRun.status !== "completed") {
+    throw new Error("Expected a completed playthrough.");
+  }
+  futureRun.completed = { value: "2099-01-01" };
+  assert.ok(
+    validateGameData(future, catalog).errors.some((error) =>
+      error.includes("cannot be in the future"),
     ),
   );
 });
 
-test("section ranks must be contiguous from one", () => {
-  const data = validData();
-  const backlogRanks = data.games
-    .map((game) => game.rankings?.backlog)
-    .filter((rank): rank is number => rank !== undefined);
-  const lastRank = Math.max(...backlogRanks);
-  const lastRankedBacklog = data.games.find(
-    (game) => game.rankings?.backlog === lastRank,
-  );
-  assert.ok(lastRankedBacklog?.rankings);
-  lastRankedBacklog.rankings.backlog = lastRank + 1;
-
+test("validation rejects impossible fuzzy chronology but allows overlaps", () => {
+  const impossible = validData();
+  const impossibleRun = impossible.titles
+    .flatMap((title) => title.playthroughs)
+    .find((playthrough) => playthrough.status === "completed");
+  assert.ok(impossibleRun);
+  if (impossibleRun.status !== "completed") {
+    throw new Error("Expected a completed playthrough.");
+  }
+  impossibleRun.started = { value: "2025" };
+  impossibleRun.completed = { value: "2024" };
   assert.ok(
-    validateGameData(data, options).errors.some((error) =>
-      error.includes(`missing backlog rank ${lastRank}`),
+    validateGameData(impossible, catalog).errors.some((error) =>
+      error.includes("completed cannot be before started"),
     ),
   );
+
+  const overlap = validData();
+  const overlapRun = overlap.titles
+    .flatMap((title) => title.playthroughs)
+    .find((playthrough) => playthrough.status === "completed");
+  assert.ok(overlapRun);
+  if (overlapRun.status !== "completed") {
+    throw new Error("Expected a completed playthrough.");
+  }
+  overlapRun.started = { value: "2022" };
+  overlapRun.completed = { value: "2022-06-15" };
+  assert.deepEqual(validateGameData(overlap, catalog).errors, []);
 });
 
-test("game validation rejects status-incompatible fields", () => {
-  const data = validData();
-  data.games[0].playthroughs[0].lastPlayed = "2025";
-  assert.ok(validateGameData(data, options).errors.length > 0);
-});
-
-test("approximate flags require their corresponding date values", () => {
-  const data = validData();
-  data.games[0].playthroughs[0].completedApproximate = true;
-  delete data.games[0].playthroughs[0].completed;
-
-  assert.ok(validateGameData(data, options).errors.length > 0);
-});
-
-test("last-played dates receive the same calendar validation as other dates", () => {
-  const data = validData();
-  data.games.push({
-    name: "Invalid last-played date",
-    playthroughs: [
-      {
-        status: "abandoned",
-        platforms: [platformKey],
-        acquisitions: [acquisitionKey],
-        lastPlayed: "2025-13-01",
-      },
-    ],
-  });
-
-  const result = validateGameData(data, options);
-  assert.ok(result.errors.some((error) => error.includes("lastPlayed")));
-});
-
-test("title names must be unique without regard to case or surrounding spaces", () => {
-  const data = validData();
-  data.games.push({
-    name: ` ${data.games[0].name.toUpperCase()} `,
+test("validation rejects duplicate title names and title ids", () => {
+  const duplicateName = validData();
+  duplicateName.titles.push({
+    id: "title-new",
+    name: duplicateName.titles[0]!.name.toUpperCase(),
     playthroughs: [
       {
         status: "in_progress",
-        platforms: [platformKey],
-        acquisitions: [acquisitionKey],
+        platformIds: ["pc"],
+        acquisitionIds: ["steam"],
       },
     ],
   });
-
-  const result = validateGameData(data, options);
-  assert.ok(result.errors.some((error) => error.includes("duplicate title")));
   assert.ok(
-    result.errors.some((error) => error.includes("surrounding whitespace")),
+    validateGameData(duplicateName, catalog).errors.some((error) =>
+      error.includes("duplicate title"),
+    ),
   );
-});
 
-test("game array order is independent of completed and backlog ranks", () => {
-  const data = validData();
-  const completedIndex = data.games.findIndex((game) =>
-    game.playthroughs.some((run) => run.status === "completed"),
-  );
-  const backlogIndex = data.games.findIndex((game) => game.backlog);
-  assert.notEqual(completedIndex, -1);
-  assert.notEqual(backlogIndex, -1);
-  assert.notEqual(completedIndex, backlogIndex);
-  [data.games[completedIndex], data.games[backlogIndex]] = [
-    data.games[backlogIndex],
-    data.games[completedIndex],
-  ];
+  const whitespace = validData();
+  whitespace.titles[0]!.name = ` ${whitespace.titles[0]!.name} `;
+  assert.ok(validateGameData(whitespace, catalog).errors.length > 0);
 
-  const result = validateGameData(data, options);
-  assert.deepEqual(result.errors, []);
-  assert.deepEqual(
-    result.data?.games.map((game) => game.name),
-    data.games.map((game) => game.name),
+  const duplicateId = validData();
+  duplicateId.titles.push({
+    ...structuredClone(duplicateId.titles[0]!),
+    name: "Different name",
+  });
+  assert.ok(
+    validateGameData(duplicateId, catalog).errors.some((error) =>
+      error.includes("duplicate id"),
+    ),
   );
 });
 
 test("ratings require a completed run", () => {
   const data = validData();
-  const inProgressGame = data.games.find((game) =>
-    game.playthroughs.some((run) => run.status === "in_progress"),
+  const inProgress = data.titles.find((title) =>
+    title.playthroughs.some((run) => run.status === "in_progress"),
   );
-  assert.ok(inProgressGame);
-  inProgressGame.rating = 8;
+  assert.ok(inProgress);
+  inProgress.rating = 8;
 
-  assert.ok(validateGameData(data, options).errors.length > 0);
+  assert.ok(validateGameData(data, catalog).errors.length > 0);
 });
 
-test("abandoned playthroughs can be preserved alongside other runs", () => {
-  const data = validData();
-  const abandonedGame: GameData["games"][number] = {
-    name: "Abandoned with history",
-    rankings: { completed: nextRank(data, "completed") },
-    playthroughs: [
-      {
-        status: "abandoned",
-        platforms: [platformKey],
-        acquisitions: [acquisitionKey],
-      },
-      {
-        status: "completed",
-        platforms: [platformKey],
-        acquisitions: [acquisitionKey],
-      },
-    ],
-  };
-  data.games.unshift(abandonedGame);
-
-  const result = validateGameData(data, options);
-  assert.deepEqual(result.errors, []);
-  assert.deepEqual(
-    result.data?.games.find((game) => game.name === abandonedGame.name),
-    abandonedGame,
-  );
-});
-
-test("backlog titles validate and preserve their owned platform and source", () => {
-  const data = validData();
-  const backlogGame: GameData["games"][number] = {
-    name: "Backlog game",
-    playthroughs: [],
-    rankings: { backlog: nextRank(data, "backlog") },
-    backlog: {
-      platforms: [platformKey],
-      acquisitions: [acquisitionKey],
-    },
-  };
-  data.games.push(backlogGame);
-
-  const result = validateGameData(data, options);
-  assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.data?.games.at(-1), backlogGame);
-});
-
-test("backlog entries allow runs and require nonempty registered selections", () => {
+test("backlog entries require registered nonempty selections", () => {
   const missingBacklog = validData();
-  missingBacklog.games.push({
+  missingBacklog.titles.push({
+    id: "title-missing-backlog",
     name: "Missing backlog details",
     playthroughs: [],
   });
   assert.ok(
-    validateGameData(missingBacklog, options).errors.some((error) =>
+    validateGameData(missingBacklog, catalog).errors.some((error) =>
       error.includes("backlog"),
     ),
   );
 
-  const backlogWithRun = validData();
-  const dualStatusGame: GameData["games"][number] = {
-    name: "Backlog with run",
-    rankings: { backlog: nextRank(backlogWithRun, "backlog") },
-    playthroughs: [
-      {
-        status: "in_progress",
-        platforms: [platformKey],
-        acquisitions: [acquisitionKey],
-      },
-    ],
-    backlog: {
-      platforms: [platformKey],
-      acquisitions: [acquisitionKey],
-    },
-  };
-  const firstNonCompletedIndex = backlogWithRun.games.findIndex((game) =>
-    game.playthroughs.every((run) => run.status !== "completed"),
-  );
-  backlogWithRun.games.splice(firstNonCompletedIndex, 0, dualStatusGame);
-  assert.deepEqual(validateGameData(backlogWithRun, options).errors, []);
-
   const emptySelections = validData();
-  emptySelections.games.push({
+  emptySelections.titles.push({
+    id: "title-empty-backlog",
     name: "Empty backlog selections",
     playthroughs: [],
-    rankings: { backlog: nextRank(emptySelections, "backlog") },
-    backlog: { platforms: [], acquisitions: [acquisitionKey] },
+    backlog: { platformIds: [], acquisitionIds: ["steam"] },
   });
-  assert.ok(validateGameData(emptySelections, options).errors.length > 0);
+  assert.ok(validateGameData(emptySelections, catalog).errors.length > 0);
 
   const unregisteredSelection = validData();
-  unregisteredSelection.games.push({
+  unregisteredSelection.titles.push({
+    id: "title-unregistered-backlog",
     name: "Unregistered backlog option",
     playthroughs: [],
-    rankings: { backlog: nextRank(unregisteredSelection, "backlog") },
     backlog: {
-      platforms: ["unregistered-platform"],
-      acquisitions: [acquisitionKey],
+      platformIds: ["unregistered-platform"],
+      acquisitionIds: ["steam"],
     },
   });
   assert.ok(
-    validateGameData(unregisteredSelection, options).errors.some((error) =>
+    validateGameData(unregisteredSelection, catalog).errors.some((error) =>
       error.includes("unregistered-platform"),
     ),
   );
@@ -453,7 +350,42 @@ test("backlog entries allow runs and require nonempty registered selections", ()
 
 test("playthroughs require at least one platform and acquisition source", () => {
   const data = validData();
-  data.games[0].playthroughs[0].platforms = [];
+  data.titles[0]!.playthroughs[0]!.platformIds = [];
+  assert.ok(validateGameData(data, catalog).errors.length > 0);
+});
 
-  assert.ok(validateGameData(data, options).errors.length > 0);
+test("title array order is independent of completed and backlog rankings", () => {
+  const data = validData();
+  [data.titles[0], data.titles[1]] = [data.titles[1]!, data.titles[0]!];
+
+  const result = validateGameData(data, catalog);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    result.data?.titles.map((title) => title.id),
+    data.titles.map((title) => title.id),
+  );
+});
+
+test("catalogs reject duplicate ids and labels", () => {
+  assert.deepEqual(validateOptionsCatalog(catalog), []);
+  assert.equal(isOptionsCatalog(catalog), true);
+
+  assert.ok(
+    validateOptionsCatalog({
+      platforms: [
+        { id: "pc", label: "PC" },
+        { id: "pc", label: "Personal Computer" },
+      ],
+      acquisitions: [],
+    }).some((error) => error.includes("duplicate id")),
+  );
+  assert.ok(
+    validateOptionsCatalog({
+      platforms: [
+        { id: "pc", label: "PC" },
+        { id: "computer", label: "pc" },
+      ],
+      acquisitions: [],
+    }).some((error) => error.includes("duplicate label")),
+  );
 });

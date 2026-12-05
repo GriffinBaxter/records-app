@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { serializeJson, writeJsonAtomically } from "./storage.js";
+import { revisionFor, serializeJson, writeJsonAtomically } from "./storage.js";
 
 test("JSON serialization preserves the fixture files' formatting", async () => {
   for (const filename of ["games-ranked.json", "game-options.json"]) {
@@ -17,6 +17,12 @@ test("JSON serialization preserves the fixture files' formatting", async () => {
       source.replace(/\r\n/g, "\n"),
     );
   }
+});
+
+test("revisions ignore JSON object key order", () => {
+  const left = { alpha: 1, beta: { gamma: 2, delta: 3 } };
+  const right = { beta: { delta: 3, gamma: 2 }, alpha: 1 };
+  assert.equal(revisionFor(left), revisionFor(right));
 });
 
 test("atomic JSON writes replace an existing file", async () => {

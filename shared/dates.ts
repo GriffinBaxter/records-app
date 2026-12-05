@@ -37,3 +37,31 @@ export function isValidDateValue(value: string): boolean {
   const parts = value.split("/");
   return parts.length <= 2 && parts.every(isDatePart);
 }
+
+export function isFullDateValue(value: string): boolean {
+  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) && isValidDateValue(value);
+}
+
+function datePartOrder(
+  value: string,
+  rangeEndpoint: "start" | "end",
+): number | null {
+  if (/^[0-9]{4}$/.test(value)) {
+    const year = Number(value);
+    return year * 10000 + (rangeEndpoint === "start" ? 101 : 1231);
+  }
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  return Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3]);
+}
+
+export function dateOrder(
+  value: string | undefined,
+  rangeEndpoint: "start" | "end" = "start",
+): number | null {
+  const parts = value?.split("/");
+  const part = parts?.[rangeEndpoint === "start" ? 0 : parts.length - 1];
+  return part ? datePartOrder(part, rangeEndpoint) : null;
+}

@@ -151,36 +151,48 @@ export function GameDialog({
   const positionLimit = (isBacklog ? backlogCount : completedCount) + 1;
   const [position, setPosition] = useState(1);
   const [platforms, setPlatforms] = useState(
-    initialPlaythrough?.platforms ?? game?.backlog?.platforms ?? [],
+    initialPlaythrough?.platformIds ?? game?.backlog?.platformIds ?? [],
   );
   const [acquisitions, setAcquisitions] = useState(
-    initialPlaythrough?.acquisitions ?? game?.backlog?.acquisitions ?? [],
+    initialPlaythrough?.acquisitionIds ?? game?.backlog?.acquisitionIds ?? [],
   );
   const [started, setStarted] = useState(
-    initialPlaythrough?.started ??
+    initialPlaythrough?.started?.value ??
       (mode === "new-playthrough" || initialStatus === "in_progress"
         ? localToday()
         : ""),
   );
   const [startedApproximate, setStartedApproximate] = useState(
-    initialPlaythrough?.startedApproximate ?? false,
+    initialPlaythrough?.started?.approximate ?? false,
   );
   const [completed, setCompleted] = useState(
-    initialPlaythrough?.completed ??
-      (initialStatus === "completed" ? localToday() : ""),
+    initialPlaythrough?.status === "completed"
+      ? (initialPlaythrough.completed?.value ??
+          (initialStatus === "completed" ? localToday() : ""))
+      : initialStatus === "completed"
+        ? localToday()
+        : "",
   );
   const [completedApproximate, setCompletedApproximate] = useState(
-    initialPlaythrough?.completedApproximate ?? false,
+    initialPlaythrough?.status === "completed"
+      ? (initialPlaythrough.completed?.approximate ?? false)
+      : false,
   );
   const [lastPlayed, setLastPlayed] = useState(
-    initialPlaythrough?.lastPlayed ??
-      (initialStatus === "abandoned" ? localToday() : ""),
+    initialPlaythrough?.status === "abandoned"
+      ? (initialPlaythrough.lastPlayed?.value ??
+          (initialStatus === "abandoned" ? localToday() : ""))
+      : initialStatus === "abandoned"
+        ? localToday()
+        : "",
   );
   const [lastPlayedApproximate, setLastPlayedApproximate] = useState(
-    initialPlaythrough?.lastPlayedApproximate ?? false,
+    initialPlaythrough?.status === "abandoned"
+      ? (initialPlaythrough.lastPlayed?.approximate ?? false)
+      : false,
   );
   const [notes, setNotes] = useState(
-    initialPlaythrough?.notes ?? game?.backlog?.notes ?? "",
+    initialPlaythrough?.note ?? game?.backlog?.note ?? "",
   );
   const [rating, setRating] = useState(game?.rating?.toString() ?? "");
   const [error, setError] = useState("");
@@ -234,9 +246,9 @@ export function GameDialog({
         kind: "backlog",
         name: cleanName,
         backlog: {
-          platforms,
-          acquisitions,
-          ...(cleanNotes ? { notes: cleanNotes } : {}),
+          platformIds: platforms,
+          acquisitionIds: acquisitions,
+          ...(cleanNotes ? { note: cleanNotes } : {}),
         },
         ...(mode === "new-title" ? { position: numericPosition } : {}),
       });
@@ -281,29 +293,33 @@ export function GameDialog({
 
     const nextPlaythrough: Playthrough = {
       status: playthroughStatus,
-      platforms,
-      acquisitions,
-      ...(cleanStarted ? { started: cleanStarted } : {}),
-      ...(startedApproximate && cleanStarted
-        ? { startedApproximate: true }
+      platformIds: platforms,
+      acquisitionIds: acquisitions,
+      ...(cleanStarted
+        ? {
+            started: {
+              value: cleanStarted,
+              ...(startedApproximate ? { approximate: true } : {}),
+            },
+          }
         : {}),
       ...(playthroughStatus === "completed" && cleanCompleted
-        ? { completed: cleanCompleted }
-        : {}),
-      ...(playthroughStatus === "completed" &&
-      completedApproximate &&
-      cleanCompleted
-        ? { completedApproximate: true }
+        ? {
+            completed: {
+              value: cleanCompleted,
+              ...(completedApproximate ? { approximate: true } : {}),
+            },
+          }
         : {}),
       ...(playthroughStatus === "abandoned" && cleanLastPlayed
-        ? { lastPlayed: cleanLastPlayed }
+        ? {
+            lastPlayed: {
+              value: cleanLastPlayed,
+              ...(lastPlayedApproximate ? { approximate: true } : {}),
+            },
+          }
         : {}),
-      ...(playthroughStatus === "abandoned" &&
-      lastPlayedApproximate &&
-      cleanLastPlayed
-        ? { lastPlayedApproximate: true }
-        : {}),
-      ...(cleanNotes ? { notes: cleanNotes } : {}),
+      ...(cleanNotes ? { note: cleanNotes } : {}),
     };
 
     const fieldsToClear = [

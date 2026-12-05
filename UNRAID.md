@@ -24,9 +24,10 @@ and the repository names with your own.
    share. Include the hidden `.git` folders and leave out `node_modules`,
    `dist` and `dist-server`.
 
-   The data checkout holds `Games/games-ranked.json` and
-   `Games/game-options.json`. Its Git repository is optional, but without one
-   the commit, reset and update actions are unavailable.
+   The data checkout holds `games-ranked.json` and `game-options.json`. If your
+   data repository keeps them in a subfolder, set `RECORDS_DATA_DIR` to that
+   subfolder. Its Git repository is optional, but without one the commit, reset
+   and update actions are unavailable.
 
 3. After copying from Windows, prepare each checkout in the Unraid terminal. A
    copy carries an index stamped by Windows, which makes git report every file
@@ -137,7 +138,7 @@ Add each of these as a **Variable** entry:
 | ----------------------------- | ------------------------------------------------- | ----------------- |
 | `HOST`                        | `0.0.0.0`                                         | No                |
 | `PORT`                        | `3001`                                            | No                |
-| `RECORDS_DATA_DIR`            | `/data/Games`                                     | No                |
+| `RECORDS_DATA_DIR`            | `/data`                                           | No                |
 | `RECORDS_APP_UPDATE`          | `1`                                               | No                |
 | `RECORDS_APP_GIT_AUTH`        | `app` while the application repository is private | No                |
 | `RECORDS_USERNAME`            | Your Records username                             | No                |

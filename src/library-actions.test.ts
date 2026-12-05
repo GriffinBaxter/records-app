@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { BacklogDetails, Game, Playthrough } from "../shared/types";
+import type {
+  BacklogDetails,
+  Game,
+  GameData,
+  Playthrough,
+} from "../shared/types";
 import {
   createGameWithPlaythrough,
   mergeTitleIntoGames,
@@ -14,63 +19,71 @@ import { backlogGames, completedGames } from "./library-utils";
 
 const completedRun: Playthrough = {
   status: "completed",
-  platforms: ["pc"],
-  acquisitions: ["steam"],
-  started: "2020",
-  completed: "2021",
+  platformIds: ["pc"],
+  acquisitionIds: ["steam"],
+  started: { value: "2020" },
+  completed: { value: "2021" },
 };
 const inProgressRun: Playthrough = {
   status: "in_progress",
-  platforms: ["switch"],
-  acquisitions: ["eshop"],
-  started: "2024",
+  platformIds: ["switch"],
+  acquisitionIds: ["eshop"],
+  started: { value: "2024" },
 };
 const backlog: BacklogDetails = {
-  platforms: ["pc"],
-  acquisitions: ["steam"],
-  notes: "Play next",
+  platformIds: ["pc"],
+  acquisitionIds: ["steam"],
+  note: "Play next",
 };
 
-function completedGame(
-  name: string,
-  rank: number,
-  overrides: Partial<Game> = {},
-): Game {
-  return {
-    name,
-    playthroughs: [completedRun],
-    rankings: { completed: rank },
-    ...overrides,
-  };
+function id(name: string): string {
+  return `title-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
+function title(name: string, overrides: Partial<Game> = {}): Game {
+  return { id: id(name), name, playthroughs: [], ...overrides };
+}
+
+function records(
+  titles: Game[],
+  completed: string[] = [],
+  backlogOrder: string[] = [],
+): GameData {
+  return { titles, rankings: { completed, backlog: backlogOrder } };
+}
+
+function completedGame(name: string, overrides: Partial<Game> = {}): Game {
+  return title(name, { playthroughs: [completedRun], ...overrides });
 }
 
 test("saving a title renames it and updates rating and backlog details", () => {
-  const game: Game = completedGame("Old name", 1, {
+  const game = completedGame("Old name", {
     rating: 7,
     backlog,
-    rankings: { completed: 1, backlog: 2 },
   });
+  const data = records([game], [game.id!], [game.id!]);
 
-  const result = saveTitleToGames([game], {
+  const result = saveTitleToGames(data, {
     titleName: "Old name",
     name: "New name",
     rating: 9,
-    backlog: { platforms: ["switch"], acquisitions: ["eshop"] },
+    backlog: { platformIds: ["switch"], acquisitionIds: ["eshop"] },
   });
 
   assert.ok("data" in result);
-  assert.deepEqual(result.data[0], {
+  assert.deepEqual(result.data.titles[0], {
+    id: game.id,
     name: "New name",
     playthroughs: [completedRun],
-    rankings: { completed: 1, backlog: 2 },
     rating: 9,
-    backlog: { platforms: ["switch"], acquisitions: ["eshop"] },
+    backlog: { platformIds: ["switch"], acquisitionIds: ["eshop"] },
   });
+  assert.deepEqual(result.data.rankings, data.rankings);
 });
 
 test("saving a title rejects a case-insensitive duplicate", () => {
   const result = saveTitleToGames(
-    [completedGame("First", 1), completedGame("Second", 2)],
+    records([completedGame("First"), completedGame("Second")]),
     { titleName: "First", name: "second" },
   );
 
@@ -80,35 +93,34 @@ test("saving a title rejects a case-insensitive duplicate", () => {
 });
 
 test("adding a backlog item to a title ranks it at the top", () => {
-  const existingBacklog = completedGame("Backlog title", 2, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 1 },
-  });
-  const title = completedGame("Solo", 1);
+  const existingBacklog = title("Backlog title", { backlog });
+  const solo = completedGame("Solo");
+  const data = records(
+    [existingBacklog, solo],
+    [solo.id!],
+    [existingBacklog.id!],
+  );
 
-  const result = saveTitleToGames([existingBacklog, title], {
+  const result = saveTitleToGames(data, {
     titleName: "Solo",
     name: "Solo",
     backlog,
   });
 
   assert.ok("data" in result);
-  const ranks = backlogGames(result.data).map(
-    (game) => [game.name, game.rankings?.backlog] as const,
-  );
-  assert.deepEqual(ranks, [
-    ["Solo", 1],
-    ["Backlog title", 2],
-  ]);
+  assert.deepEqual(result.data.rankings.backlog, [solo.id, existingBacklog.id]);
 });
 
 test("merging titles removes the source and closes rank gaps", () => {
-  const canonical = completedGame("Canonical", 1, { rating: 8 });
-  const source = completedGame("Source", 2, { rating: 9 });
-  const other = completedGame("Other", 3);
+  const canonical = completedGame("Canonical", { rating: 8 });
+  const source = completedGame("Source", { rating: 9 });
+  const other = completedGame("Other");
+  const data = records(
+    [canonical, source, other],
+    [canonical.id!, source.id!, other.id!],
+  );
 
-  const result = mergeTitleIntoGames([canonical, source, other], {
+  const result = mergeTitleIntoGames(data, {
     sourceTitleName: "Source",
     canonicalTitleName: "Canonical",
     rating: 9,
@@ -116,35 +128,25 @@ test("merging titles removes the source and closes rank gaps", () => {
 
   assert.ok("data" in result);
   assert.deepEqual(
-    completedGames(result.data).map((game) => [
-      game.name,
-      game.rankings?.completed,
-      game.rating,
-    ]),
+    completedGames(result.data).map((game) => [game.name, game.rating]),
     [
-      ["Canonical", 1, 9],
-      ["Other", 2, undefined],
+      ["Canonical", 9],
+      ["Other", undefined],
     ],
   );
   assert.equal(
-    result.data.some((game) => game.name === "Source"),
+    result.data.titles.some((game) => game.name === "Source"),
     false,
   );
+  assert.deepEqual(result.data.rankings.completed, [canonical.id, other.id]);
 });
 
 test("a new backlog title is inserted at the requested position", () => {
-  const first = completedGame("First", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 1 },
-  });
-  const second = completedGame("Second", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 2 },
-  });
+  const first = title("First", { backlog });
+  const second = title("Second", { backlog });
+  const data = records([first, second], [], [first.id!, second.id!]);
 
-  const result = saveBacklogToGames([first, second], {
+  const result = saveBacklogToGames(data, {
     name: "Inserted",
     backlog,
     position: 2,
@@ -158,42 +160,27 @@ test("a new backlog title is inserted at the requested position", () => {
 });
 
 test("editing an existing backlog item keeps its rank", () => {
-  const game = completedGame("Ranked", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 2 },
-  });
-  const other = completedGame("Other", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 1 },
-  });
+  const ranked = title("Ranked", { backlog });
+  const other = title("Other", { backlog });
+  const data = records([ranked, other], [], [other.id!, ranked.id!]);
 
-  const result = saveBacklogToGames([game, other], {
+  const result = saveBacklogToGames(data, {
     titleName: "Ranked",
     name: "Ranked",
-    backlog: { ...backlog, notes: "Updated" },
+    backlog: { ...backlog, note: "Updated" },
   });
 
   assert.ok("data" in result);
-  assert.deepEqual(
-    backlogGames(result.data).map((game) => [
-      game.name,
-      game.rankings?.backlog,
-      game.backlog?.notes,
-    ]),
-    [
-      ["Other", 1, "Play next"],
-      ["Ranked", 2, "Updated"],
-    ],
-  );
+  assert.deepEqual(result.data.rankings.backlog, [other.id, ranked.id]);
+  assert.equal(result.data.titles[0]!.backlog?.note, "Updated");
 });
 
 test("a new completed game can be inserted at a ranked position", () => {
-  const first = completedGame("First", 1);
-  const second = completedGame("Second", 2);
+  const first = completedGame("First");
+  const second = completedGame("Second");
+  const data = records([first, second], [first.id!, second.id!]);
 
-  const result = createGameWithPlaythrough([first, second], {
+  const result = createGameWithPlaythrough(data, {
     name: "Inserted",
     playthrough: completedRun,
     position: 2,
@@ -207,38 +194,40 @@ test("a new completed game can be inserted at a ranked position", () => {
 });
 
 test("a new playthrough can be inserted directly at a completed rank", () => {
-  const first = completedGame("First", 1);
-  const second = completedGame("Second", 2);
+  const first = completedGame("First");
+  const second = completedGame("Second");
+  const data = records([first, second], [first.id!, second.id!]);
 
-  const result = planPlaythroughChange([first, second], {
+  const result = planPlaythroughChange(data, {
     titleName: "Second",
     kind: "add-playthrough",
-    playthrough: completedRun,
+    playthrough: { ...completedRun },
     fieldsToClear: [],
     targetRank: 0,
   });
 
   assert.ok("data" in result);
   assert.deepEqual(
-    completedGames(result.data.games).map((game) => game.name),
+    completedGames(result.data.records).map((game) => game.name),
     ["Second", "First"],
   );
 });
 
-test("abandoning a run removes other runs and clears the rating", () => {
-  const game = completedGame("Mixed", 1, {
+test("abandoning a run removes other runs, clears the rating and its rank", () => {
+  const game = completedGame("Mixed", {
     rating: 8,
     playthroughs: [completedRun, inProgressRun],
   });
+  const data = records([game], [game.id!]);
   const abandoned: Playthrough = {
     status: "abandoned",
-    platforms: ["pc"],
-    acquisitions: ["steam"],
-    started: "2020",
-    lastPlayed: "2022",
+    platformIds: ["pc"],
+    acquisitionIds: ["steam"],
+    started: { value: "2020" },
+    lastPlayed: { value: "2022" },
   };
 
-  const result = planPlaythroughChange([game], {
+  const result = planPlaythroughChange(data, {
     titleName: "Mixed",
     kind: "edit-playthrough",
     playthroughIndex: 0,
@@ -247,9 +236,9 @@ test("abandoning a run removes other runs and clears the rating", () => {
   });
 
   assert.ok("data" in result);
-  assert.deepEqual(result.data.games[0].playthroughs, [abandoned]);
-  assert.equal(Object.hasOwn(result.data.games[0], "rating"), false);
-  assert.equal(result.data.games[0].rankings, undefined);
+  assert.deepEqual(result.data.records.titles[0]!.playthroughs, [abandoned]);
+  assert.equal(Object.hasOwn(result.data.records.titles[0]!, "rating"), false);
+  assert.deepEqual(result.data.records.rankings.completed, []);
   assert.equal(result.data.message, "Abandoned playthrough saved.");
   assert.ok(result.data.fields.includes("Overall rating"));
   assert.ok(
@@ -257,45 +246,33 @@ test("abandoning a run removes other runs and clears the rating", () => {
   );
 });
 
-test("starting a playthrough from the backlog removes the backlog entry", () => {
-  const game = completedGame("Backlog game", 1, {
-    playthroughs: [completedRun],
-    backlog,
-    rankings: { completed: 1, backlog: 1 },
-  });
-  const other = completedGame("Other", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 2 },
-  });
+test("starting a playthrough from the backlog removes the backlog entry and rank", () => {
+  const game = completedGame("Backlog game", { backlog });
+  const other = title("Other", { backlog });
+  const data = records([game, other], [game.id!], [game.id!, other.id!]);
 
-  const result = planPlaythroughChange([game, other], {
+  const result = planPlaythroughChange(data, {
     titleName: "Backlog game",
     kind: "add-playthrough",
-    playthrough: inProgressRun,
+    playthrough: { ...inProgressRun },
     fieldsToClear: [],
     moveFromBacklog: true,
   });
 
   assert.ok("data" in result);
-  const updated = result.data.games.find(
+  const updated = result.data.records.titles.find(
     (game) => game.name === "Backlog game",
   );
   assert.equal(updated?.backlog, undefined);
-  assert.deepEqual(updated?.rankings, { completed: 1 });
-  assert.deepEqual(
-    backlogGames(result.data.games).map((game) => [
-      game.name,
-      game.rankings?.backlog,
-    ]),
-    [["Other", 1]],
-  );
+  assert.deepEqual(result.data.records.rankings.backlog, [other.id]);
+  assert.deepEqual(result.data.records.rankings.completed, [game.id]);
 });
 
-test("deleting a title's last playthrough removes the title", () => {
-  const game = completedGame("Solo", 1, { rating: 3 });
+test("deleting a title's last playthrough removes the title and ranks", () => {
+  const game = completedGame("Solo", { rating: 3 });
+  const data = records([game], [game.id!]);
 
-  const result = planPlaythroughDelete([game], {
+  const result = planPlaythroughDelete(data, {
     titleName: "Solo",
     playthroughIndex: 0,
     status: "completed",
@@ -303,20 +280,18 @@ test("deleting a title's last playthrough removes the title", () => {
   });
 
   assert.ok("data" in result);
-  assert.deepEqual(result.data.games, []);
+  assert.deepEqual(result.data.records.titles, []);
+  assert.deepEqual(result.data.records.rankings.completed, []);
   assert.equal(result.data.removesTitle, true);
   assert.equal(result.data.removesRating, true);
   assert.match(result.data.warning, /title will also be removed/);
 });
 
-test("deleting the last completed run removes the rating key", () => {
-  const game = completedGame("Dual", 1, {
-    rating: 9,
-    backlog,
-    rankings: { completed: 1, backlog: 3 },
-  });
+test("deleting the last completed run removes the rating and completed rank", () => {
+  const game = completedGame("Dual", { rating: 9, backlog });
+  const data = records([game], [game.id!], [game.id!]);
 
-  const result = planPlaythroughDelete([game], {
+  const result = planPlaythroughDelete(data, {
     titleName: "Dual",
     playthroughIndex: 0,
     status: "completed",
@@ -324,22 +299,26 @@ test("deleting the last completed run removes the rating key", () => {
   });
 
   assert.ok("data" in result);
-  const updated = result.data.games[0];
-  assert.equal(updated.name, "Dual");
+  const updated = result.data.records.titles[0]!;
   assert.equal(Object.hasOwn(updated, "rating"), false);
-  assert.deepEqual(updated.rankings, { backlog: 3 });
+  assert.deepEqual(result.data.records.rankings.completed, []);
+  assert.deepEqual(result.data.records.rankings.backlog, [game.id]);
   assert.equal(result.data.removesTitle, false);
   assert.equal(result.data.removesRating, true);
 });
 
 test("deleting a run with another completed run keeps the rating", () => {
-  const laterRun: Playthrough = { ...completedRun, started: "2022" };
-  const game = completedGame("Two runs", 1, {
+  const laterRun: Playthrough = {
+    ...completedRun,
+    started: { value: "2022" },
+  };
+  const game = completedGame("Two runs", {
     rating: 9,
     playthroughs: [completedRun, laterRun],
   });
+  const data = records([game], [game.id!]);
 
-  const result = planPlaythroughDelete([game], {
+  const result = planPlaythroughDelete(data, {
     titleName: "Two runs",
     playthroughIndex: 0,
     status: "completed",
@@ -347,32 +326,20 @@ test("deleting a run with another completed run keeps the rating", () => {
   });
 
   assert.ok("data" in result);
-  assert.equal(result.data.games[0].rating, 9);
+  assert.equal(result.data.records.titles[0]!.rating, 9);
   assert.equal(result.data.removesRating, false);
 });
 
 test("removing a backlog item preserves completed data and closes ranks", () => {
-  const game = completedGame("Dual", 1, {
-    backlog,
-    rankings: { completed: 1, backlog: 1 },
-  });
-  const other = completedGame("Other", 1, {
-    playthroughs: [],
-    backlog,
-    rankings: { backlog: 2 },
-  });
+  const game = completedGame("Dual", { backlog });
+  const other = title("Other", { backlog });
+  const data = records([game, other], [game.id!], [game.id!, other.id!]);
 
-  const result = removeBacklogFromGames([game, other], "Dual");
+  const result = removeBacklogFromGames(data, "Dual");
 
   assert.ok("data" in result);
-  const updated = result.data.find((game) => game.name === "Dual");
+  const updated = result.data.titles.find((game) => game.name === "Dual");
   assert.equal(updated?.backlog, undefined);
-  assert.deepEqual(updated?.rankings, { completed: 1 });
-  assert.deepEqual(
-    backlogGames(result.data).map((game) => [
-      game.name,
-      game.rankings?.backlog,
-    ]),
-    [["Other", 1]],
-  );
+  assert.deepEqual(result.data.rankings.backlog, [other.id]);
+  assert.deepEqual(result.data.rankings.completed, [game.id]);
 });

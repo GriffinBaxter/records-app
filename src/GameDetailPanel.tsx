@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+﻿import { useEffect, useState, type FormEvent } from "react";
 import type {
   Game,
   GameStatus,
@@ -50,38 +50,39 @@ function statusClass(status: GameStatus | "backlog"): string {
 function platformTags(
   keys: string[],
   options: OptionsCatalog,
-): { key: string; label: string; index: number }[] {
+): { id: string; label: string; index: number }[] {
   return keys.map((key) => ({
-    key,
-    label: options.platforms.find((entry) => entry.key === key)?.label ?? key,
-    index: options.platforms.findIndex((entry) => entry.key === key),
+    id: key,
+    label: options.platforms.find((entry) => entry.id === key)?.label ?? key,
+    index: options.platforms.findIndex((entry) => entry.id === key),
   }));
 }
 
 function acquisitionTags(
   keys: string[],
   options: OptionsCatalog,
-): { key: string; label: string; index: number }[] {
+): { id: string; label: string; index: number }[] {
   return keys.map((key) => ({
-    key,
-    label:
-      options.acquisitions.find((entry) => entry.key === key)?.label ?? key,
-    index: options.acquisitions.findIndex((entry) => entry.key === key),
+    id: key,
+    label: options.acquisitions.find((entry) => entry.id === key)?.label ?? key,
+    index: options.acquisitions.findIndex((entry) => entry.id === key),
   }));
 }
 
 function runPlatforms(
   run: LibraryRun,
   options: OptionsCatalog,
-): { key: string; label: string; index: number }[] {
-  return platformTags(run.playthrough.platforms, options);
+): { id: string; label: string; index: number }[] {
+  return platformTags(run.playthrough.platformIds, options);
 }
 
 function runDates(run: Playthrough): string[] {
   const labels: string[] = [];
-  const started = dateLabel(run.started, run.startedApproximate);
-  const completed = dateLabel(run.completed, run.completedApproximate);
-  const lastPlayed = dateLabel(run.lastPlayed, run.lastPlayedApproximate);
+  const started = dateLabel(run.started);
+  const completed =
+    run.status === "completed" ? dateLabel(run.completed) : null;
+  const lastPlayed =
+    run.status === "abandoned" ? dateLabel(run.lastPlayed) : null;
   if (started) {
     labels.push(`Started ${started}`);
   }
@@ -114,15 +115,15 @@ export function GameDetailPanel({
   const { game, playthroughs } = entry;
   const [name, setName] = useState(game.name);
   const [editingName, setEditingName] = useState(false);
-  const [note, setNote] = useState(game.backlog?.notes ?? "");
+  const [note, setNote] = useState(game.backlog?.note ?? "");
   const status = entry.status ?? (section === "all" ? "backlog" : section);
   const backlog = game.backlog;
   const latestRun = playthroughs.at(-1)?.playthrough;
-  const factsPlatforms = backlog?.platforms ?? latestRun?.platforms ?? [];
+  const factsPlatforms = backlog?.platformIds ?? latestRun?.platformIds ?? [];
   const factsAcquisitions =
-    backlog?.acquisitions ?? latestRun?.acquisitions ?? [];
+    backlog?.acquisitionIds ?? latestRun?.acquisitionIds ?? [];
   const canRate = game.playthroughs.some((run) => run.status === "completed");
-  const noteChanged = note !== (game.backlog?.notes ?? "");
+  const noteChanged = note !== (game.backlog?.note ?? "");
   const nameChanged = name.trim() !== game.name;
 
   useEffect(() => {
@@ -131,8 +132,8 @@ export function GameDetailPanel({
   }, [game.name]);
 
   useEffect(() => {
-    setNote(game.backlog?.notes ?? "");
-  }, [game.backlog?.notes]);
+    setNote(game.backlog?.note ?? "");
+  }, [game.backlog?.note]);
 
   function handleRename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -312,17 +313,13 @@ export function GameDetailPanel({
           {latestRun?.started && (
             <>
               <dt>Last started</dt>
-              <dd>
-                {dateLabel(latestRun.started, latestRun.startedApproximate)}
-              </dd>
+              <dd>{dateLabel(latestRun.started)}</dd>
             </>
           )}
-          {latestRun?.completed && (
+          {latestRun?.status === "completed" && latestRun.completed && (
             <>
               <dt>Last finished</dt>
-              <dd>
-                {dateLabel(latestRun.completed, latestRun.completedApproximate)}
-              </dd>
+              <dd>{dateLabel(latestRun.completed)}</dd>
             </>
           )}
         </dl>
@@ -416,19 +413,19 @@ export function GameDetailPanel({
                       {runPlatforms(run, options).map((platform) => (
                         <span
                           className="nx-tag is-platform"
-                          key={`run-${run.index}-${platform.key}`}
+                          key={`run-${run.index}-${platform.id}`}
                           style={badgeStyle(platform.index, "platform")}
                         >
                           {platform.label}
                         </span>
                       ))}
                       {acquisitionTags(
-                        run.playthrough.acquisitions,
+                        run.playthrough.acquisitionIds,
                         options,
                       ).map((acquisition) => (
                         <span
                           className="nx-tag"
-                          key={`run-${run.index}-${acquisition.key}`}
+                          key={`run-${run.index}-${acquisition.id}`}
                           style={badgeStyle(acquisition.index, "acquisition")}
                         >
                           {acquisition.label}
@@ -441,8 +438,8 @@ export function GameDetailPanel({
                       {runDates(run.playthrough).join(" · ")}
                     </p>
                   )}
-                  {run.playthrough.notes && (
-                    <p className="nx-run-note">{run.playthrough.notes}</p>
+                  {run.playthrough.note && (
+                    <p className="nx-run-note">{run.playthrough.note}</p>
                   )}
                 </div>
               ))}

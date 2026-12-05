@@ -1,4 +1,10 @@
-import type { CatalogEntry, Game, OptionsCatalog } from "../shared/types";
+import type {
+  CatalogEntry,
+  DateValue,
+  Game,
+  GameData,
+  OptionsCatalog,
+} from "../shared/types";
 import { dateOrder } from "./library-utils";
 
 const DAY_MS = 86_400_000;
@@ -100,16 +106,16 @@ export interface BacklogStats {
   bands: DurationBucket[];
 }
 
-function yearOf(value: string | undefined): number | null {
-  if (!value) {
+function yearOf(date: DateValue | undefined): number | null {
+  if (!date) {
     return null;
   }
-  const order = dateOrder(value, "end");
+  const order = dateOrder(date, "end");
   return order === null ? null : Math.floor(order / 10_000);
 }
 
-function isExactDate(value: string | undefined): value is string {
-  return value !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(value);
+function isExactDate(date: DateValue | undefined): date is DateValue {
+  return date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date.value);
 }
 
 function dayIndex(value: string): number {
@@ -117,8 +123,8 @@ function dayIndex(value: string): number {
   return Date.UTC(year, month - 1, day) / DAY_MS;
 }
 
-function labelFor(entries: CatalogEntry[], key: string): string {
-  return entries.find((entry) => entry.key === key)?.label ?? key;
+function labelFor(entries: CatalogEntry[], id: string): string {
+  return entries.find((entry) => entry.id === id)?.label ?? id;
 }
 
 function median(values: number[]): number | null {
@@ -276,7 +282,7 @@ export function yearReview(
       if (playthrough.status === "completed") {
         if (yearOf(playthrough.completed) === year) {
           completedNames.add(game.name);
-          for (const platform of playthrough.platforms) {
+          for (const platform of playthrough.platformIds) {
             platformCounts.set(
               platform,
               (platformCounts.get(platform) ?? 0) + 1,
@@ -308,7 +314,7 @@ export function yearReview(
 
   let busiestPlatform: { label: string; count: number } | null = null;
   const platformNames = new Map(
-    options.platforms.map((platform) => [platform.key, platform.label]),
+    options.platforms.map((platform) => [platform.id, platform.label]),
   );
   for (const [key, count] of platformCounts) {
     const label = platformNames.get(key) ?? key;
@@ -340,7 +346,7 @@ function buildBreakdown(
   titles: Map<string, Set<string>>,
 ): BreakdownRow[] {
   const keys = new Set([
-    ...entries.map((entry) => entry.key),
+    ...entries.map((entry) => entry.id),
     ...runs.keys(),
     ...backlog.keys(),
   ]);
@@ -394,8 +400,8 @@ export function platformBreakdown(
   options: OptionsCatalog,
 ): BreakdownRow[] {
   return countBreakdown(games, options.platforms, (game) => ({
-    runs: game.playthroughs.flatMap((playthrough) => playthrough.platforms),
-    backlog: game.backlog?.platforms ?? [],
+    runs: game.playthroughs.flatMap((playthrough) => playthrough.platformIds),
+    backlog: game.backlog?.platformIds ?? [],
   }));
 }
 
@@ -404,8 +410,10 @@ export function sourceBreakdown(
   options: OptionsCatalog,
 ): BreakdownRow[] {
   return countBreakdown(games, options.acquisitions, (game) => ({
-    runs: game.playthroughs.flatMap((playthrough) => playthrough.acquisitions),
-    backlog: game.backlog?.acquisitions ?? [],
+    runs: game.playthroughs.flatMap(
+      (playthrough) => playthrough.acquisitionIds,
+    ),
+    backlog: game.backlog?.acquisitionIds ?? [],
   }));
 }
 
@@ -444,14 +452,14 @@ export function ratingStats(
     const platforms = new Set<string>();
     for (const playthrough of game.playthroughs) {
       if (playthrough.status === "completed") {
-        for (const platform of playthrough.platforms) {
+        for (const platform of playthrough.platformIds) {
           platforms.add(platform);
         }
       }
     }
     if (platforms.size === 0) {
       for (const playthrough of game.playthroughs) {
-        for (const platform of playthrough.platforms) {
+        for (const platform of playthrough.platformIds) {
           platforms.add(platform);
         }
       }
@@ -488,30 +496,29 @@ export function ratingStats(
   };
 }
 
-export function rankRatingComparison(games: Game[]): ComparisonStats {
-  const rankedNames = games
-    .filter(
-      (game) =>
-        game.playthroughs.some(
-          (playthrough) => playthrough.status === "completed",
-        ) && game.rankings?.completed !== undefined,
-    )
-    .sort(
-      (left, right) =>
-        (left.rankings?.completed ?? Number.POSITIVE_INFINITY) -
-          (right.rankings?.completed ?? Number.POSITIVE_INFINITY) ||
-        left.name.localeCompare(right.name),
-    )
+export function rankRatingComparison(records: GameData): ComparisonStats {
+  const byId = new Map<string, Game>();
+  for (const game of records.titles) {
+    if (game.id) {
+      byId.set(game.id, game);
+    }
+  }
+  const completedRanks = new Map(
+    records.rankings.completed.map((id, index) => [id, index + 1]),
+  );
+  const rankedNames = records.rankings.completed
+    .map((id) => byId.get(id))
+    .filter((game): game is Game => game !== undefined)
     .slice(0, 10)
     .map((game) => game.name);
 
-  const ratedNames = games
+  const ratedNames = records.titles
     .filter((game) => game.rating !== undefined)
     .sort(
       (left, right) =>
         (right.rating ?? 0) - (left.rating ?? 0) ||
-        (left.rankings?.completed ?? Number.POSITIVE_INFINITY) -
-          (right.rankings?.completed ?? Number.POSITIVE_INFINITY) ||
+        (completedRanks.get(left.id ?? "") ?? Number.POSITIVE_INFINITY) -
+          (completedRanks.get(right.id ?? "") ?? Number.POSITIVE_INFINITY) ||
         left.name.localeCompare(right.name),
     )
     .slice(0, 10)
@@ -568,13 +575,13 @@ export function timeToFinish(games: Game[]): FinishStats {
         partialDates += 1;
         continue;
       }
-      const start = dayIndex(playthrough.started);
-      const end = dayIndex(playthrough.completed);
+      const start = dayIndex(playthrough.started.value);
+      const end = dayIndex(playthrough.completed.value);
       if (start > end) {
         conflicts.push({
           name: game.name,
-          started: playthrough.started,
-          completed: playthrough.completed,
+          started: playthrough.started.value,
+          completed: playthrough.completed.value,
         });
         continue;
       }
@@ -619,11 +626,14 @@ export function timeToFinish(games: Game[]): FinishStats {
   };
 }
 
-export function backlogStats(games: Game[]): BacklogStats {
+export function backlogStats(records: GameData): BacklogStats {
   let total = 0;
   let withNotes = 0;
   let alsoPlayed = 0;
   let unranked = 0;
+  const ranks = new Map(
+    records.rankings.backlog.map((id, index) => [id, index + 1]),
+  );
   const bands = [
     { label: "1-10", min: 1, max: 10, count: 0 },
     { label: "11-25", min: 11, max: 25, count: 0 },
@@ -632,18 +642,18 @@ export function backlogStats(games: Game[]): BacklogStats {
     { label: "101+", min: 101, max: Number.POSITIVE_INFINITY, count: 0 },
   ];
 
-  for (const game of games) {
+  for (const game of records.titles) {
     if (!game.backlog) {
       continue;
     }
     total += 1;
-    if (game.backlog.notes?.trim()) {
+    if (game.backlog.note?.trim()) {
       withNotes += 1;
     }
     if (game.playthroughs.length > 0) {
       alsoPlayed += 1;
     }
-    const rank = game.rankings?.backlog;
+    const rank = game.id ? ranks.get(game.id) : undefined;
     if (rank === undefined) {
       unranked += 1;
       continue;

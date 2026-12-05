@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+﻿import { useState, type FormEvent } from "react";
 import { CatalogChoices } from "./CatalogChoices";
 import { Modal } from "./Modal";
 import type { BacklogDetails, Game, OptionsCatalog } from "../shared/types";
@@ -30,12 +30,14 @@ export function TitleDialog({
     Boolean(game.backlog) || game.playthroughs.length === 0,
   );
   const [platforms, setPlatforms] = useState(
-    game.backlog?.platforms ?? game.playthroughs.at(-1)?.platforms ?? [],
+    game.backlog?.platformIds ?? game.playthroughs.at(-1)?.platformIds ?? [],
   );
   const [acquisitions, setAcquisitions] = useState(
-    game.backlog?.acquisitions ?? game.playthroughs.at(-1)?.acquisitions ?? [],
+    game.backlog?.acquisitionIds ??
+      game.playthroughs.at(-1)?.acquisitionIds ??
+      [],
   );
-  const [notes, setNotes] = useState(game.backlog?.notes ?? "");
+  const [notes, setNotes] = useState(game.backlog?.note ?? "");
   const [error, setError] = useState("");
   const [duplicateTitle, setDuplicateTitle] = useState("");
   const hasBacklog = includeBacklog;
@@ -81,9 +83,9 @@ export function TitleDialog({
     }
     const backlog = hasBacklog
       ? {
-          platforms,
-          acquisitions,
-          ...(cleanNotes ? { notes: cleanNotes } : {}),
+          platformIds: platforms,
+          acquisitionIds: acquisitions,
+          ...(cleanNotes ? { note: cleanNotes } : {}),
         }
       : undefined;
     if (onSave(cleanName, numericRating, backlog)) {

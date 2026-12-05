@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://records.local/schemas/catalog.schema.json",
+  "title": "Records catalog",
+  "type": "object",
+  "required": ["platforms", "acquisitions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "platforms": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    },
+    "acquisitions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["id", "label"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^\\S(?:.*\\S)?$"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

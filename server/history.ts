@@ -12,7 +12,7 @@ import {
 import type { GameData, OptionsCatalog } from "../shared/types.js";
 import { dataDirectory, dataRepoRoot } from "./paths.js";
 import { revisionFor } from "./storage.js";
-import { isOptionsCatalog, validateGameData } from "./validation.js";
+import { validateGameData, validateOptionsCatalog } from "./validation.js";
 
 const execFileAsync = promisify(execFile);
 const CHUNK_SIZE = 50;
@@ -28,7 +28,7 @@ export interface HistoryWalk {
   gitConfigured: boolean;
   points: HistoryPoint[];
   end: HistoryEnd;
-  newest: { games: GameData; options: OptionsCatalog } | null;
+  newest: { records: GameData; options: OptionsCatalog } | null;
 }
 
 interface HistoryCommit {
@@ -37,7 +37,7 @@ interface HistoryCommit {
 }
 
 interface HistoryEntry extends HistoryCommit {
-  games: GameData;
+  records: GameData;
   options: OptionsCatalog;
   revision: string;
 }
@@ -255,30 +255,33 @@ async function walkHistory(
         break;
       }
 
-      if (!isOptionsCatalog(optionsValue)) {
+      const catalogErrors = validateOptionsCatalog(optionsValue);
+      if (catalogErrors.length > 0) {
         end = wall(commit, [
           "game-options.json is not a valid options catalog.",
         ]);
         stopped = true;
         break;
       }
+      const options = optionsValue as OptionsCatalog;
 
-      const validated = validateGameData(gamesValue, optionsValue);
+      const validated = validateGameData(gamesValue, options);
       if (!validated.data) {
         end = wall(commit, validated.errors);
         stopped = true;
         break;
       }
 
-      const revision = revisionFor(validated.data);
+      const games = validated.data;
+      const revision = revisionFor(games);
       if (entries.at(-1)?.revision === revision) {
         continue;
       }
       entries.push({
         sha: commit.sha,
         committedAt: commit.committedAt,
-        games: validated.data,
-        options: optionsValue,
+        records: games,
+        options,
         revision,
       });
     }
@@ -288,8 +291,8 @@ async function walkHistory(
   let previousGames: GameData | null = null;
   for (const entry of [...entries].reverse()) {
     const diff = previousGames
-      ? diffGameData(previousGames, entry.games, entry.options)
-      : baselineDiff(entry.games, entry.options);
+      ? diffGameData(previousGames, entry.records, entry.options)
+      : baselineDiff(entry.records, entry.options);
     points.unshift({
       id: entry.sha,
       sha: entry.sha,
@@ -297,7 +300,7 @@ async function walkHistory(
       current: false,
       diff,
     });
-    previousGames = entry.games;
+    previousGames = entry.records;
   }
 
   const newestEntry = entries[0] ?? null;
@@ -306,7 +309,7 @@ async function walkHistory(
     points,
     end,
     newest: newestEntry
-      ? { games: newestEntry.games, options: newestEntry.options }
+      ? { records: newestEntry.records, options: newestEntry.options }
       : null,
   };
   cached = { key: cacheKey, walk };
@@ -331,10 +334,10 @@ export function withCurrentPoint(
   if (walk.gitConfigured && currentGames) {
     const unchanged =
       newest !== null &&
-      revisionFor(newest.games) === revisionFor(currentGames);
+      revisionFor(newest.records) === revisionFor(currentGames);
     if (!unchanged) {
       const diff = newest
-        ? diffGameData(newest.games, currentGames, currentOptions)
+        ? diffGameData(newest.records, currentGames, currentOptions)
         : baselineDiff(currentGames, currentOptions);
       points.unshift({
         id: "current",

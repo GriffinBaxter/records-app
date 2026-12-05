@@ -1,9 +1,11 @@
 import type {
   BacklogDetails,
+  DateValue,
   Game,
   GameData,
   OptionsCatalog,
   Playthrough,
+  Rankings,
 } from "./types.js";
 
 export const HISTORY_POINT_LIMIT = 500;
@@ -11,7 +13,12 @@ export const HISTORY_POINT_LIMIT = 500;
 export type HistoryChangeKind = "added" | "removed" | "changed" | "present";
 
 export type HistoryField =
-  "rating" | "completedRank" | "backlogRank" | "backlog" | "playthroughs";
+  | "name"
+  | "rating"
+  | "completedRank"
+  | "backlogRank"
+  | "backlog"
+  | "playthroughs";
 
 export interface HistoryFieldChange {
   field: HistoryField;
@@ -61,6 +68,7 @@ export interface HistoryResponse {
 }
 
 const FIELD_LABELS: Record<HistoryField, string> = {
+  name: "Title",
   rating: "Rating",
   completedRank: "Completed rank",
   backlogRank: "Backlog rank",
@@ -69,12 +77,10 @@ const FIELD_LABELS: Record<HistoryField, string> = {
 };
 
 function catalogLabel(
-  group: "platforms" | "acquisitions",
-  key: string,
-  options: OptionsCatalog,
+  entries: OptionsCatalog["platforms"],
+  id: string,
 ): string {
-  const entry = options[group].find((candidate) => candidate.key === key);
-  return entry?.label ?? key;
+  return entries.find((entry) => entry.id === id)?.label ?? id;
 }
 
 function describeBacklog(
@@ -84,15 +90,15 @@ function describeBacklog(
   if (!backlog) {
     return null;
   }
-  const platforms = backlog.platforms
-    .map((key) => catalogLabel("platforms", key, options))
+  const platforms = backlog.platformIds
+    .map((id) => catalogLabel(options.platforms, id))
     .join(", ");
-  const acquisitions = backlog.acquisitions
-    .map((key) => catalogLabel("acquisitions", key, options))
+  const acquisitions = backlog.acquisitionIds
+    .map((id) => catalogLabel(options.acquisitions, id))
     .join(", ");
   const parts = [platforms, acquisitions].filter(Boolean);
-  if (backlog.notes) {
-    parts.push(`“${backlog.notes}”`);
+  if (backlog.note) {
+    parts.push(`“${backlog.note}”`);
   }
   return parts.join(" · ");
 }
@@ -123,18 +129,23 @@ function describePlaythroughs(playthroughs: Playthrough[]): string | null {
   return parts.join(", ");
 }
 
+function dateSignature(date: DateValue | undefined): string {
+  return date ? `${date.value}${date.approximate ? "?" : ""}` : "";
+}
+
 function playthroughSignature(playthrough: Playthrough): string {
   return [
     playthrough.status,
-    [...playthrough.platforms].sort().join("|"),
-    [...playthrough.acquisitions].sort().join("|"),
-    playthrough.started ?? "",
-    playthrough.startedApproximate ? "approximate" : "",
-    playthrough.completed ?? "",
-    playthrough.completedApproximate ? "approximate" : "",
-    playthrough.lastPlayed ?? "",
-    playthrough.lastPlayedApproximate ? "approximate" : "",
-    playthrough.notes ?? "",
+    [...playthrough.platformIds].sort().join("|"),
+    [...playthrough.acquisitionIds].sort().join("|"),
+    dateSignature(playthrough.started),
+    playthrough.status === "completed"
+      ? dateSignature(playthrough.completed)
+      : "",
+    playthrough.status === "abandoned"
+      ? dateSignature(playthrough.lastPlayed)
+      : "",
+    playthrough.note ?? "",
   ].join("~");
 }
 
@@ -156,9 +167,9 @@ function sameBacklog(
     return left === right;
   }
   return (
-    left.notes === right.notes &&
-    left.platforms.join("|") === right.platforms.join("|") &&
-    left.acquisitions.join("|") === right.acquisitions.join("|")
+    left.note === right.note &&
+    left.platformIds.join("|") === right.platformIds.join("|") &&
+    left.acquisitionIds.join("|") === right.acquisitionIds.join("|")
   );
 }
 
@@ -168,6 +179,15 @@ function compareGame(
   options: OptionsCatalog,
 ): HistoryFieldChange[] {
   const changes: HistoryFieldChange[] = [];
+
+  if (before.name !== after.name) {
+    changes.push({
+      field: "name",
+      label: FIELD_LABELS.name,
+      before: before.name,
+      after: after.name,
+    });
+  }
 
   if (before.rating !== after.rating) {
     changes.push({
@@ -199,14 +219,32 @@ function compareGame(
   return changes;
 }
 
-function rankMove(before: Game, after: Game): HistoryRankMove | null {
+function rankMap(rankings: Rankings, section: "completed" | "backlog") {
+  return new Map(rankings[section].map((id, index) => [id, index + 1]));
+}
+
+function rankFor(
+  id: string | undefined,
+  ranks: Map<string, number>,
+): number | null {
+  return id ? (ranks.get(id) ?? null) : null;
+}
+
+function rankMove(
+  before: Game,
+  after: Game,
+  previousCompleted: Map<string, number>,
+  nextCompleted: Map<string, number>,
+  previousBacklog: Map<string, number>,
+  nextBacklog: Map<string, number>,
+): HistoryRankMove | null {
   const completed = {
-    before: before.rankings?.completed ?? null,
-    after: after.rankings?.completed ?? null,
+    before: rankFor(before.id, previousCompleted),
+    after: rankFor(after.id, nextCompleted),
   };
   const backlog = {
-    before: before.rankings?.backlog ?? null,
-    after: after.rankings?.backlog ?? null,
+    before: rankFor(before.id, previousBacklog),
+    after: rankFor(after.id, nextBacklog),
   };
   if (
     completed.before === completed.after &&
@@ -247,38 +285,53 @@ function summarize(
   return parts.length > 0 ? parts.join(", ") : "No changes";
 }
 
+function gameKey(game: Game): string {
+  return game.id ?? game.name;
+}
+
 export function diffGameData(
   previous: GameData,
   next: GameData,
   options: OptionsCatalog,
 ): HistoryDiff {
   const previousGames = new Map(
-    previous.games.map((game) => [game.name, game]),
+    previous.titles.map((game) => [gameKey(game), game]),
   );
-  const nextGames = new Map(next.games.map((game) => [game.name, game]));
+  const nextGames = new Map(next.titles.map((game) => [gameKey(game), game]));
+  const previousCompleted = rankMap(previous.rankings, "completed");
+  const nextCompleted = rankMap(next.rankings, "completed");
+  const previousBacklog = rankMap(previous.rankings, "backlog");
+  const nextBacklog = rankMap(next.rankings, "backlog");
   const titles: HistoryTitleChange[] = [];
   const rankMoves: HistoryRankMove[] = [];
 
-  for (const [name, game] of nextGames) {
-    const before = previousGames.get(name);
+  for (const [key, game] of nextGames) {
+    const before = previousGames.get(key);
     if (!before) {
-      titles.push({ name, kind: "added", changes: [] });
+      titles.push({ name: game.name, kind: "added", changes: [] });
       continue;
     }
     const changes = compareGame(before, game, options);
     if (changes.length > 0) {
-      titles.push({ name, kind: "changed", changes });
+      titles.push({ name: game.name, kind: "changed", changes });
       continue;
     }
-    const move = rankMove(before, game);
+    const move = rankMove(
+      before,
+      game,
+      previousCompleted,
+      nextCompleted,
+      previousBacklog,
+      nextBacklog,
+    );
     if (move) {
       rankMoves.push(move);
     }
   }
 
-  for (const name of previousGames.keys()) {
-    if (!nextGames.has(name)) {
-      titles.push({ name, kind: "removed", changes: [] });
+  for (const [key, game] of previousGames) {
+    if (!nextGames.has(key)) {
+      titles.push({ name: game.name, kind: "removed", changes: [] });
     }
   }
 
@@ -297,16 +350,21 @@ export function diffGameData(
   };
 }
 
-function describeGame(game: Game, options: OptionsCatalog): string {
+function describeGame(
+  game: Game,
+  options: OptionsCatalog,
+  completedRank: number | undefined,
+  backlogRank: number | undefined,
+): string {
   const parts: string[] = [];
   if (game.rating !== undefined) {
     parts.push(`Rated ${game.rating}`);
   }
-  if (game.rankings?.completed !== undefined) {
-    parts.push(`Completed #${game.rankings.completed}`);
+  if (completedRank !== undefined) {
+    parts.push(`Completed #${completedRank}`);
   }
-  if (game.rankings?.backlog !== undefined) {
-    parts.push(`Backlog #${game.rankings.backlog}`);
+  if (backlogRank !== undefined) {
+    parts.push(`Backlog #${backlogRank}`);
   }
   const playthroughs = describePlaythroughs(game.playthroughs);
   if (playthroughs) {
@@ -323,12 +381,19 @@ export function baselineDiff(
   data: GameData,
   options: OptionsCatalog,
 ): HistoryDiff {
-  const titles = data.games
+  const completed = rankMap(data.rankings, "completed");
+  const backlog = rankMap(data.rankings, "backlog");
+  const titles = data.titles
     .map<HistoryTitleChange>((game) => ({
       name: game.name,
       kind: "present",
       changes: [],
-      detail: describeGame(game, options),
+      detail: describeGame(
+        game,
+        options,
+        game.id ? completed.get(game.id) : undefined,
+        game.id ? backlog.get(game.id) : undefined,
+      ),
     }))
     .sort((left, right) => left.name.localeCompare(right.name));
 

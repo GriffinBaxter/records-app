@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import type { Game } from "../shared/types";
 import { initialMergeBacklogNote, initialMergeRating } from "./library-utils";
 import { Modal } from "./Modal";
@@ -29,8 +29,8 @@ export function MergeReviewDialog({
       ? ""
       : (initialMergeRating(canonical.rating, source.rating)?.toString() ?? ""),
   );
-  const canonicalNote = canonical.backlog?.notes;
-  const sourceNote = source.backlog?.notes;
+  const canonicalNote = canonical.backlog?.note;
+  const sourceNote = source.backlog?.note;
   const uniqueNotes = uniqueNoteValues(canonicalNote, sourceNote);
   const [finalNote, setFinalNote] = useState(
     initialMergeBacklogNote(canonicalNote, sourceNote),
@@ -38,14 +38,14 @@ export function MergeReviewDialog({
   const backlog = canonical.backlog ?? source.backlog;
   const mergedPlatforms = [
     ...new Set([
-      ...(canonical.backlog?.platforms ?? []),
-      ...(source.backlog?.platforms ?? []),
+      ...(canonical.backlog?.platformIds ?? []),
+      ...(source.backlog?.platformIds ?? []),
     ]),
   ];
   const mergedAcquisitions = [
     ...new Set([
-      ...(canonical.backlog?.acquisitions ?? []),
-      ...(source.backlog?.acquisitions ?? []),
+      ...(canonical.backlog?.acquisitionIds ?? []),
+      ...(source.backlog?.acquisitionIds ?? []),
     ]),
   ];
   const notCarriedOver = [
@@ -112,17 +112,17 @@ export function MergeReviewDialog({
               <li key={`${gameName}-${index}`}>
                 <strong>{gameName}</strong>: {run.status.replace("_", " ")}
                 {" · "}
-                {run.platforms.join(", ")} · {run.acquisitions.join(", ")}
+                {run.platformIds.join(", ")} · {run.acquisitionIds.join(", ")}
                 {run.started
-                  ? ` · Started ${run.started}${run.startedApproximate ? "?" : ""}`
+                  ? ` · Started ${run.started.value}${run.started.approximate ? "?" : ""}`
                   : ""}
-                {run.completed
-                  ? ` · Completed ${run.completed}${run.completedApproximate ? "?" : ""}`
+                {run.status === "completed" && run.completed
+                  ? ` · Completed ${run.completed.value}${run.completed.approximate ? "?" : ""}`
                   : ""}
-                {run.lastPlayed
-                  ? ` · Last played ${run.lastPlayed}${run.lastPlayedApproximate ? "?" : ""}`
+                {run.status === "abandoned" && run.lastPlayed
+                  ? ` · Last played ${run.lastPlayed.value}${run.lastPlayed.approximate ? "?" : ""}`
                   : ""}
-                {run.notes ? ` · Note: ${run.notes}` : ""}
+                {run.note ? ` · Note: ${run.note}` : ""}
               </li>
             ))}
           </ul>

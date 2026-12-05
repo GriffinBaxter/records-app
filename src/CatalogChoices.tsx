@@ -1,4 +1,4 @@
-import type { CatalogEntry } from "../shared/types";
+﻿import type { CatalogEntry } from "../shared/types";
 
 interface CatalogChoicesProps {
   label: string;
@@ -29,10 +29,10 @@ export function CatalogChoices({
       {entries.length > 0 ? (
         <div className="choice-grid">
           {entries.map((entry) => (
-            <label className="check-chip" key={entry.key}>
+            <label className="check-chip" key={entry.id}>
               <input
-                checked={selected.includes(entry.key)}
-                onChange={() => toggleValue(entry.key)}
+                checked={selected.includes(entry.id)}
+                onChange={() => toggleValue(entry.id)}
                 type="checkbox"
               />
               <span>{entry.label}</span>

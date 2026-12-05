@@ -135,11 +135,11 @@ export function createApp({
   app.use("/api", sessionAuth);
 
   async function currentData(): Promise<RecordsResponse> {
-    const [gamesFile, options] = await Promise.all([
+    const [gamesFile, catalog] = await Promise.all([
       readGamesFile(),
       readOptions(),
     ]);
-    const result = validateGameData(gamesFile.data, options);
+    const result = validateGameData(gamesFile.data, catalog);
     if (!result.data) {
       throw new Error(
         `Current game data is invalid: ${result.errors.join(" ")}`,
@@ -147,7 +147,7 @@ export function createApp({
     }
     return {
       records: result.data,
-      options,
+      options: catalog,
       revision: gamesFile.revision,
     };
   }
@@ -171,6 +171,7 @@ export function createApp({
       await withRepositoryLock(async () => {
         const force = request.get("x-records-force") === "1";
         const ifMatch = request.get("if-match");
+        const current = await readGamesFile();
         if (!force) {
           if (!ifMatch) {
             response.status(428).json({
@@ -179,7 +180,6 @@ export function createApp({
             });
             return;
           }
-          const current = await readGamesFile();
           if (normalizeRevision(ifMatch) !== current.revision) {
             response.status(412).json({
               error: "The game data changed since it was loaded.",
@@ -189,8 +189,8 @@ export function createApp({
           }
         }
 
-        const options = await readOptions();
-        const result = validateGameData(request.body, options);
+        const catalog = await readOptions();
+        const result = validateGameData(request.body, catalog);
         if (!result.data) {
           response.status(400).json({
             error: "Game data could not be saved.",
@@ -225,25 +225,25 @@ export function createApp({
         const { records } = await currentData();
         const referenced = {
           platforms: new Set(
-            records.games.flatMap((game) => [
-              ...game.playthroughs.flatMap(
-                (playthrough) => playthrough.platforms,
+            records.titles.flatMap((title) => [
+              ...title.playthroughs.flatMap(
+                (playthrough) => playthrough.platformIds,
               ),
-              ...(game.backlog?.platforms ?? []),
+              ...(title.backlog?.platformIds ?? []),
             ]),
           ),
           acquisitions: new Set(
-            records.games.flatMap((game) => [
-              ...game.playthroughs.flatMap(
-                (playthrough) => playthrough.acquisitions,
+            records.titles.flatMap((title) => [
+              ...title.playthroughs.flatMap(
+                (playthrough) => playthrough.acquisitionIds,
               ),
-              ...(game.backlog?.acquisitions ?? []),
+              ...(title.backlog?.acquisitionIds ?? []),
             ]),
           ),
         };
         for (const group of ["platforms", "acquisitions"] as const) {
           const available = new Set(
-            request.body[group].map((entry: { key: string }) => entry.key),
+            request.body[group].map((entry: { id: string }) => entry.id),
           );
           const missing = [...referenced[group]].filter(
             (key) => !available.has(key),
@@ -266,20 +266,18 @@ export function createApp({
 
   app.post("/api/history", async (request, response, next) => {
     try {
-      const options = await readOptions();
-      const [gamesFile, walk] = await Promise.all([
-        readGamesFile(),
+      const [current, walk] = await Promise.all([
+        currentData(),
         readCommittedHistory(),
       ]);
       const draft = (request.body as { records?: unknown } | null | undefined)
         ?.records;
       const draftResult =
-        draft === undefined ? null : validateGameData(draft, options);
-      const savedResult = validateGameData(gamesFile.data, options);
-      const currentGames = draftResult?.data ?? savedResult.data ?? null;
+        draft === undefined ? null : validateGameData(draft, current.options);
+      const currentGames = draftResult?.data ?? current.records;
 
       response.setHeader("Cache-Control", "no-store");
-      response.json(withCurrentPoint(walk, currentGames, options));
+      response.json(withCurrentPoint(walk, currentGames, current.options));
     } catch (error) {
       next(error);
     }

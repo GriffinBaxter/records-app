@@ -1,112 +1,130 @@
 {
-  "games": [
+  "$schema": "https://records.local/schemas/records.schema.json",
+  "titles": [
     {
+      "id": "alpha-quest",
       "name": "Alpha Quest",
       "rating": 9,
       "playthroughs": [
         {
           "status": "completed",
-          "platforms": ["pc"],
-          "acquisitions": ["steam"],
-          "started": "2020-01-10",
-          "completed": "2020-02-02",
-          "notes": "Main story and DLC"
+          "platformIds": ["pc"],
+          "acquisitionIds": ["steam"],
+          "started": {
+            "value": "2020-01-10"
+          },
+          "completed": {
+            "value": "2020-02-02"
+          },
+          "note": "Main story and DLC"
         }
-      ],
-      "rankings": {
-        "completed": 1
-      }
+      ]
     },
     {
+      "id": "beta-drift",
       "name": "Beta Drift",
       "rating": 7,
       "playthroughs": [
         {
           "status": "abandoned",
-          "platforms": ["switch"],
-          "acquisitions": ["eshop"],
-          "started": "2021-03-01",
-          "lastPlayed": "2021-04-01"
+          "platformIds": ["switch"],
+          "acquisitionIds": ["eshop"],
+          "started": {
+            "value": "2021-03-01"
+          },
+          "lastPlayed": {
+            "value": "2021-04-01"
+          }
         },
         {
           "status": "completed",
-          "platforms": ["switch"],
-          "acquisitions": ["eshop"],
-          "started": "2021-05-01",
-          "completed": "2021"
+          "platformIds": ["switch"],
+          "acquisitionIds": ["eshop"],
+          "started": {
+            "value": "2021-05-01"
+          },
+          "completed": {
+            "value": "2021"
+          }
         }
-      ],
-      "rankings": {
-        "completed": 2
-      }
+      ]
     },
     {
+      "id": "gamma-yard",
       "name": "Gamma Yard",
       "playthroughs": [
         {
           "status": "in_progress",
-          "platforms": ["pc"],
-          "acquisitions": ["steam"],
-          "started": "2024-08-01"
+          "platformIds": ["pc"],
+          "acquisitionIds": ["steam"],
+          "started": {
+            "value": "2024-08-01"
+          }
         }
       ]
     },
     {
+      "id": "delta-keep",
       "name": "Delta Keep",
       "playthroughs": [
         {
           "status": "abandoned",
-          "platforms": ["ps5"],
-          "acquisitions": ["physical"],
-          "started": "2022",
-          "lastPlayed": "2022-06-15"
+          "platformIds": ["ps5"],
+          "acquisitionIds": ["physical"],
+          "started": {
+            "value": "2022"
+          },
+          "lastPlayed": {
+            "value": "2022-06-15"
+          }
         }
       ]
     },
     {
+      "id": "epsilon-run",
       "name": "Epsilon Run",
       "playthroughs": [],
-      "rankings": {
-        "backlog": 1
-      },
       "backlog": {
-        "platforms": ["switch"],
-        "acquisitions": ["physical"],
-        "notes": "Wait for a sale"
+        "platformIds": ["switch"],
+        "acquisitionIds": ["physical"],
+        "note": "Wait for a sale"
       }
     },
     {
+      "id": "zeta-vale",
       "name": "Zeta Vale",
       "playthroughs": [],
-      "rankings": {
-        "backlog": 2
-      },
       "backlog": {
-        "platforms": ["pc"],
-        "acquisitions": ["steam"]
+        "platformIds": ["pc"],
+        "acquisitionIds": ["steam"]
       }
     },
     {
+      "id": "eta-bloom",
       "name": "Eta Bloom",
       "rating": 8,
       "playthroughs": [
         {
           "status": "completed",
-          "platforms": ["ps5"],
-          "acquisitions": ["physical"],
-          "started": "2023-01-01",
-          "completed": "2023-03-01"
+          "platformIds": ["ps5"],
+          "acquisitionIds": ["physical"],
+          "started": {
+            "value": "2023-01-01"
+          },
+          "completed": {
+            "value": "2023-03-01"
+          }
         }
       ],
-      "rankings": {
-        "completed": 3,
-        "backlog": 3
-      },
       "backlog": {
-        "platforms": ["ps5"],
-        "acquisitions": ["physical"],
-        "notes": "Replay on a harder setting"
+        "platformIds": ["ps5"],
+        "acquisitionIds": ["physical"],
+        "note": "Replay on a harder setting"
       }
     }
-  ]
+  ],
+  "rankings": {
+    "completed": ["alpha-quest", "beta-drift", "eta-bloom"],
+    "backlog": ["epsilon-run", "zeta-vale", "eta-bloom"]
+  }
 }

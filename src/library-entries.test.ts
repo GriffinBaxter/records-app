@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GameData, Playthrough } from "../shared/types";
+import type { Game, GameData, Playthrough } from "../shared/types";
 import {
   buildLibraryEntries,
   countFacets,
@@ -15,48 +15,66 @@ function run(
 ): Playthrough {
   return {
     status,
-    platforms: ["pc"],
-    acquisitions: ["steam"],
+    platformIds: ["pc"],
+    acquisitionIds: ["steam"],
     ...overrides,
-  };
+  } as Playthrough;
 }
 
-const records: GameData = {
-  games: [
-    {
-      name: "Alpha",
-      rating: 9,
-      playthroughs: [
-        run("completed", {
-          started: "2023",
-          completed: "2024-06-01",
-        }),
-      ],
-      rankings: { completed: 1 },
-    },
-    {
-      name: "Beta",
-      playthroughs: [],
-      backlog: { platforms: ["switch"], acquisitions: ["gift"] },
-      rankings: { backlog: 1 },
-    },
-    {
-      name: "Gamma",
-      playthroughs: [run("in_progress", { started: "2022-01-01" })],
-    },
-    {
-      name: "Delta",
-      playthroughs: [
-        run("abandoned", { started: "2020", lastPlayed: "2021-05-01" }),
-      ],
-    },
-    {
-      name: "Epsilon",
-      playthroughs: [run("completed", { started: "2019", completed: "2020" })],
-      backlog: { platforms: ["pc"], acquisitions: ["steam"] },
-      rankings: { completed: 2, backlog: 2 },
-    },
+const alpha: Game = {
+  id: "title-alpha",
+  name: "Alpha",
+  rating: 9,
+  playthroughs: [
+    run("completed", {
+      started: { value: "2023" },
+      completed: { value: "2024-06-01" },
+    }),
   ],
+};
+const beta: Game = {
+  id: "title-beta",
+  name: "Beta",
+  playthroughs: [],
+  backlog: { platformIds: ["switch"], acquisitionIds: ["gift"] },
+};
+const gamma: Game = {
+  id: "title-gamma",
+  name: "Gamma",
+  playthroughs: [
+    run("in_progress", {
+      started: { value: "2022-01-01" },
+    }),
+  ],
+};
+const delta: Game = {
+  id: "title-delta",
+  name: "Delta",
+  playthroughs: [
+    run("abandoned", {
+      started: { value: "2020" },
+      lastPlayed: { value: "2021-05-01" },
+    }),
+  ],
+};
+const epsilon: Game = {
+  id: "title-epsilon",
+  name: "Epsilon",
+  playthroughs: [
+    run("completed", {
+      started: { value: "2019" },
+      completed: { value: "2020" },
+    }),
+  ],
+  backlog: { platformIds: ["pc"], acquisitionIds: ["steam"] },
+};
+
+const records: GameData = {
+  titles: [alpha, beta, gamma, delta, epsilon],
+  rankings: {
+    completed: ["title-alpha", "title-epsilon"],
+    backlog: ["title-beta", "title-epsilon"],
+  },
 };
 
 const noFilters = { query: "", platform: "", acquisition: "" };
@@ -77,10 +95,10 @@ test("the all facet defaults to recently played and exposes both ranks", () => {
     entries.map((entry) => entry.game.name),
     ["Alpha", "Gamma", "Delta", "Epsilon", "Beta"],
   );
-  const epsilon = entries.find((entry) => entry.game.name === "Epsilon");
-  assert.equal(epsilon?.backlogRank, 2);
-  assert.equal(epsilon?.completedRank, 2);
-  assert.equal(epsilon?.status, "backlog");
+  const epsilonEntry = entries.find((entry) => entry.game.name === "Epsilon");
+  assert.equal(epsilonEntry?.backlogRank, 2);
+  assert.equal(epsilonEntry?.completedRank, 2);
+  assert.equal(epsilonEntry?.status, "backlog");
 });
 
 test("titles can be sorted by name in both directions", () => {
@@ -115,32 +133,36 @@ test("titles can be sorted by rating and finish date", () => {
 
 test("highest rated breaks rating ties with the section rank", () => {
   const tied: GameData = {
-    games: [
+    titles: [
       {
+        id: "title-zulu",
         name: "Zulu",
         rating: 8,
         playthroughs: [run("completed")],
-        rankings: { completed: 1 },
       },
       {
+        id: "title-alpha",
         name: "Alpha",
         rating: 8,
         playthroughs: [run("completed")],
-        rankings: { completed: 2 },
       },
       {
+        id: "title-mike",
         name: "Mike",
         rating: 8,
         playthroughs: [run("completed")],
-        rankings: { completed: 3 },
       },
       {
+        id: "title-delta",
         name: "Delta",
         rating: 7,
         playthroughs: [run("completed")],
-        rankings: { completed: 4 },
       },
     ],
+    rankings: {
+      completed: ["title-zulu", "title-alpha", "title-mike", "title-delta"],
+      backlog: [],
+    },
   };
   const expected = ["Zulu", "Alpha", "Mike", "Delta"];
   assert.deepEqual(

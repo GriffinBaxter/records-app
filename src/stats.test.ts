@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Game, OptionsCatalog, Playthrough } from "../shared/types";
+import type {
+  DateValue,
+  Game,
+  GameData,
+  OptionsCatalog,
+  Playthrough,
+} from "../shared/types";
 import {
   availableYears,
   backlogStats,
@@ -16,41 +22,56 @@ import {
 
 const options: OptionsCatalog = {
   platforms: [
-    { key: "pc", label: "PC" },
-    { key: "switch", label: "Switch" },
-    { key: "ps5", label: "PS5" },
+    { id: "pc", label: "PC" },
+    { id: "switch", label: "Switch" },
+    { id: "ps5", label: "PS5" },
   ],
   acquisitions: [
-    { key: "steam", label: "Steam" },
-    { key: "physical", label: "Physical" },
+    { id: "steam", label: "Steam" },
+    { id: "physical", label: "Physical" },
   ],
 };
 
+function id(name: string): string {
+  return `title-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
 function game(overrides: Partial<Game> & { name: string }): Game {
-  return { playthroughs: [], ...overrides };
+  return { id: id(overrides.name), playthroughs: [], ...overrides };
 }
 
 function run(overrides: Partial<Playthrough> = {}): Playthrough {
   return {
     status: "completed",
-    platforms: ["pc"],
-    acquisitions: ["steam"],
+    platformIds: ["pc"],
+    acquisitionIds: ["steam"],
     ...overrides,
-  };
+  } as Playthrough;
+}
+
+function date(value: string, approximate = false): DateValue {
+  return { value, ...(approximate ? { approximate: true } : {}) };
+}
+
+function records(
+  titles: Game[],
+  completed: string[] = [],
+  backlog: string[] = [],
+): GameData {
+  return { titles, rankings: { completed, backlog } };
 }
 
 test("overview counts titles, runs and the abandonment rate separately", () => {
   const games = [
     game({
       name: "Alpha",
-      playthroughs: [run({ completed: "2021" })],
-      rankings: { completed: 1 },
+      playthroughs: [run({ completed: date("2021") })],
     }),
     game({
       name: "Beta",
       playthroughs: [
-        run({ completed: "2021-06-01" }),
-        run({ completed: "2023-02-02" }),
+        run({ completed: date("2021-06-01") }),
+        run({ completed: date("2023-02-02") }),
       ],
     }),
     game({
@@ -63,12 +84,12 @@ test("overview counts titles, runs and the abandonment rate separately", () => {
     }),
     game({
       name: "Epsilon",
-      backlog: { platforms: ["switch"], acquisitions: ["physical"] },
+      backlog: { platformIds: ["switch"], acquisitionIds: ["physical"] },
     }),
     game({
       name: "Zeta",
-      playthroughs: [run({ completed: "2020" })],
-      backlog: { platforms: ["switch"], acquisitions: ["physical"] },
+      playthroughs: [run({ completed: date("2020") })],
+      backlog: { platformIds: ["switch"], acquisitionIds: ["physical"] },
     }),
   ];
 
@@ -90,10 +111,19 @@ test("overview counts titles, runs and the abandonment rate separately", () => {
 
 test("pace buckets completions by year and excludes undated runs", () => {
   const games = [
-    game({ name: "Alpha", playthroughs: [run({ completed: "2021" })] }),
-    game({ name: "Beta", playthroughs: [run({ completed: "2021-06-01" })] }),
-    game({ name: "Gamma", playthroughs: [run({ completed: "2024/2025" })] }),
-    game({ name: "Delta", playthroughs: [run({ completed: undefined })] }),
+    game({ name: "Alpha", playthroughs: [run({ completed: date("2021") })] }),
+    game({
+      name: "Beta",
+      playthroughs: [run({ completed: date("2021-06-01") })],
+    }),
+    game({
+      name: "Gamma",
+      playthroughs: [run({ completed: date("2024/2025") })],
+    }),
+    game({
+      name: "Delta",
+      playthroughs: [run({ status: "completed", completed: undefined })],
+    }),
   ];
 
   const pace = completionPace(games);
@@ -112,9 +142,12 @@ test("pace buckets completions by year and excludes undated runs", () => {
 
 test("available years are newest first and ignore undated runs", () => {
   const games = [
-    game({ name: "Alpha", playthroughs: [run({ completed: "2019" })] }),
-    game({ name: "Beta", playthroughs: [run({ completed: "2024" })] }),
-    game({ name: "Gamma", playthroughs: [run({ completed: undefined })] }),
+    game({ name: "Alpha", playthroughs: [run({ completed: date("2019") })] }),
+    game({ name: "Beta", playthroughs: [run({ completed: date("2024") })] }),
+    game({
+      name: "Gamma",
+      playthroughs: [run({ status: "completed", completed: undefined })],
+    }),
   ];
 
   assert.deepEqual(availableYears(games), [2024, 2019]);
@@ -126,17 +159,19 @@ test("year review counts unique titles, ratings and abandonments", () => {
       name: "Alpha",
       rating: 9,
       playthroughs: [
-        run({ completed: "2021" }),
-        run({ completed: "2021-04-04" }),
+        run({ completed: date("2021") }),
+        run({ completed: date("2021-04-04") }),
       ],
     }),
     game({
       name: "Beta",
-      playthroughs: [run({ completed: "2021-06-01" })],
+      playthroughs: [run({ completed: date("2021-06-01") })],
     }),
     game({
       name: "Gamma",
-      playthroughs: [run({ status: "abandoned", lastPlayed: "2021-08-01" })],
+      playthroughs: [
+        run({ status: "abandoned", lastPlayed: date("2021-08-01") }),
+      ],
     }),
     game({
       name: "Delta",
@@ -158,13 +193,13 @@ test("platform breakdown separates runs, backlog entries and titles", () => {
   const games = [
     game({
       name: "Alpha",
-      playthroughs: [run({ platforms: ["pc"] })],
-      backlog: { platforms: ["switch"], acquisitions: ["physical"] },
+      playthroughs: [run({ platformIds: ["pc"] })],
+      backlog: { platformIds: ["switch"], acquisitionIds: ["physical"] },
     }),
     game({
       name: "Beta",
-      playthroughs: [run({ platforms: ["pc", "switch"] })],
-      backlog: { platforms: ["pc"], acquisitions: ["steam"] },
+      playthroughs: [run({ platformIds: ["pc", "switch"] })],
+      backlog: { platformIds: ["pc"], acquisitionIds: ["steam"] },
     }),
   ];
 
@@ -183,7 +218,12 @@ test("platform breakdown separates runs, backlog entries and titles", () => {
 
 test("source breakdown includes catalogue entries with no activity", () => {
   const rows = sourceBreakdown(
-    [game({ name: "Alpha", playthroughs: [run({ acquisitions: ["steam"] })] })],
+    [
+      game({
+        name: "Alpha",
+        playthroughs: [run({ acquisitionIds: ["steam"] })],
+      }),
+    ],
     options,
   );
 
@@ -201,21 +241,21 @@ test("rating stats build a histogram, coverage and platform averages", () => {
     game({
       name: "Alpha",
       rating: 9,
-      playthroughs: [run({ platforms: ["pc"], completed: "2020" })],
+      playthroughs: [run({ platformIds: ["pc"], completed: date("2020") })],
     }),
     game({
       name: "Beta",
       rating: 9,
-      playthroughs: [run({ platforms: ["switch"], completed: "2021" })],
+      playthroughs: [run({ platformIds: ["switch"], completed: date("2021") })],
     }),
     game({
       name: "Gamma",
       rating: 5,
-      playthroughs: [run({ platforms: ["pc"], completed: "2022" })],
+      playthroughs: [run({ platformIds: ["pc"], completed: date("2022") })],
     }),
     game({
       name: "Delta",
-      playthroughs: [run({ platforms: ["ps5"], completed: "2023" })],
+      playthroughs: [run({ platformIds: ["ps5"], completed: date("2023") })],
     }),
   ];
 
@@ -242,67 +282,69 @@ test("rating stats build a histogram, coverage and platform averages", () => {
 });
 
 test("rank comparison pairs the two top tens and marks titles in both", () => {
-  const games = [
-    game({
-      name: "Alpha",
-      rating: 5,
-      playthroughs: [run()],
-      rankings: { completed: 1 },
-    }),
-    game({
-      name: "Beta",
-      rating: 10,
-      playthroughs: [run()],
-      rankings: { completed: 2 },
-    }),
-    game({
-      name: "Gamma",
-      rating: 1,
-      playthroughs: [run()],
-      rankings: { completed: 3 },
-    }),
-  ];
+  const alpha = game({
+    name: "Alpha",
+    rating: 5,
+    playthroughs: [run()],
+  });
+  const beta = game({
+    name: "Beta",
+    rating: 10,
+    playthroughs: [run()],
+  });
+  const gamma = game({
+    name: "Gamma",
+    rating: 1,
+    playthroughs: [run()],
+  });
 
-  const comparison = rankRatingComparison(games);
+  const comparison = rankRatingComparison(
+    records([alpha, beta, gamma], [alpha.id!, beta.id!, gamma.id!]),
+  );
 
   assert.equal(comparison.sharedCount, 3);
   assert.equal(comparison.rows.length, 10);
-  assert.equal(comparison.rows[0].ranked?.name, "Alpha");
-  assert.equal(comparison.rows[0].rated?.name, "Beta");
-  assert.equal(comparison.rows[0].ranked?.shared, true);
-  assert.equal(comparison.rows[3].ranked, null);
-  assert.equal(comparison.rows[3].rated, null);
+  assert.equal(comparison.rows[0]!.ranked?.name, "Alpha");
+  assert.equal(comparison.rows[0]!.rated?.name, "Beta");
+  assert.equal(comparison.rows[0]!.ranked?.shared, true);
+  assert.equal(comparison.rows[3]!.ranked, null);
+  assert.equal(comparison.rows[3]!.rated, null);
 });
 
 test("time to finish uses only valid, day-precise runs", () => {
   const games = [
     game({
       name: "Ten days",
-      playthroughs: [run({ started: "2020-01-01", completed: "2020-01-11" })],
+      playthroughs: [
+        run({ started: date("2020-01-01"), completed: date("2020-01-11") }),
+      ],
     }),
     game({
       name: "Forty days",
-      playthroughs: [run({ started: "2020-01-01", completed: "2020-02-10" })],
+      playthroughs: [
+        run({ started: date("2020-01-01"), completed: date("2020-02-10") }),
+      ],
     }),
     game({
       name: "Long run",
-      playthroughs: [run({ started: "2020-01-01", completed: "2021-02-04" })],
+      playthroughs: [
+        run({ started: date("2020-01-01"), completed: date("2021-02-04") }),
+      ],
     }),
     game({
       name: "Year only",
-      playthroughs: [run({ started: "2020", completed: "2021" })],
+      playthroughs: [run({ started: date("2020"), completed: date("2021") })],
     }),
     game({
       name: "No completion",
-      playthroughs: [run({ started: "2020-01-01" })],
+      playthroughs: [run({ status: "completed", started: date("2020-01-01") })],
     }),
-    game({
-      name: "No dates",
-      playthroughs: [run()],
-    }),
+    game({ name: "No dates", playthroughs: [run()] }),
     game({
       name: "Backwards",
-      playthroughs: [run({ started: "2020-02-01", completed: "2020-01-01" })],
+      playthroughs: [
+        run({ started: date("2020-02-01"), completed: date("2020-01-01") }),
+      ],
     }),
   ];
 
@@ -335,50 +377,38 @@ test("time to finish uses only valid, day-precise runs", () => {
 });
 
 test("backlog stats band the queue by rank and count notes", () => {
-  const games = [
+  const ranked = Array.from({ length: 14 }, (_, index) =>
     game({
-      name: "One",
-      backlog: { platforms: ["pc"], acquisitions: ["steam"], notes: "Soon" },
-      rankings: { backlog: 1 },
+      name: `Queued ${index + 1}`,
+      backlog: {
+        platformIds: ["pc"],
+        acquisitionIds: ["steam"],
+        ...(index === 0 ? { note: "Soon" } : {}),
+      },
+      ...(index === 0 ? { playthroughs: [run()] } : {}),
     }),
-    game({
-      name: "Five",
-      backlog: { platforms: ["pc"], acquisitions: ["steam"] },
-      rankings: { backlog: 5 },
-    }),
-    game({
-      name: "Twelve",
-      backlog: { platforms: ["pc"], acquisitions: ["steam"] },
-      rankings: { backlog: 12 },
-    }),
-    game({
-      name: "Sixty",
-      backlog: { platforms: ["pc"], acquisitions: ["steam"] },
-      rankings: { backlog: 60 },
-    }),
-    game({
-      name: "Deep",
-      backlog: { platforms: ["pc"], acquisitions: ["steam"] },
-      playthroughs: [run()],
-      rankings: { backlog: 150 },
-    }),
-    game({
-      name: "Unranked",
-      backlog: { platforms: ["pc"], acquisitions: ["steam"] },
-    }),
-  ];
+  );
+  const unranked = game({
+    name: "Unranked",
+    backlog: { platformIds: ["pc"], acquisitionIds: ["steam"] },
+  });
+  const data = records(
+    [...ranked, unranked],
+    [],
+    ranked.map((title) => title.id!),
+  );
 
-  const backlog = backlogStats(games);
+  const backlog = backlogStats(data);
 
-  assert.equal(backlog.total, 6);
+  assert.equal(backlog.total, 15);
   assert.equal(backlog.withNotes, 1);
   assert.equal(backlog.alsoPlayed, 1);
   assert.deepEqual(backlog.bands, [
-    { label: "1-10", count: 2 },
-    { label: "11-25", count: 1 },
+    { label: "1-10", count: 10 },
+    { label: "11-25", count: 4 },
     { label: "26-50", count: 0 },
-    { label: "51-100", count: 1 },
-    { label: "101+", count: 1 },
+    { label: "51-100", count: 0 },
+    { label: "101+", count: 0 },
     { label: "Unranked", count: 1 },
   ]);
 });

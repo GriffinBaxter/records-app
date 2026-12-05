@@ -84,14 +84,14 @@ function statusClass(status: GameStatus | "backlog"): string {
 
 function platformLabels(keys: string[], options: OptionsCatalog): string[] {
   return keys.map(
-    (key) => options.platforms.find((entry) => entry.key === key)?.label ?? key,
+    (key) => options.platforms.find((entry) => entry.id === key)?.label ?? key,
   );
 }
 
 function rowMeta(entry: LibraryEntry, options: OptionsCatalog): string {
   const run = entry.primaryPlaythrough?.playthrough;
   const platforms = platformLabels(
-    entry.game.backlog?.platforms ?? run?.platforms ?? [],
+    entry.game.backlog?.platformIds ?? run?.platformIds ?? [],
     options,
   );
   const parts: string[] = [];
@@ -99,17 +99,21 @@ function rowMeta(entry: LibraryEntry, options: OptionsCatalog): string {
     parts.push(platforms.join(", "));
   }
   if (entry.status === "in_progress" && run?.started) {
-    parts.push(`Started ${dateLabel(run.started, run.startedApproximate)}`);
+    parts.push(`Started ${dateLabel(run.started)}`);
   }
-  if (entry.status === "completed" && run?.completed) {
-    parts.push(
-      `Finished ${dateLabel(run.completed, run.completedApproximate)}`,
-    );
+  if (
+    entry.status === "completed" &&
+    run?.status === "completed" &&
+    run.completed
+  ) {
+    parts.push(`Finished ${dateLabel(run.completed)}`);
   }
-  if (entry.status === "abandoned" && run?.lastPlayed) {
-    parts.push(
-      `Last played ${dateLabel(run.lastPlayed, run.lastPlayedApproximate)}`,
-    );
+  if (
+    entry.status === "abandoned" &&
+    run?.status === "abandoned" &&
+    run.lastPlayed
+  ) {
+    parts.push(`Last played ${dateLabel(run.lastPlayed)}`);
   }
   if (parts.length === 0) {
     return entry.game.playthroughs.length === 0
@@ -417,7 +421,7 @@ export function LibraryView({
           >
             <option value="">All platforms</option>
             {options.platforms.map((option) => (
-              <option key={option.key} value={option.key}>
+              <option key={option.id} value={option.id}>
                 {option.label}
               </option>
             ))}
@@ -432,7 +436,7 @@ export function LibraryView({
           >
             <option value="">All sources</option>
             {options.acquisitions.map((option) => (
-              <option key={option.key} value={option.key}>
+              <option key={option.id} value={option.id}>
                 {option.label}
               </option>
             ))}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+﻿import { useState, type FormEvent } from "react";
 import { Modal } from "./Modal";
 import type { CatalogEntry, GameData, OptionsCatalog } from "../shared/types";
 
@@ -9,7 +9,7 @@ interface CatalogDialogProps {
   onSave: (options: OptionsCatalog) => Promise<void>;
 }
 
-type CatalogGroup = keyof OptionsCatalog;
+type CatalogGroup = "platforms" | "acquisitions";
 
 function suggestKey(label: string): string {
   return label
@@ -35,14 +35,16 @@ export function CatalogDialog({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  function usageCount(catalogGroup: CatalogGroup, key: string): number {
-    return records.games.reduce(
+  function usageCount(catalogGroup: CatalogGroup, id: string): number {
+    const field =
+      catalogGroup === "platforms" ? "platformIds" : "acquisitionIds";
+    return records.titles.reduce(
       (count, game) =>
         count +
         game.playthroughs.filter((playthrough) =>
-          playthrough[catalogGroup].includes(key),
+          playthrough[field].includes(id),
         ).length +
-        Number(game.backlog?.[catalogGroup].includes(key) ?? false),
+        Number(game.backlog?.[field].includes(id) ?? false),
       0,
     );
   }
@@ -51,7 +53,7 @@ export function CatalogDialog({
     setDraft((current) => ({
       ...current,
       [catalogGroup]: current[catalogGroup].map((entry) =>
-        entry.key === key ? { ...entry, label } : entry,
+        entry.id === key ? { ...entry, label } : entry,
       ),
     }));
   }
@@ -69,7 +71,7 @@ export function CatalogDialog({
       setError("Enter a display label.");
       return;
     }
-    if (currentEntries.some((entry) => entry.key === key)) {
+    if (currentEntries.some((entry) => entry.id === key)) {
       setError(`The key "${key}" already exists.`);
       return;
     }
@@ -92,7 +94,7 @@ export function CatalogDialog({
   }
 
   function removeEntry(catalogGroup: CatalogGroup, entry: CatalogEntry) {
-    const count = usageCount(catalogGroup, entry.key);
+    const count = usageCount(catalogGroup, entry.id);
     if (count > 0) {
       return;
     }
@@ -106,7 +108,7 @@ export function CatalogDialog({
     setDraft((current) => ({
       ...current,
       [catalogGroup]: current[catalogGroup].filter(
-        (item) => item.key !== entry.key,
+        (item) => item.id !== entry.id,
       ),
     }));
   }
@@ -116,6 +118,7 @@ export function CatalogDialog({
     setError("");
     try {
       const cleanedOptions: OptionsCatalog = {
+        ...(draft.$schema ? { $schema: draft.$schema } : {}),
         platforms: draft.platforms.map((entry) => ({
           ...entry,
           label: entry.label.trim(),
@@ -185,14 +188,14 @@ export function CatalogDialog({
 
       <div className="catalog-list">
         {draft[group].map((entry) => {
-          const count = usageCount(group, entry.key);
+          const count = usageCount(group, entry.id);
           return (
-            <div className="catalog-row" key={entry.key}>
-              <div className="catalog-key">{entry.key}</div>
+            <div className="catalog-row" key={entry.id}>
+              <div className="catalog-key">{entry.id}</div>
               <input
-                aria-label={`Display label for ${entry.key}`}
+                aria-label={`Display label for ${entry.id}`}
                 onChange={(event) =>
-                  updateLabel(group, entry.key, event.target.value)
+                  updateLabel(group, entry.id, event.target.value)
                 }
                 value={entry.label}
               />
@@ -238,7 +241,7 @@ export function CatalogDialog({
             />
           </label>
           <label className="field">
-            <span>Stored key</span>
+            <span>Stored ID</span>
             <input
               onChange={(event) => setNewKey(event.target.value)}
               placeholder="playstation-6"

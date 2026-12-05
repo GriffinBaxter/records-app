@@ -1,7 +1,7 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes, scryptSync } from "node:crypto";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -31,12 +31,12 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
 
 before(async () => {
   tempRoot = await mkdtemp(join(tmpdir(), "records-app-"));
-  dataDirectory = join(tempRoot, "Games");
+  dataDirectory = join(tempRoot, "data");
   await cp(resolve("fixtures"), dataDirectory, { recursive: true });
   process.env.RECORDS_DATA_DIR = dataDirectory;
   process.env.RECORDS_DATA_REPO_ROOT = tempRoot;
   execFileSync("git", ["init", "-b", "main"], { cwd: tempRoot });
-  execFileSync("git", ["add", "Games"], { cwd: tempRoot });
+  execFileSync("git", ["add", "data"], { cwd: tempRoot });
   execFileSync(
     "git",
     [
@@ -76,7 +76,7 @@ beforeEach(async () => {
   resetLoginThrottle();
   execFileSync(
     "git",
-    ["restore", "--source=main", "--worktree", "--", "Games"],
+    ["restore", "--source=main", "--worktree", "--", "data"],
     { cwd: tempRoot },
   );
 });
@@ -95,7 +95,7 @@ test("serves records with options and a revision", async () => {
   assert.equal(response.headers.get("etag"), `"${seed.revision}"`);
   const payload = (await response.json()) as RecordsResponse;
   assert.equal(payload.revision.length, 64);
-  assert.equal(payload.records.games.length, seed.records.games.length);
+  assert.equal(payload.records.titles.length, seed.records.titles.length);
   assert.ok(payload.options.platforms.length > 0);
 });
 
@@ -147,8 +147,8 @@ test("rejects a stale revision", async () => {
 
 test("saves valid data with the current revision", async () => {
   const renamed = structuredClone(seed.records);
-  const originalName = renamed.games[0].name;
-  renamed.games[0].name = `${originalName} (updated)`;
+  const originalName = renamed.titles[0].name;
+  renamed.titles[0].name = `${originalName} (updated)`;
   const response = await fetch(`${baseUrl}/api/records`, {
     method: "PUT",
     headers: headers({ "If-Match": `"${seed.revision}"` }),
@@ -159,15 +159,25 @@ test("saves valid data with the current revision", async () => {
     records: GameData;
     revision: string;
   };
-  assert.equal(payload.records.games[0].name, `${originalName} (updated)`);
+  assert.equal(payload.records.titles[0].name, `${originalName} (updated)`);
   assert.notEqual(payload.revision, seed.revision);
+
+  const stored = JSON.parse(
+    await readFile(join(dataDirectory, "games-ranked.json"), "utf8"),
+  ) as {
+    titles: { id: string; name: string }[];
+    rankings: { completed: string[]; backlog: string[] };
+  };
+  assert.equal(stored.titles[0]!.id, seed.records.titles[0]!.id);
+  assert.equal(stored.titles[0]!.name, `${originalName} (updated)`);
+  assert.ok(Array.isArray(stored.rankings.completed));
 
   const reread = await fetch(`${baseUrl}/api/records`);
   const rereadPayload = (await reread.json()) as RecordsResponse;
   assert.equal(rereadPayload.revision, payload.revision);
   assert.equal(
-    rereadPayload.records.games[0].name,
-    payload.records.games[0].name,
+    rereadPayload.records.titles[0].name,
+    payload.records.titles[0].name,
   );
 });
 
@@ -187,13 +197,13 @@ test("rejects invalid game data", async () => {
 });
 
 test("refuses to remove an options key that games use", async () => {
-  const usedPlatform = seed.records.games
-    .flatMap((game) => game.playthroughs.flatMap((run) => run.platforms))
+  const usedPlatform = seed.records.titles
+    .flatMap((game) => game.playthroughs.flatMap((run) => run.platformIds))
     .at(0);
   assert.ok(usedPlatform);
   const options = structuredClone(seed.options) as OptionsCatalog;
   options.platforms = options.platforms.filter(
-    (entry) => entry.key !== usedPlatform,
+    (entry) => entry.id !== usedPlatform,
   );
 
   const response = await fetch(`${baseUrl}/api/options`, {
@@ -211,8 +221,8 @@ test("refuses to remove an options key that games use", async () => {
 
 test("restores JSON from local main", async () => {
   const renamed = structuredClone(seed.records);
-  const originalName = renamed.games[0].name;
-  renamed.games[0].name = `${originalName} (temporary)`;
+  const originalName = renamed.titles[0].name;
+  renamed.titles[0].name = `${originalName} (temporary)`;
   const save = await fetch(`${baseUrl}/api/records`, {
     method: "PUT",
     headers: headers({ "If-Match": `"${seed.revision}"` }),
@@ -226,7 +236,7 @@ test("restores JSON from local main", async () => {
   });
   assert.equal(response.status, 200);
   const payload = (await response.json()) as RecordsResponse;
-  assert.equal(payload.records.games[0].name, originalName);
+  assert.equal(payload.records.titles[0].name, originalName);
   assert.equal(payload.revision, seed.revision);
 });
 

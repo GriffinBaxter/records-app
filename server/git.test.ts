@@ -15,8 +15,8 @@ test("formats GitHub installation tokens as HTTP Basic credentials", () => {
 test("preserves the first path in Git porcelain output", () => {
   assert.deepEqual(
     parseGitStatus(
-      " M Games/games-ranked.json\n M .dockerignore\n M .gitignore\n",
+      " M data/games-ranked.json\n M .dockerignore\n M .gitignore\n",
     ),
-    ["Games/games-ranked.json", ".dockerignore", ".gitignore"],
+    ["data/games-ranked.json", ".dockerignore", ".gitignore"],
   );
 });
