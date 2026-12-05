@@ -31,13 +31,16 @@ export function validateOptionsCatalog(value: unknown): string[] {
   }
 
   const errors: string[] = [];
+  const allIds = new Set<string>();
   for (const group of ["platforms", "acquisitions"] as const) {
     const ids = new Set<string>();
     const labels = new Set<string>();
     for (const [index, entry] of value[group].entries()) {
       const normalizedLabel = entry.label.trim().toLocaleLowerCase();
       if (ids.has(entry.id)) {
-        errors.push(`${group} contains the duplicate id "${entry.id}".`);
+        errors.push(`${group} contains a duplicate id.`);
+      } else if (allIds.has(entry.id)) {
+        errors.push("The catalog contains a duplicate id.");
       }
       if (labels.has(normalizedLabel)) {
         errors.push(`${group} contains the duplicate label "${entry.label}".`);
@@ -48,6 +51,7 @@ export function validateOptionsCatalog(value: unknown): string[] {
         );
       }
       ids.add(entry.id);
+      allIds.add(entry.id);
       labels.add(normalizedLabel);
     }
   }
@@ -158,7 +162,7 @@ export function validateGameData(
     }
     const id = title.id ?? "";
     if (titleIds.has(id)) {
-      errors.push(`titles contains the duplicate id "${id}".`);
+      errors.push("titles contains a duplicate id.");
     }
     titleNames.add(normalizedName);
     titleIds.add(id);
@@ -180,9 +184,11 @@ export function validateGameData(
         for (const key of title.backlog[group]) {
           const optionGroup =
             group === "platformIds" ? "platforms" : "acquisitions";
+          const optionNoun =
+            group === "platformIds" ? "platform" : "acquisition";
           if (!optionIds[optionGroup].has(key)) {
             errors.push(
-              `titles[${titleIndex}].backlog uses unregistered ${optionGroup} key "${key}".`,
+              `titles[${titleIndex}].backlog uses an unregistered ${optionNoun} option.`,
             );
           }
         }
@@ -196,10 +202,10 @@ export function validateGameData(
         for (const key of playthrough[group]) {
           const optionGroup =
             group === "platformIds" ? "platforms" : "acquisitions";
+          const optionNoun =
+            group === "platformIds" ? "platform" : "acquisition";
           if (!optionIds[optionGroup].has(key)) {
-            errors.push(
-              `${path} uses unregistered ${optionGroup} key "${key}".`,
-            );
+            errors.push(`${path} uses an unregistered ${optionNoun} option.`);
           }
         }
       }
@@ -211,14 +217,12 @@ export function validateGameData(
     const seen = new Set<string>();
     for (const id of listed) {
       if (seen.has(id)) {
-        errors.push(`rankings.${section} contains the duplicate id "${id}".`);
+        errors.push(`rankings.${section} contains a duplicate id.`);
       }
       seen.add(id);
       const title = titleById.get(id);
       if (!title) {
-        errors.push(
-          `rankings.${section} references the missing title id "${id}".`,
-        );
+        errors.push(`rankings.${section} references a missing title.`);
         continue;
       }
       const eligible =

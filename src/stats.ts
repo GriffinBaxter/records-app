@@ -124,7 +124,7 @@ function dayIndex(value: string): number {
 }
 
 function labelFor(entries: CatalogEntry[], id: string): string {
-  return entries.find((entry) => entry.id === id)?.label ?? id;
+  return entries.find((entry) => entry.id === id)?.label ?? "Unknown option";
 }
 
 function median(values: number[]): number | null {
@@ -317,7 +317,7 @@ export function yearReview(
     options.platforms.map((platform) => [platform.id, platform.label]),
   );
   for (const [key, count] of platformCounts) {
-    const label = platformNames.get(key) ?? key;
+    const label = platformNames.get(key) ?? "Unknown platform";
     if (
       busiestPlatform === null ||
       count > busiestPlatform.count ||

@@ -82,7 +82,9 @@ address and port.
 - **Stats.** The topbar switch opens a statistics view for completion pace,
   platform and source spread, ratings, rank against rating, time to finish and
   backlog depth. It reads your draft, so unsaved edits appear immediately.
-- **Options.** **Manage options** edits the platform and acquisition lists.
+- **Options.** **Manage options** edits platform and acquisition display labels.
+  Lists sort alphabetically or by use. An option can only be deleted when no
+  game uses it.
 
 ## Data files
 

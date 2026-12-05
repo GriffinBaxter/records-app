@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import type {
   DateValue,
@@ -22,18 +23,18 @@ import {
 
 const options: OptionsCatalog = {
   platforms: [
-    { id: "pc", label: "PC" },
-    { id: "switch", label: "Switch" },
-    { id: "ps5", label: "PS5" },
+    { id: "aaaaaaaaaaaaaaaaaaaa", label: "PC" },
+    { id: "bbbbbbbbbbbbbbbbbbbb", label: "Switch" },
+    { id: "cccccccccccccccccccc", label: "PS5" },
   ],
   acquisitions: [
-    { id: "steam", label: "Steam" },
-    { id: "physical", label: "Physical" },
+    { id: "dddddddddddddddddddd", label: "Steam" },
+    { id: "ffffffffffffffffffff", label: "Physical" },
   ],
 };
 
 function id(name: string): string {
-  return `title-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  return createHash("sha256").update(name).digest("hex").slice(0, 20);
 }
 
 function game(overrides: Partial<Game> & { name: string }): Game {
@@ -43,8 +44,8 @@ function game(overrides: Partial<Game> & { name: string }): Game {
 function run(overrides: Partial<Playthrough> = {}): Playthrough {
   return {
     status: "completed",
-    platformIds: ["pc"],
-    acquisitionIds: ["steam"],
+    platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+    acquisitionIds: ["dddddddddddddddddddd"],
     ...overrides,
   } as Playthrough;
 }
@@ -84,12 +85,18 @@ test("overview counts titles, runs and the abandonment rate separately", () => {
     }),
     game({
       name: "Epsilon",
-      backlog: { platformIds: ["switch"], acquisitionIds: ["physical"] },
+      backlog: {
+        platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+        acquisitionIds: ["ffffffffffffffffffff"],
+      },
     }),
     game({
       name: "Zeta",
       playthroughs: [run({ completed: date("2020") })],
-      backlog: { platformIds: ["switch"], acquisitionIds: ["physical"] },
+      backlog: {
+        platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+        acquisitionIds: ["ffffffffffffffffffff"],
+      },
     }),
   ];
 
@@ -193,22 +200,30 @@ test("platform breakdown separates runs, backlog entries and titles", () => {
   const games = [
     game({
       name: "Alpha",
-      playthroughs: [run({ platformIds: ["pc"] })],
-      backlog: { platformIds: ["switch"], acquisitionIds: ["physical"] },
+      playthroughs: [run({ platformIds: ["aaaaaaaaaaaaaaaaaaaa"] })],
+      backlog: {
+        platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+        acquisitionIds: ["ffffffffffffffffffff"],
+      },
     }),
     game({
       name: "Beta",
-      playthroughs: [run({ platformIds: ["pc", "switch"] })],
-      backlog: { platformIds: ["pc"], acquisitionIds: ["steam"] },
+      playthroughs: [
+        run({ platformIds: ["aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb"] }),
+      ],
+      backlog: {
+        platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+        acquisitionIds: ["dddddddddddddddddddd"],
+      },
     }),
   ];
 
   const rows = platformBreakdown(games, options);
-  const pc = rows.find((row) => row.key === "pc");
-  const pcRows = rows.filter((row) => row.key === "pc");
+  const pc = rows.find((row) => row.key === "aaaaaaaaaaaaaaaaaaaa");
+  const pcRows = rows.filter((row) => row.key === "aaaaaaaaaaaaaaaaaaaa");
   assert.equal(pcRows.length, 1);
   assert.deepEqual(pc, {
-    key: "pc",
+    key: "aaaaaaaaaaaaaaaaaaaa",
     label: "PC",
     runs: 2,
     backlog: 1,
@@ -221,7 +236,7 @@ test("source breakdown includes catalogue entries with no activity", () => {
     [
       game({
         name: "Alpha",
-        playthroughs: [run({ acquisitionIds: ["steam"] })],
+        playthroughs: [run({ acquisitionIds: ["dddddddddddddddddddd"] })],
       }),
     ],
     options,
@@ -241,21 +256,29 @@ test("rating stats build a histogram, coverage and platform averages", () => {
     game({
       name: "Alpha",
       rating: 9,
-      playthroughs: [run({ platformIds: ["pc"], completed: date("2020") })],
+      playthroughs: [
+        run({ platformIds: ["aaaaaaaaaaaaaaaaaaaa"], completed: date("2020") }),
+      ],
     }),
     game({
       name: "Beta",
       rating: 9,
-      playthroughs: [run({ platformIds: ["switch"], completed: date("2021") })],
+      playthroughs: [
+        run({ platformIds: ["bbbbbbbbbbbbbbbbbbbb"], completed: date("2021") }),
+      ],
     }),
     game({
       name: "Gamma",
       rating: 5,
-      playthroughs: [run({ platformIds: ["pc"], completed: date("2022") })],
+      playthroughs: [
+        run({ platformIds: ["aaaaaaaaaaaaaaaaaaaa"], completed: date("2022") }),
+      ],
     }),
     game({
       name: "Delta",
-      playthroughs: [run({ platformIds: ["ps5"], completed: date("2023") })],
+      playthroughs: [
+        run({ platformIds: ["cccccccccccccccccccc"], completed: date("2023") }),
+      ],
     }),
   ];
 
@@ -381,8 +404,8 @@ test("backlog stats band the queue by rank and count notes", () => {
     game({
       name: `Queued ${index + 1}`,
       backlog: {
-        platformIds: ["pc"],
-        acquisitionIds: ["steam"],
+        platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+        acquisitionIds: ["dddddddddddddddddddd"],
         ...(index === 0 ? { note: "Soon" } : {}),
       },
       ...(index === 0 ? { playthroughs: [run()] } : {}),
@@ -390,7 +413,10 @@ test("backlog stats band the queue by rank and count notes", () => {
   );
   const unranked = game({
     name: "Unranked",
-    backlog: { platformIds: ["pc"], acquisitionIds: ["steam"] },
+    backlog: {
+      platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+      acquisitionIds: ["dddddddddddddddddddd"],
+    },
   });
   const data = records(
     [...ranked, unranked],

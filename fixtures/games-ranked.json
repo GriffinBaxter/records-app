@@ -2,14 +2,14 @@
   "$schema": "https://records.local/schemas/records.schema.json",
   "titles": [
     {
-      "id": "alpha-quest",
+      "id": "a1b2c3d4e5f60718293a",
       "name": "Alpha Quest",
       "rating": 9,
       "playthroughs": [
         {
           "status": "completed",
-          "platformIds": ["pc"],
-          "acquisitionIds": ["steam"],
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
           "started": {
             "value": "2020-01-10"
           },
@@ -21,14 +21,14 @@
       ]
     },
     {
-      "id": "beta-drift",
+      "id": "b1c2d3e4f5061728394b",
       "name": "Beta Drift",
       "rating": 7,
       "playthroughs": [
         {
           "status": "abandoned",
-          "platformIds": ["switch"],
-          "acquisitionIds": ["eshop"],
+          "platformIds": ["bbbbbbbbbbbbbbbbbbbb"],
+          "acquisitionIds": ["eeeeeeeeeeeeeeeeeeee"],
           "started": {
             "value": "2021-03-01"
           },
@@ -38,8 +38,8 @@
         },
         {
           "status": "completed",
-          "platformIds": ["switch"],
-          "acquisitionIds": ["eshop"],
+          "platformIds": ["bbbbbbbbbbbbbbbbbbbb"],
+          "acquisitionIds": ["eeeeeeeeeeeeeeeeeeee"],
           "started": {
             "value": "2021-05-01"
           },
@@ -50,13 +50,13 @@
       ]
     },
     {
-      "id": "gamma-yard",
+      "id": "c1d2e3f405162738495c",
       "name": "Gamma Yard",
       "playthroughs": [
         {
           "status": "in_progress",
-          "platformIds": ["pc"],
-          "acquisitionIds": ["steam"],
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
           "started": {
             "value": "2024-08-01"
           }
@@ -64,13 +64,13 @@
       ]
     },
     {
-      "id": "delta-keep",
+      "id": "d1e2f30415263748596d",
       "name": "Delta Keep",
       "playthroughs": [
         {
           "status": "abandoned",
-          "platformIds": ["ps5"],
-          "acquisitionIds": ["physical"],
+          "platformIds": ["cccccccccccccccccccc"],
+          "acquisitionIds": ["ffffffffffffffffffff"],
           "started": {
             "value": "2022"
           },
@@ -81,33 +81,33 @@
       ]
     },
     {
-      "id": "epsilon-run",
+      "id": "e1f2031425364758697e",
       "name": "Epsilon Run",
       "playthroughs": [],
       "backlog": {
-        "platformIds": ["switch"],
-        "acquisitionIds": ["physical"],
+        "platformIds": ["bbbbbbbbbbbbbbbbbbbb"],
+        "acquisitionIds": ["ffffffffffffffffffff"],
         "note": "Wait for a sale"
       }
     },
     {
-      "id": "zeta-vale",
+      "id": "f102132435465768798f",
       "name": "Zeta Vale",
       "playthroughs": [],
       "backlog": {
-        "platformIds": ["pc"],
-        "acquisitionIds": ["steam"]
+        "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+        "acquisitionIds": ["dddddddddddddddddddd"]
       }
     },
     {
-      "id": "eta-bloom",
+      "id": "0123456789abcdef0123",
       "name": "Eta Bloom",
       "rating": 8,
       "playthroughs": [
         {
           "status": "completed",
-          "platformIds": ["ps5"],
-          "acquisitionIds": ["physical"],
+          "platformIds": ["cccccccccccccccccccc"],
+          "acquisitionIds": ["ffffffffffffffffffff"],
           "started": {
             "value": "2023-01-01"
           },
@@ -117,14 +117,14 @@
         }
       ],
       "backlog": {
-        "platformIds": ["ps5"],
-        "acquisitionIds": ["physical"],
+        "platformIds": ["cccccccccccccccccccc"],
+        "acquisitionIds": ["ffffffffffffffffffff"],
         "note": "Replay on a harder setting"
       }
     }
   ],
   "rankings": {
-    "completed": ["alpha-quest", "beta-drift", "eta-bloom"],
-    "backlog": ["epsilon-run", "zeta-vale", "eta-bloom"]
+    "completed": ["a1b2c3d4e5f60718293a", "b1c2d3e4f5061728394b", "0123456789abcdef0123"],
+    "backlog": ["e1f2031425364758697e", "f102132435465768798f", "0123456789abcdef0123"]
   }
 }

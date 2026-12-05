@@ -53,7 +53,9 @@ function platformTags(
 ): { id: string; label: string; index: number }[] {
   return keys.map((key) => ({
     id: key,
-    label: options.platforms.find((entry) => entry.id === key)?.label ?? key,
+    label:
+      options.platforms.find((entry) => entry.id === key)?.label ??
+      "Unknown platform",
     index: options.platforms.findIndex((entry) => entry.id === key),
   }));
 }
@@ -64,7 +66,9 @@ function acquisitionTags(
 ): { id: string; label: string; index: number }[] {
   return keys.map((key) => ({
     id: key,
-    label: options.acquisitions.find((entry) => entry.id === key)?.label ?? key,
+    label:
+      options.acquisitions.find((entry) => entry.id === key)?.label ??
+      "Unknown acquisition",
     index: options.acquisitions.findIndex((entry) => entry.id === key),
   }));
 }

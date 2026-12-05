@@ -196,14 +196,10 @@ test("rejects invalid game data", async () => {
   assert.ok(payload.details.length > 0);
 });
 
-test("refuses to remove an options key that games use", async () => {
-  const usedPlatform = seed.records.titles
-    .flatMap((game) => game.playthroughs.flatMap((run) => run.platformIds))
-    .at(0);
-  assert.ok(usedPlatform);
+test("refuses to delete a used option and reports how many games use it", async () => {
   const options = structuredClone(seed.options) as OptionsCatalog;
   options.platforms = options.platforms.filter(
-    (entry) => entry.id !== usedPlatform,
+    (entry) => entry.id !== "bbbbbbbbbbbbbbbbbbbb",
   );
 
   const response = await fetch(`${baseUrl}/api/options`, {
@@ -212,10 +208,119 @@ test("refuses to remove an options key that games use", async () => {
     body: JSON.stringify(options),
   });
   assert.equal(response.status, 400);
-  const payload = (await response.json()) as { error: string };
-  assert.match(
-    payload.error,
-    new RegExp(`In-use platforms values cannot be deleted: ${usedPlatform}`),
+  const payload = (await response.json()) as {
+    error: string;
+    details: string[];
+  };
+  assert.equal(payload.error, "Catalog could not be saved.");
+  assert.ok(
+    payload.details.some(
+      (detail) =>
+        detail.includes("Switch") && detail.includes("used by 2 games"),
+    ),
+  );
+
+  const reread = await fetch(`${baseUrl}/api/records`);
+  const rereadPayload = (await reread.json()) as RecordsResponse;
+  assert.ok(
+    rereadPayload.options.platforms.some(
+      (entry) => entry.id === "bbbbbbbbbbbbbbbbbbbb",
+    ),
+  );
+});
+
+test("deletes an unused option", async () => {
+  const options = structuredClone(seed.options) as OptionsCatalog;
+  options.acquisitions.push({
+    id: "new-unused-store",
+    label: "Unused Store",
+  });
+
+  const addResponse = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(options),
+  });
+  assert.equal(addResponse.status, 200);
+  const added = (await addResponse.json()) as { options: OptionsCatalog };
+  const unused = added.options.acquisitions.find(
+    (entry) => entry.label === "Unused Store",
+  );
+  assert.ok(unused);
+
+  const next = structuredClone(added.options);
+  next.acquisitions = next.acquisitions.filter(
+    (entry) => entry.id !== unused.id,
+  );
+
+  const response = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(next),
+  });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as { options: OptionsCatalog };
+  assert.equal(
+    payload.options.acquisitions.some((entry) => entry.id === unused.id),
+    false,
+  );
+});
+
+test("assigns an opaque id to a new catalog entry", async () => {
+  const options = structuredClone(seed.options) as OptionsCatalog;
+  options.acquisitions.push({ id: "new-test-store", label: "Test Store" });
+
+  const response = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(options),
+  });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as { options: OptionsCatalog };
+  const entry = payload.options.acquisitions.find(
+    (candidate) => candidate.label === "Test Store",
+  );
+  assert.ok(entry);
+  assert.match(entry.id, /^[a-f0-9]{20}$/);
+  assert.notEqual(entry.id, "new-test-store");
+});
+
+test("preserves an existing id when a catalog label is renamed", async () => {
+  const options = structuredClone(seed.options) as OptionsCatalog;
+  const entry = options.acquisitions[0]!;
+  const originalId = entry.id;
+  entry.label = `${entry.label} Renamed`;
+
+  const response = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(options),
+  });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as { options: OptionsCatalog };
+  const renamed = payload.options.acquisitions.find(
+    (candidate) => candidate.id === originalId,
+  );
+  assert.equal(renamed?.label, entry.label);
+});
+
+test("rejects an unknown stored catalog id", async () => {
+  const options = structuredClone(seed.options) as OptionsCatalog;
+  options.platforms[0]!.id = "unknown-platform";
+
+  const response = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(options),
+  });
+  assert.equal(response.status, 400);
+  const payload = (await response.json()) as {
+    error: string;
+    details: string[];
+  };
+  assert.equal(payload.error, "Catalog could not be saved.");
+  assert.ok(
+    payload.details.some((detail) => detail.includes("no longer available")),
   );
 });
 

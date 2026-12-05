@@ -24,7 +24,9 @@ interface PlayingEntry {
 
 function platformLabels(keys: string[], options: OptionsCatalog): string[] {
   return keys.map(
-    (key) => options.platforms.find((entry) => entry.id === key)?.label ?? key,
+    (key) =>
+      options.platforms.find((entry) => entry.id === key)?.label ??
+      "Unknown platform",
   );
 }
 
@@ -259,7 +261,7 @@ export function NowView({
                         ?.platformIds.map(
                           (key) =>
                             options.platforms.find((entry) => entry.id === key)
-                              ?.label ?? key,
+                              ?.label ?? "Unknown platform",
                         )
                         .join(", ") ?? "Completed"}
                       {rank !== undefined ? ` · Rank ${rank}` : ""}

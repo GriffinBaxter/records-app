@@ -55,35 +55,41 @@ test("validation rejects ratings outside the agreed scale", () => {
 test("validation rejects unregistered platform and acquisition keys", () => {
   const data = validData();
   const run = data.titles[0]!.playthroughs[0]!;
-  run.platformIds.push("unregistered-platform");
-  run.acquisitionIds.push("unregistered-store");
+  run.platformIds.push("99999999999999999999");
+  run.acquisitionIds.push("88888888888888888888");
 
   const result = validateGameData(data, catalog);
   assert.ok(
-    result.errors.some((error) => error.includes("unregistered-platform")),
+    result.errors.some((error) =>
+      error.includes("unregistered platform option"),
+    ),
   );
   assert.ok(
-    result.errors.some((error) => error.includes("unregistered-store")),
+    result.errors.some((error) =>
+      error.includes("unregistered acquisition option"),
+    ),
   );
 });
 
 test("validation checks registered options for abandoned playthroughs", () => {
   const data = validData();
   data.titles.push({
-    id: "title-abandoned",
+    id: "aaaa1111aaaa1111aaaa",
     name: "Abandoned game",
     playthroughs: [
       {
         status: "abandoned",
-        platformIds: ["unregistered-platform"],
-        acquisitionIds: ["steam"],
+        platformIds: ["99999999999999999999"],
+        acquisitionIds: ["dddddddddddddddddddd"],
       },
     ],
   });
 
   const result = validateGameData(data, catalog);
   assert.ok(
-    result.errors.some((error) => error.includes("unregistered-platform")),
+    result.errors.some((error) =>
+      error.includes("unregistered platform option"),
+    ),
   );
 });
 
@@ -150,10 +156,10 @@ test("completed and backlog rankings must contain every eligible title exactly o
 
 test("rankings reject unknown and duplicate title ids", () => {
   const unknown = validData();
-  unknown.rankings.completed.push("title-missing");
+  unknown.rankings.completed.push("bbbb2222bbbb2222bbbb");
   assert.ok(
     validateGameData(unknown, catalog).errors.some((error) =>
-      error.includes("missing title id"),
+      error.includes("missing title"),
     ),
   );
 
@@ -263,16 +269,24 @@ test("validation rejects impossible fuzzy chronology but allows overlaps", () =>
   assert.deepEqual(validateGameData(overlap, catalog).errors, []);
 });
 
+test("records reject legacy title ids", () => {
+  const data = validData();
+  data.titles[0]!.id = "alpha-quest";
+
+  const result = validateGameData(data, catalog);
+  assert.ok(result.errors.some((error) => error.includes("pattern")));
+});
+
 test("validation rejects duplicate title names and title ids", () => {
   const duplicateName = validData();
   duplicateName.titles.push({
-    id: "title-new",
+    id: "cccc3333cccc3333cccc",
     name: duplicateName.titles[0]!.name.toUpperCase(),
     playthroughs: [
       {
         status: "in_progress",
-        platformIds: ["pc"],
-        acquisitionIds: ["steam"],
+        platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+        acquisitionIds: ["dddddddddddddddddddd"],
       },
     ],
   });
@@ -312,7 +326,7 @@ test("ratings require a completed run", () => {
 test("backlog entries require registered nonempty selections", () => {
   const missingBacklog = validData();
   missingBacklog.titles.push({
-    id: "title-missing-backlog",
+    id: "dddd4444dddd4444dddd",
     name: "Missing backlog details",
     playthroughs: [],
   });
@@ -324,26 +338,26 @@ test("backlog entries require registered nonempty selections", () => {
 
   const emptySelections = validData();
   emptySelections.titles.push({
-    id: "title-empty-backlog",
+    id: "eeee5555eeee5555eeee",
     name: "Empty backlog selections",
     playthroughs: [],
-    backlog: { platformIds: [], acquisitionIds: ["steam"] },
+    backlog: { platformIds: [], acquisitionIds: ["dddddddddddddddddddd"] },
   });
   assert.ok(validateGameData(emptySelections, catalog).errors.length > 0);
 
   const unregisteredSelection = validData();
   unregisteredSelection.titles.push({
-    id: "title-unregistered-backlog",
+    id: "ffff6666ffff6666ffff",
     name: "Unregistered backlog option",
     playthroughs: [],
     backlog: {
-      platformIds: ["unregistered-platform"],
-      acquisitionIds: ["steam"],
+      platformIds: ["99999999999999999999"],
+      acquisitionIds: ["dddddddddddddddddddd"],
     },
   });
   assert.ok(
     validateGameData(unregisteredSelection, catalog).errors.some((error) =>
-      error.includes("unregistered-platform"),
+      error.includes("unregistered platform option"),
     ),
   );
 });
@@ -373,8 +387,8 @@ test("catalogs reject duplicate ids and labels", () => {
   assert.ok(
     validateOptionsCatalog({
       platforms: [
-        { id: "pc", label: "PC" },
-        { id: "pc", label: "Personal Computer" },
+        { id: "aaaaaaaaaaaaaaaaaaaa", label: "PC" },
+        { id: "aaaaaaaaaaaaaaaaaaaa", label: "Personal Computer" },
       ],
       acquisitions: [],
     }).some((error) => error.includes("duplicate id")),
@@ -382,10 +396,24 @@ test("catalogs reject duplicate ids and labels", () => {
   assert.ok(
     validateOptionsCatalog({
       platforms: [
-        { id: "pc", label: "PC" },
-        { id: "computer", label: "pc" },
+        { id: "aaaaaaaaaaaaaaaaaaaa", label: "PC" },
+        { id: "77777777777777777777", label: "pc" },
       ],
       acquisitions: [],
     }).some((error) => error.includes("duplicate label")),
   );
+  assert.ok(
+    validateOptionsCatalog({
+      platforms: [{ id: "aaaaaaaaaaaaaaaaaaaa", label: "PC" }],
+      acquisitions: [{ id: "aaaaaaaaaaaaaaaaaaaa", label: "Steam" }],
+    }).some((error) => error.includes("duplicate id")),
+  );
+});
+
+test("catalogs reject legacy slug ids", () => {
+  const errors = validateOptionsCatalog({
+    platforms: [{ id: "pc", label: "PC" }],
+    acquisitions: [],
+  });
+  assert.ok(errors.some((error) => error.includes("pattern")));
 });

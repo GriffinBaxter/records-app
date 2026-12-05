@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import type {
   BacklogDetails,
@@ -19,25 +20,25 @@ import { backlogGames, completedGames } from "./library-utils";
 
 const completedRun: Playthrough = {
   status: "completed",
-  platformIds: ["pc"],
-  acquisitionIds: ["steam"],
+  platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+  acquisitionIds: ["dddddddddddddddddddd"],
   started: { value: "2020" },
   completed: { value: "2021" },
 };
 const inProgressRun: Playthrough = {
   status: "in_progress",
-  platformIds: ["switch"],
-  acquisitionIds: ["eshop"],
+  platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+  acquisitionIds: ["eeeeeeeeeeeeeeeeeeee"],
   started: { value: "2024" },
 };
 const backlog: BacklogDetails = {
-  platformIds: ["pc"],
-  acquisitionIds: ["steam"],
+  platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+  acquisitionIds: ["dddddddddddddddddddd"],
   note: "Play next",
 };
 
 function id(name: string): string {
-  return `title-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  return createHash("sha256").update(name).digest("hex").slice(0, 20);
 }
 
 function title(name: string, overrides: Partial<Game> = {}): Game {
@@ -67,7 +68,10 @@ test("saving a title renames it and updates rating and backlog details", () => {
     titleName: "Old name",
     name: "New name",
     rating: 9,
-    backlog: { platformIds: ["switch"], acquisitionIds: ["eshop"] },
+    backlog: {
+      platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+      acquisitionIds: ["eeeeeeeeeeeeeeeeeeee"],
+    },
   });
 
   assert.ok("data" in result);
@@ -76,7 +80,10 @@ test("saving a title renames it and updates rating and backlog details", () => {
     name: "New name",
     playthroughs: [completedRun],
     rating: 9,
-    backlog: { platformIds: ["switch"], acquisitionIds: ["eshop"] },
+    backlog: {
+      platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+      acquisitionIds: ["eeeeeeeeeeeeeeeeeeee"],
+    },
   });
   assert.deepEqual(result.data.rankings, data.rankings);
 });
@@ -221,8 +228,8 @@ test("abandoning a run removes other runs, clears the rating and its rank", () =
   const data = records([game], [game.id!]);
   const abandoned: Playthrough = {
     status: "abandoned",
-    platformIds: ["pc"],
-    acquisitionIds: ["steam"],
+    platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+    acquisitionIds: ["dddddddddddddddddddd"],
     started: { value: "2020" },
     lastPlayed: { value: "2022" },
   };

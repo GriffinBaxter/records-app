@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,22 +24,22 @@ import {
 
 const OPTIONS: OptionsCatalog = {
   platforms: [
-    { id: "pc", label: "PC" },
-    { id: "switch", label: "Switch" },
+    { id: "aaaaaaaaaaaaaaaaaaaa", label: "PC" },
+    { id: "bbbbbbbbbbbbbbbbbbbb", label: "Switch" },
   ],
-  acquisitions: [{ id: "gift", label: "Gift" }],
+  acquisitions: [{ id: "11111111111111111111", label: "Gift" }],
 };
 
 const PLAYTHROUGH: Playthrough = {
   status: "completed",
-  platformIds: ["pc"],
-  acquisitionIds: ["gift"],
+  platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+  acquisitionIds: ["11111111111111111111"],
   started: { value: "2025" },
   completed: { value: "2025" },
 };
 
 function titleId(name: string): string {
-  return `title-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  return createHash("sha256").update(name).digest("hex").slice(0, 20);
 }
 
 function backlogGame(name: string): Game {
@@ -46,7 +47,10 @@ function backlogGame(name: string): Game {
     id: titleId(name),
     name,
     playthroughs: [],
-    backlog: { platformIds: ["pc"], acquisitionIds: ["gift"] },
+    backlog: {
+      platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+      acquisitionIds: ["11111111111111111111"],
+    },
   };
 }
 
@@ -170,7 +174,10 @@ test("reports added, removed and edited titles with resolved labels", () => {
       completedGame("Alpha", 8),
       {
         ...backlogGame("Beta"),
-        backlog: { platformIds: ["switch"], acquisitionIds: ["gift"] },
+        backlog: {
+          platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+          acquisitionIds: ["11111111111111111111"],
+        },
       },
     ]),
     OPTIONS,
@@ -246,7 +253,7 @@ test("stops at the first version that no longer validates", async () => {
   );
   const broken = await commit(
     {
-      titles: [{ id: "title-alpha-broken", name: "Alpha", playthroughs: [] }],
+      titles: [{ id: "abcdefabcdefabcdef12", name: "Alpha", playthroughs: [] }],
       rankings: { completed: [], backlog: [] },
     },
     "broken",

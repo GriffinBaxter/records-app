@@ -1,13 +1,13 @@
 {
   "$schema": "https://records.local/schemas/catalog.schema.json",
   "platforms": [
-    { "id": "pc", "label": "PC" },
-    { "id": "switch", "label": "Switch" },
-    { "id": "ps5", "label": "PS5" }
+    { "id": "aaaaaaaaaaaaaaaaaaaa", "label": "PC" },
+    { "id": "bbbbbbbbbbbbbbbbbbbb", "label": "Switch" },
+    { "id": "cccccccccccccccccccc", "label": "PS5" }
   ],
   "acquisitions": [
-    { "id": "steam", "label": "Steam" },
-    { "id": "eshop", "label": "eShop" },
-    { "id": "physical", "label": "Physical" }
+    { "id": "dddddddddddddddddddd", "label": "Steam" },
+    { "id": "eeeeeeeeeeeeeeeeeeee", "label": "eShop" },
+    { "id": "ffffffffffffffffffff", "label": "Physical" }
   ]
 }

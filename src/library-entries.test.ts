@@ -15,14 +15,14 @@ function run(
 ): Playthrough {
   return {
     status,
-    platformIds: ["pc"],
-    acquisitionIds: ["steam"],
+    platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+    acquisitionIds: ["dddddddddddddddddddd"],
     ...overrides,
   } as Playthrough;
 }
 
 const alpha: Game = {
-  id: "title-alpha",
+  id: "aaaa0000aaaa0000aaaa",
   name: "Alpha",
   rating: 9,
   playthroughs: [
@@ -33,13 +33,16 @@ const alpha: Game = {
   ],
 };
 const beta: Game = {
-  id: "title-beta",
+  id: "bbbb1111bbbb1111bbbb",
   name: "Beta",
   playthroughs: [],
-  backlog: { platformIds: ["switch"], acquisitionIds: ["gift"] },
+  backlog: {
+    platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+    acquisitionIds: ["11111111111111111111"],
+  },
 };
 const gamma: Game = {
-  id: "title-gamma",
+  id: "cccc2222cccc2222cccc",
   name: "Gamma",
   playthroughs: [
     run("in_progress", {
@@ -48,7 +51,7 @@ const gamma: Game = {
   ],
 };
 const delta: Game = {
-  id: "title-delta",
+  id: "dddd3333dddd3333dddd",
   name: "Delta",
   playthroughs: [
     run("abandoned", {
@@ -58,7 +61,7 @@ const delta: Game = {
   ],
 };
 const epsilon: Game = {
-  id: "title-epsilon",
+  id: "eeee4444eeee4444eeee",
   name: "Epsilon",
   playthroughs: [
     run("completed", {
@@ -66,14 +69,17 @@ const epsilon: Game = {
       completed: { value: "2020" },
     }),
   ],
-  backlog: { platformIds: ["pc"], acquisitionIds: ["steam"] },
+  backlog: {
+    platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+    acquisitionIds: ["dddddddddddddddddddd"],
+  },
 };
 
 const records: GameData = {
   titles: [alpha, beta, gamma, delta, epsilon],
   rankings: {
-    completed: ["title-alpha", "title-epsilon"],
-    backlog: ["title-beta", "title-epsilon"],
+    completed: ["aaaa0000aaaa0000aaaa", "eeee4444eeee4444eeee"],
+    backlog: ["bbbb1111bbbb1111bbbb", "eeee4444eeee4444eeee"],
   },
 };
 
@@ -135,32 +141,37 @@ test("highest rated breaks rating ties with the section rank", () => {
   const tied: GameData = {
     titles: [
       {
-        id: "title-zulu",
+        id: "ffff5555ffff5555ffff",
         name: "Zulu",
         rating: 8,
         playthroughs: [run("completed")],
       },
       {
-        id: "title-alpha",
+        id: "aaaa0000aaaa0000aaaa",
         name: "Alpha",
         rating: 8,
         playthroughs: [run("completed")],
       },
       {
-        id: "title-mike",
+        id: "99996666999966669999",
         name: "Mike",
         rating: 8,
         playthroughs: [run("completed")],
       },
       {
-        id: "title-delta",
+        id: "dddd3333dddd3333dddd",
         name: "Delta",
         rating: 7,
         playthroughs: [run("completed")],
       },
     ],
     rankings: {
-      completed: ["title-zulu", "title-alpha", "title-mike", "title-delta"],
+      completed: [
+        "ffff5555ffff5555ffff",
+        "aaaa0000aaaa0000aaaa",
+        "99996666999966669999",
+        "dddd3333dddd3333dddd",
+      ],
       backlog: [],
     },
   };
@@ -229,7 +240,7 @@ test("playing and abandoned facets sort by their relevant dates", () => {
 test("platform and acquisition filters apply to runs and backlog entries", () => {
   const switchBacklog = buildLibraryEntries(records, "backlog", {
     ...noFilters,
-    platform: "switch",
+    platform: "bbbbbbbbbbbbbbbbbbbb",
   });
   assert.deepEqual(
     switchBacklog.map((entry) => entry.game.name),
@@ -238,7 +249,7 @@ test("platform and acquisition filters apply to runs and backlog entries", () =>
 
   const giftBacklog = buildLibraryEntries(records, "all", {
     ...noFilters,
-    acquisition: "gift",
+    acquisition: "11111111111111111111",
   });
   assert.deepEqual(
     giftBacklog.map((entry) => entry.game.name),

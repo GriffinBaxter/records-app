@@ -80,7 +80,7 @@ function catalogLabel(
   entries: OptionsCatalog["platforms"],
   id: string,
 ): string {
-  return entries.find((entry) => entry.id === id)?.label ?? id;
+  return entries.find((entry) => entry.id === id)?.label ?? "Unknown option";
 }
 
 function describeBacklog(

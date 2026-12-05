@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import type { Game, GameData, Playthrough } from "../shared/types";
 import {
@@ -18,21 +19,25 @@ import {
 
 const completedRun: Playthrough = {
   status: "completed",
-  platformIds: ["pc"],
-  acquisitionIds: ["steam"],
+  platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+  acquisitionIds: ["dddddddddddddddddddd"],
   started: { value: "2020" },
   completed: { value: "2021", approximate: true },
   note: "Complete run",
 };
 const backlog = {
-  platformIds: ["pc"],
-  acquisitionIds: ["steam"],
+  platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+  acquisitionIds: ["dddddddddddddddddddd"],
   note: "Try the expansions",
 };
 
+function titleId(name: string): string {
+  return createHash("sha256").update(name).digest("hex").slice(0, 20);
+}
+
 function title(name: string, overrides: Partial<Game> = {}): Game {
   return {
-    id: `title-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    id: titleId(name),
     name,
     playthroughs: [],
     ...overrides,
@@ -52,7 +57,7 @@ function records(
 
 test("withIds gives stable ids to new titles and preserves existing ids", () => {
   const existing = title("Existing", {
-    id: "title-existing",
+    id: "1234567890abcdef1234",
     playthroughs: [{ ...completedRun }],
   });
   const added: Game = {
@@ -62,7 +67,7 @@ test("withIds gives stable ids to new titles and preserves existing ids", () => 
 
   const withIdentifiers = withIds(records([existing, added]));
 
-  assert.equal(withIdentifiers.titles[0]!.id, "title-existing");
+  assert.equal(withIdentifiers.titles[0]!.id, "1234567890abcdef1234");
   assert.match(withIdentifiers.titles[1]!.id ?? "", /^[0-9a-f]{20}$/);
   assert.equal(withIds(withIdentifiers), withIdentifiers);
 });
@@ -91,15 +96,15 @@ test("merge combines backlog selections as ordered de-duplicated unions", () => 
     title("Canonical title", {
       playthroughs: [completedRun],
       backlog: {
-        platformIds: ["pc", "switch"],
-        acquisitionIds: ["steam"],
+        platformIds: ["aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb"],
+        acquisitionIds: ["dddddddddddddddddddd"],
         note: "Canonical note",
       },
     }),
     title("Alternate title", {
       backlog: {
-        platformIds: ["switch", "playstation"],
-        acquisitionIds: ["steam", "gog"],
+        platformIds: ["bbbbbbbbbbbbbbbbbbbb", "22222222222222222222"],
+        acquisitionIds: ["dddddddddddddddddddd", "33333333333333333333"],
         note: "Source note",
       },
     }),
@@ -108,8 +113,12 @@ test("merge combines backlog selections as ordered de-duplicated unions", () => 
   );
 
   assert.deepEqual(merged.backlog, {
-    platformIds: ["pc", "switch", "playstation"],
-    acquisitionIds: ["steam", "gog"],
+    platformIds: [
+      "aaaaaaaaaaaaaaaaaaaa",
+      "bbbbbbbbbbbbbbbbbbbb",
+      "22222222222222222222",
+    ],
+    acquisitionIds: ["dddddddddddddddddddd", "33333333333333333333"],
     note: "Source note",
   });
   assert.equal(merged.rating, undefined);

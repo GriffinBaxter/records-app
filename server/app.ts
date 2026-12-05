@@ -1,6 +1,7 @@
 import express from "express";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { catalogUsageGameCount } from "../shared/catalog.js";
 import type { RecordsResponse, SaveRecordsResponse } from "../shared/types.js";
 import {
   buildClearedSessionCookie,
@@ -21,6 +22,7 @@ import {
   getGitStatus,
   restoreJsonFromLocalMain,
 } from "./git.js";
+import { prepareCatalog } from "./catalog.js";
 import { readCommittedHistory, withCurrentPoint } from "./history.js";
 import { withRepositoryLock } from "./operation-lock.js";
 import { appRoot } from "./paths.js";
@@ -30,11 +32,7 @@ import {
   writeGames,
   writeOptions,
 } from "./storage.js";
-import {
-  isOptionsCatalog,
-  validateGameData,
-  validateOptionsCatalog,
-} from "./validation.js";
+import { validateGameData } from "./validation.js";
 
 export interface AppOptions {
   host: string;
@@ -214,50 +212,43 @@ export function createApp({
   app.put("/api/options", async (request, response, next) => {
     try {
       await withRepositoryLock(async () => {
-        const errors = validateOptionsCatalog(request.body);
-        if (errors.length > 0 || !isOptionsCatalog(request.body)) {
-          response
-            .status(400)
-            .json({ error: "Catalog could not be saved.", details: errors });
+        const current = await currentData();
+        const prepared = prepareCatalog(current.options, request.body);
+        if (!prepared.options) {
+          response.status(400).json({
+            error: "Catalog could not be saved.",
+            details: prepared.errors,
+          });
           return;
         }
 
-        const { records } = await currentData();
-        const referenced = {
-          platforms: new Set(
-            records.titles.flatMap((title) => [
-              ...title.playthroughs.flatMap(
-                (playthrough) => playthrough.platformIds,
-              ),
-              ...(title.backlog?.platformIds ?? []),
-            ]),
-          ),
-          acquisitions: new Set(
-            records.titles.flatMap((title) => [
-              ...title.playthroughs.flatMap(
-                (playthrough) => playthrough.acquisitionIds,
-              ),
-              ...(title.backlog?.acquisitionIds ?? []),
-            ]),
-          ),
-        };
+        const details: string[] = [];
         for (const group of ["platforms", "acquisitions"] as const) {
-          const available = new Set(
-            request.body[group].map((entry: { id: string }) => entry.id),
-          );
-          const missing = [...referenced[group]].filter(
-            (key) => !available.has(key),
-          );
-          if (missing.length > 0) {
-            response.status(400).json({
-              error: `In-use ${group} values cannot be deleted: ${missing.join(", ")}.`,
-            });
-            return;
+          const noun = group === "platforms" ? "platform" : "acquisition";
+          for (const id of prepared.deleted[group]) {
+            const gameCount = catalogUsageGameCount(current.records, group, id);
+            if (gameCount === 0) {
+              continue;
+            }
+            const entry = current.options[group].find(
+              (candidate) => candidate.id === id,
+            );
+            details.push(
+              `Can't delete the ${noun} “${entry?.label ?? "unknown"}”: used by ${gameCount} ${gameCount === 1 ? "game" : "games"}.`,
+            );
           }
         }
 
-        await writeOptions(request.body);
-        response.json({ options: request.body });
+        if (details.length > 0) {
+          response.status(400).json({
+            error: "Catalog could not be saved.",
+            details,
+          });
+          return;
+        }
+
+        await writeOptions(prepared.options);
+        response.json({ options: prepared.options });
       });
     } catch (error) {
       next(error);
