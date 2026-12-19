@@ -15,7 +15,7 @@ and edit.
 
 ## Run locally
 
-Requires Node 24 or later.
+Requires Node 26 or later.
 
 ```bash
 npm install
@@ -53,8 +53,9 @@ address and port.
 - **GitHub.** When the GitHub App variables are set and the data directory is
   inside a Git repository, **Commit data** reviews the JSON diff and commits and
   pushes it. **Reset JSON** discards uncommitted changes and restores the data
-  from local `main`. Without them, both actions report that GitHub integration
-  is not configured.
+  files from local `main`, and works without the GitHub App whenever the data
+  directory is inside a Git repository. Without the GitHub App, **Commit data**
+  and automatic data updates are unavailable.
 - **History.** **History** scrubs the committed versions of
   `games-ranked.json` and lists the titles that changed between them. It reads
   the data directory's Git log, so it works without the GitHub App. The newest
@@ -100,22 +101,20 @@ Their schemas live in `schema/`.
 
 ## Configuration
 
-| Variable                      | Purpose                                                                                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HOST`                        | Bind address. Defaults to `127.0.0.1`.                                                                                                                      |
-| `PORT`                        | Port. Defaults to `3001`.                                                                                                                                   |
-| `RECORDS_APP_ROOT`            | Application checkout. Defaults to the working directory.                                                                                                    |
-| `RECORDS_DATA_DIR`            | Directory holding the JSON files. Defaults to `records-data` beside the application checkout.                                                               |
-| `RECORDS_DATA_REPO_ROOT`      | Git checkout that contains the data directory. Defaults to the data directory for the default data directory, or its parent when `RECORDS_DATA_DIR` is set. |
-| `RECORDS_USERNAME`            | Sign-in username.                                                                                                                                           |
-| `RECORDS_PASSWORD_HASH`       | Hash from `npm run hash-password`.                                                                                                                          |
-| `GITHUB_APP_ID`               | GitHub App ID, set with the two variables below.                                                                                                            |
-| `GITHUB_APP_INSTALLATION_ID`  | GitHub App installation ID.                                                                                                                                 |
-| `GITHUB_APP_PRIVATE_KEY_PATH` | Path to the App's private key.                                                                                                                              |
-| `RECORDS_GIT_AUTHOR_NAME`     | Commit author name. Defaults to `Records App`.                                                                                                              |
-| `RECORDS_GIT_AUTHOR_EMAIL`    | Commit author email.                                                                                                                                        |
-| `RECORDS_APP_UPDATE`          | Set to `1` to pull and rebuild the application from `origin/main`.                                                                                          |
-| `RECORDS_APP_GIT_AUTH`        | Set to `app` to authenticate the application checkout with the GitHub App, for a private repository.                                                        |
+| Variable                      | Purpose                                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `HOST`                        | Bind address. Defaults to `127.0.0.1`.                                                        |
+| `PORT`                        | Port. Defaults to `3001`.                                                                     |
+| `RECORDS_APP_ROOT`            | Application checkout. Defaults to the working directory.                                      |
+| `RECORDS_DATA_DIR`            | Directory holding the JSON files. Defaults to `records-data` beside the application checkout. |
+| `RECORDS_USERNAME`            | Sign-in username.                                                                             |
+| `RECORDS_PASSWORD_HASH`       | Hash from `npm run hash-password`.                                                            |
+| `GITHUB_APP_ID`               | GitHub App ID, set with the two variables below.                                              |
+| `GITHUB_APP_INSTALLATION_ID`  | GitHub App installation ID.                                                                   |
+| `GITHUB_APP_PRIVATE_KEY_PATH` | Path to the App's private key.                                                                |
+| `RECORDS_GIT_AUTHOR_NAME`     | Commit author name. Defaults to `Records App`.                                                |
+| `RECORDS_GIT_AUTHOR_EMAIL`    | Commit author email.                                                                          |
+| `RECORDS_APP_UPDATE`          | Set to `1` to pull and rebuild the application from `origin/main`.                            |
 
 ## Hosting
 
@@ -130,14 +129,18 @@ automatic updates and maintenance.
 - The default data directory sits beside the application checkout rather than
   inside it, so the application repository never holds game data.
 - Records is single-user and does not manage multiple accounts.
-- GitHub integration is optional. Without it the server runs from local files
-  only, and the Git actions report that they are not configured.
+- GitHub integration is optional. Without it the server reads and writes local
+  files, automatic data updates and **Commit data** are unavailable, and
+  **History** and **Reset JSON** still work when the data directory is inside a
+  Git checkout.
 - Sign-in uses a signed cookie keyed from the password hash, so sessions survive
   restarts. Signing out clears the browser's cookie only. Changing the password
   ends every session, which is the way to revoke access on another device.
 - Date ranges render in stored form, such as `2025/2026`.
 - Rank bands are derived from the stored ranks in code. Moving a game keeps the
   existing contiguous rank order and adds no band data to the JSON.
+- Ranking arrays are written one ID per line, so rank changes produce small Git
+  diffs.
 
 ## Checks
 

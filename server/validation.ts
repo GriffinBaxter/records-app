@@ -1,13 +1,15 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { readFileSync } from "node:fs";
 import type {
-  DateValue,
   Game,
   GameData,
   OptionsCatalog,
   Playthrough,
 } from "../shared/types.js";
-import { dateOrder, isValidDateValue } from "../shared/dates.js";
+import {
+  validatePlaythroughDates,
+  type DateIssueCode,
+} from "../shared/validation.js";
 import { catalogSchemaPath, schemaPath } from "./paths.js";
 
 const ajv = new Ajv2020({ allErrors: true });
@@ -62,67 +64,26 @@ export function isOptionsCatalog(value: unknown): value is OptionsCatalog {
   return validateOptionsCatalog(value).length === 0;
 }
 
-function todayOrder(): number {
-  const today = new Date();
-  return (
-    today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate()
-  );
-}
-
-function validateDate(
-  date: DateValue | undefined,
-  path: string,
-  errors: string[],
-): void {
-  if (!date) {
-    return;
-  }
-  if (!isValidDateValue(date.value)) {
-    errors.push(`${path} must be a valid year, date, or date range.`);
-    return;
-  }
-  const earliest = dateOrder(date.value, "start");
-  const latest = dateOrder(date.value, "end");
-  if (earliest !== null && latest !== null && earliest > latest) {
-    errors.push(`${path} has a range that ends before it starts.`);
-  }
-  if (earliest !== null && earliest > todayOrder()) {
-    errors.push(`${path} cannot be in the future.`);
-  }
-}
+const DATE_ISSUE_MESSAGES: Record<DateIssueCode, string> = {
+  invalid: "must be a valid year, date, or date range.",
+  "reversed-range": "has a range that ends before it starts.",
+  "in-future": "cannot be in the future.",
+};
 
 function validatePlaythrough(
   playthrough: Playthrough,
   path: string,
   errors: string[],
+  today: Date,
 ): void {
-  validateDate(playthrough.started, `${path}.started`, errors);
-  if (playthrough.status === "completed") {
-    validateDate(playthrough.completed, `${path}.completed`, errors);
-    if (playthrough.started && playthrough.completed) {
-      const earliestStart = dateOrder(playthrough.started.value, "start");
-      const latestEnd = dateOrder(playthrough.completed.value, "end");
-      if (
-        earliestStart !== null &&
-        latestEnd !== null &&
-        earliestStart > latestEnd
-      ) {
-        errors.push(`${path}.completed cannot be before started.`);
-      }
-    }
-  }
-  if (playthrough.status === "abandoned") {
-    validateDate(playthrough.lastPlayed, `${path}.lastPlayed`, errors);
-    if (playthrough.started && playthrough.lastPlayed) {
-      const earliestStart = dateOrder(playthrough.started.value, "start");
-      const latestEnd = dateOrder(playthrough.lastPlayed.value, "end");
-      if (
-        earliestStart !== null &&
-        latestEnd !== null &&
-        earliestStart > latestEnd
-      ) {
-        errors.push(`${path}.lastPlayed cannot be before started.`);
-      }
+  for (const issue of validatePlaythroughDates(playthrough, {
+    today,
+    timezoneToleranceDays: 1,
+  })) {
+    if (issue.code === "before-start") {
+      errors.push(`${path}.${issue.field} cannot be before started.`);
+    } else {
+      errors.push(`${path}.${issue.field} ${DATE_ISSUE_MESSAGES[issue.code]}`);
     }
   }
 }
@@ -142,6 +103,7 @@ export function validateGameData(
   }
 
   const errors: string[] = [];
+  const today = new Date();
   const optionIds = {
     platforms: new Set(catalog.platforms.map((entry) => entry.id)),
     acquisitions: new Set(catalog.acquisitions.map((entry) => entry.id)),
@@ -197,7 +159,7 @@ export function validateGameData(
 
     title.playthroughs.forEach((playthrough, playthroughIndex) => {
       const path = `titles[${titleIndex}].playthroughs[${playthroughIndex}]`;
-      validatePlaythrough(playthrough, path, errors);
+      validatePlaythrough(playthrough, path, errors, today);
       for (const group of ["platformIds", "acquisitionIds"] as const) {
         for (const key of playthrough[group]) {
           const optionGroup =

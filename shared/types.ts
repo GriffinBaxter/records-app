@@ -69,9 +69,15 @@ export interface RecordsResponse {
   records: GameData;
   options: OptionsCatalog;
   revision: string;
+  optionsRevision: string;
 }
 
 export interface SaveRecordsResponse {
   records: GameData;
   revision: string;
+}
+
+export interface SaveOptionsResponse {
+  options: OptionsCatalog;
+  optionsRevision: string;
 }

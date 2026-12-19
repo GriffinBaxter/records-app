@@ -1,4 +1,9 @@
-import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 
 export const SESSION_COOKIE_NAME = "records_session";
@@ -18,6 +23,32 @@ interface LoginFailureRecord {
 }
 
 const loginFailuresByClient = new Map<string, LoginFailureRecord>();
+const DUMMY_SALT = Buffer.alloc(16, 0x5a);
+const PASSWORD_HASH_BYTES = 64;
+
+function parsePasswordHash(
+  value: string,
+): { salt: Buffer; hash: Buffer } | null {
+  const parts = value.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") {
+    return null;
+  }
+  const [, saltHex, hashHex] = parts;
+  if (
+    !saltHex ||
+    saltHex.length % 2 !== 0 ||
+    !/^[0-9a-fA-F]+$/.test(saltHex) ||
+    !hashHex ||
+    hashHex.length !== PASSWORD_HASH_BYTES * 2 ||
+    !/^[0-9a-fA-F]+$/.test(hashHex)
+  ) {
+    return null;
+  }
+  return {
+    salt: Buffer.from(saltHex, "hex"),
+    hash: Buffer.from(hashHex, "hex"),
+  };
+}
 
 export function isAuthenticationConfigured(): boolean {
   return Boolean(
@@ -31,6 +62,14 @@ export function validateAuthenticationConfiguration(): void {
   if (usernameConfigured !== passwordConfigured) {
     throw new Error(
       "Authentication is incomplete. Set both RECORDS_USERNAME and RECORDS_PASSWORD_HASH.",
+    );
+  }
+  if (
+    passwordConfigured &&
+    !parsePasswordHash(process.env.RECORDS_PASSWORD_HASH ?? "")
+  ) {
+    throw new Error(
+      "RECORDS_PASSWORD_HASH is not a valid scrypt hash from `npm run hash-password`.",
     );
   }
 }
@@ -64,6 +103,30 @@ export function isAllowedRequestOrigin(
   );
 }
 
+function hostHeaderName(hostHeader: string): string | null {
+  const trimmed = hostHeader.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]");
+    return end > 1 ? trimmed.slice(0, end + 1) : null;
+  }
+  const separator = trimmed.indexOf(":");
+  return separator === -1 ? trimmed : trimmed.slice(0, separator);
+}
+
+export function isAllowedHostHeader(
+  hostHeader: string,
+  serverHost: string,
+): boolean {
+  if (isAuthenticationConfigured() || !isLoopbackHost(serverHost)) {
+    return true;
+  }
+  const hostName = hostHeaderName(hostHeader);
+  return hostName !== null && isLoopbackHost(hostName);
+}
+
 export function validateHostedBinding(host: string): void {
   if (isLoopbackHost(host)) {
     return;
@@ -81,28 +144,28 @@ export function validateHostedBinding(host: string): void {
 }
 
 export function verifyCredentials(username: string, password: string): boolean {
-  const expectedUsername = process.env.RECORDS_USERNAME;
-  if (!expectedUsername || username !== expectedUsername) {
-    return false;
-  }
+  const expectedUsername = process.env.RECORDS_USERNAME ?? "";
+  const passwordHash = process.env.RECORDS_PASSWORD_HASH ?? "";
+  const parsed = parsePasswordHash(passwordHash);
 
-  const passwordHash = process.env.RECORDS_PASSWORD_HASH;
-  if (!passwordHash) {
-    return false;
-  }
-  const [algorithm, saltHex, hashHex] = passwordHash.split("$");
-  if (algorithm !== "scrypt" || !saltHex || !hashHex) {
-    return false;
-  }
+  let supplied: Buffer;
   try {
-    const supplied = scryptSync(password, Buffer.from(saltHex, "hex"), 64);
-    const expected = Buffer.from(hashHex, "hex");
-    return (
-      supplied.length === expected.length && timingSafeEqual(supplied, expected)
-    );
+    supplied = scryptSync(password, parsed?.salt ?? DUMMY_SALT, 64);
   } catch {
     return false;
   }
+  const suppliedUsername = createHash("sha256").update(username).digest();
+  const expectedUsernameDigest = createHash("sha256")
+    .update(expectedUsername)
+    .digest();
+  const usernameMatches =
+    expectedUsername.length > 0 &&
+    timingSafeEqual(suppliedUsername, expectedUsernameDigest);
+  const passwordMatches =
+    parsed !== null &&
+    supplied.length === parsed.hash.length &&
+    timingSafeEqual(supplied, parsed.hash);
+  return usernameMatches && passwordMatches;
 }
 
 function sessionKey(): Buffer | null {

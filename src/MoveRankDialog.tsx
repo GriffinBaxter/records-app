@@ -27,12 +27,13 @@ export function MoveRankDialog({
 }: MoveRankDialogProps) {
   const [value, setValue] = useState(String(currentRank));
   const [error, setError] = useState("");
-  const bands = bandsForSection(section);
+  const bands = bandsForSection(section).filter((band) => band.from <= total);
   const currentBand = bandForRank(section, currentRank);
   const numeric = Number(value);
-  const targetBand = Number.isInteger(numeric)
-    ? bandForRank(section, numeric)
-    : undefined;
+  const targetBand =
+    Number.isInteger(numeric) && numeric >= 1 && numeric <= total
+      ? bandForRank(section, numeric)
+      : undefined;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

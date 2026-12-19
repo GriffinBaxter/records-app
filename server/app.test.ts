@@ -34,7 +34,6 @@ before(async () => {
   dataDirectory = join(tempRoot, "data");
   await cp(resolve("fixtures"), dataDirectory, { recursive: true });
   process.env.RECORDS_DATA_DIR = dataDirectory;
-  process.env.RECORDS_DATA_REPO_ROOT = tempRoot;
   execFileSync("git", ["init", "-b", "main"], { cwd: tempRoot });
   execFileSync("git", ["add", "data"], { cwd: tempRoot });
   execFileSync(
@@ -204,7 +203,7 @@ test("refuses to delete a used option and reports how many games use it", async 
 
   const response = await fetch(`${baseUrl}/api/options`, {
     method: "PUT",
-    headers: headers(),
+    headers: headers({ "If-Match": `"${seed.optionsRevision}"` }),
     body: JSON.stringify(options),
   });
   assert.equal(response.status, 400);
@@ -238,11 +237,14 @@ test("deletes an unused option", async () => {
 
   const addResponse = await fetch(`${baseUrl}/api/options`, {
     method: "PUT",
-    headers: headers(),
+    headers: headers({ "If-Match": `"${seed.optionsRevision}"` }),
     body: JSON.stringify(options),
   });
   assert.equal(addResponse.status, 200);
-  const added = (await addResponse.json()) as { options: OptionsCatalog };
+  const added = (await addResponse.json()) as {
+    options: OptionsCatalog;
+    optionsRevision: string;
+  };
   const unused = added.options.acquisitions.find(
     (entry) => entry.label === "Unused Store",
   );
@@ -255,7 +257,7 @@ test("deletes an unused option", async () => {
 
   const response = await fetch(`${baseUrl}/api/options`, {
     method: "PUT",
-    headers: headers(),
+    headers: headers({ "If-Match": `"${added.optionsRevision}"` }),
     body: JSON.stringify(next),
   });
   assert.equal(response.status, 200);
@@ -266,13 +268,61 @@ test("deletes an unused option", async () => {
   );
 });
 
+test("requires a catalog revision for option writes", async () => {
+  const response = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify(seed.options),
+  });
+  assert.equal(response.status, 428);
+  const payload = (await response.json()) as { code: string };
+  assert.equal(payload.code, "revision-required");
+});
+
+test("rejects stale catalog saves without removing newer options", async () => {
+  const withNewer = structuredClone(seed.options) as OptionsCatalog;
+  withNewer.acquisitions.push({
+    id: "new-newer-store",
+    label: "Newer Store",
+  });
+  const addResponse = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers({ "If-Match": `"${seed.optionsRevision}"` }),
+    body: JSON.stringify(withNewer),
+  });
+  assert.equal(addResponse.status, 200);
+  const added = (await addResponse.json()) as {
+    options: OptionsCatalog;
+    optionsRevision: string;
+  };
+  assert.notEqual(added.optionsRevision, seed.optionsRevision);
+
+  const staleResponse = await fetch(`${baseUrl}/api/options`, {
+    method: "PUT",
+    headers: headers({ "If-Match": `"${seed.optionsRevision}"` }),
+    body: JSON.stringify(seed.options),
+  });
+  assert.equal(staleResponse.status, 412);
+  const conflict = (await staleResponse.json()) as { code: string };
+  assert.equal(conflict.code, "stale-revision");
+
+  const reread = await fetch(`${baseUrl}/api/records`);
+  const rereadPayload = (await reread.json()) as RecordsResponse;
+  assert.ok(
+    rereadPayload.options.acquisitions.some(
+      (entry) => entry.label === "Newer Store",
+    ),
+  );
+  assert.equal(rereadPayload.optionsRevision, added.optionsRevision);
+});
+
 test("assigns an opaque id to a new catalog entry", async () => {
   const options = structuredClone(seed.options) as OptionsCatalog;
   options.acquisitions.push({ id: "new-test-store", label: "Test Store" });
 
   const response = await fetch(`${baseUrl}/api/options`, {
     method: "PUT",
-    headers: headers(),
+    headers: headers({ "If-Match": `"${seed.optionsRevision}"` }),
     body: JSON.stringify(options),
   });
   assert.equal(response.status, 200);
@@ -293,7 +343,7 @@ test("preserves an existing id when a catalog label is renamed", async () => {
 
   const response = await fetch(`${baseUrl}/api/options`, {
     method: "PUT",
-    headers: headers(),
+    headers: headers({ "If-Match": `"${seed.optionsRevision}"` }),
     body: JSON.stringify(options),
   });
   assert.equal(response.status, 200);
@@ -310,7 +360,7 @@ test("rejects an unknown stored catalog id", async () => {
 
   const response = await fetch(`${baseUrl}/api/options`, {
     method: "PUT",
-    headers: headers(),
+    headers: headers({ "If-Match": `"${seed.optionsRevision}"` }),
     body: JSON.stringify(options),
   });
   assert.equal(response.status, 400);
@@ -350,9 +400,34 @@ test("reports a missing GitHub App for commits", async () => {
     method: "POST",
     headers: headers(),
   });
-  assert.equal(response.status, 500);
-  const payload = (await response.json()) as { error: string };
+  assert.equal(response.status, 503);
+  const payload = (await response.json()) as { error: string; code: string };
   assert.match(payload.error, /GitHub App integration is not configured/);
+  assert.equal(payload.code, "github-not-configured");
+});
+
+test("returns 400 for malformed JSON bodies", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({ "If-Match": `"${seed.revision}"` }),
+    body: "{not valid json",
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "Request body is not valid JSON.",
+  });
+});
+
+test("returns 413 for oversized JSON bodies", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({ "If-Match": `"${seed.revision}"` }),
+    body: JSON.stringify({ blob: "x".repeat(1_100_000) }),
+  });
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), {
+    error: "Request body is too large.",
+  });
 });
 
 test("reports Git status for the repository", async () => {

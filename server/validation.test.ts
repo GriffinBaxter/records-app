@@ -239,6 +239,28 @@ test("validation rejects reversed ranges and future dates", () => {
   );
 });
 
+test("validation rejects ranges ending in a future year but allows the current year", () => {
+  const currentYear = new Date().getFullYear();
+  const futureRange = validData();
+  const futureRun = futureRange.titles
+    .flatMap((title) => title.playthroughs)
+    .find((playthrough) => playthrough.status === "completed");
+  assert.ok(futureRun);
+  if (futureRun.status !== "completed") {
+    throw new Error("Expected a completed playthrough.");
+  }
+  futureRun.started = { value: "2020" };
+  futureRun.completed = { value: `2020/${currentYear + 3}` };
+  assert.ok(
+    validateGameData(futureRange, catalog).errors.some((error) =>
+      error.includes("cannot be in the future"),
+    ),
+  );
+
+  futureRun.completed = { value: `2020/${currentYear}` };
+  assert.deepEqual(validateGameData(futureRange, catalog).errors, []);
+});
+
 test("validation rejects impossible fuzzy chronology but allows overlaps", () => {
   const impossible = validData();
   const impossibleRun = impossible.titles

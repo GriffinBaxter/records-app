@@ -2,6 +2,7 @@ import type {
   GameData,
   OptionsCatalog,
   RecordsResponse,
+  SaveOptionsResponse,
   SaveRecordsResponse,
 } from "../shared/types";
 import type { HistoryResponse } from "../shared/history";
@@ -79,8 +80,8 @@ export function loadSession(): Promise<SessionState> {
 export function signIn(
   username: string,
   password: string,
-): Promise<{ authenticated: boolean }> {
-  return request<{ authenticated: boolean }>("/api/auth/login", {
+): Promise<SessionState> {
+  return request<SessionState>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username, password }),
   });
@@ -115,9 +116,11 @@ export function overwriteRecords(
 
 export function saveOptions(
   options: OptionsCatalog,
-): Promise<{ options: OptionsCatalog }> {
-  return request<{ options: OptionsCatalog }>("/api/options", {
+  revision: string,
+): Promise<SaveOptionsResponse> {
+  return request<SaveOptionsResponse>("/api/options", {
     method: "PUT",
+    headers: { "If-Match": `"${revision}"` },
     body: JSON.stringify(options),
   });
 }

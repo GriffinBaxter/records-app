@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
+import { randomBytes, scryptSync } from "node:crypto";
 import test, { afterEach } from "node:test";
 import {
   clearLoginFailures,
   createSessionToken,
+  isAllowedHostHeader,
   isAllowedRequestOrigin,
   isLoginThrottled,
   recordLoginFailure,
   resetLoginThrottle,
+  validateAuthenticationConfiguration,
   validateHostedBinding,
+  verifyCredentials,
   verifySessionToken,
 } from "./auth.js";
 
-const PASSWORD_HASH =
-  "scrypt$00112233445566778899aabbccddeeff$ffeeddccbbaa99887766554433221100";
+const PASSWORD_HASH = `scrypt$00112233445566778899aabbccddeeff$${"ff".repeat(64)}`;
 const OTHER_PASSWORD_HASH = "scrypt$0102$0304";
 
 afterEach(() => {
@@ -97,6 +100,43 @@ test("rejects a session token signed with another password hash", () => {
   const token = createSessionToken(now);
   process.env.RECORDS_PASSWORD_HASH = OTHER_PASSWORD_HASH;
   assert.equal(verifySessionToken(token, now), false);
+});
+
+test("validates the scrypt password hash format at startup", () => {
+  process.env.RECORDS_USERNAME = "records-user";
+  process.env.RECORDS_PASSWORD_HASH = PASSWORD_HASH;
+  assert.doesNotThrow(() => validateAuthenticationConfiguration());
+
+  process.env.RECORDS_PASSWORD_HASH = "scrypt$0011$22";
+  assert.throws(
+    () => validateAuthenticationConfiguration(),
+    /not a valid scrypt hash/,
+  );
+});
+
+test("checks the username and password together", () => {
+  const salt = randomBytes(16);
+  const hash = scryptSync("secret", salt, 64);
+  process.env.RECORDS_USERNAME = "records-user";
+  process.env.RECORDS_PASSWORD_HASH = `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
+
+  assert.equal(verifyCredentials("records-user", "secret"), true);
+  assert.equal(verifyCredentials("records-user", "wrong"), false);
+  assert.equal(verifyCredentials("other-user", "secret"), false);
+  delete process.env.RECORDS_USERNAME;
+  assert.equal(verifyCredentials("records-user", "secret"), false);
+});
+
+test("only allows loopback Host headers on unauthenticated loopback servers", () => {
+  assert.equal(isAllowedHostHeader("127.0.0.1:3001", "127.0.0.1"), true);
+  assert.equal(isAllowedHostHeader("localhost:3001", "127.0.0.1"), true);
+  assert.equal(isAllowedHostHeader("[::1]:3001", "127.0.0.1"), true);
+  assert.equal(isAllowedHostHeader("evil.example:3001", "127.0.0.1"), false);
+  assert.equal(isAllowedHostHeader("", "127.0.0.1"), false);
+
+  process.env.RECORDS_USERNAME = "records-user";
+  process.env.RECORDS_PASSWORD_HASH = PASSWORD_HASH;
+  assert.equal(isAllowedHostHeader("records.local:4179", "127.0.0.1"), true);
 });
 
 test("allows LAN hosting without a GitHub App", () => {

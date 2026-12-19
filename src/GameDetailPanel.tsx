@@ -7,6 +7,7 @@ import type {
 } from "../shared/types";
 import type { LibraryEntry, LibraryRun } from "./library-entries";
 import type { LibraryFacet } from "./library-bands";
+import { NOTE_MAX_LENGTH, TITLE_NAME_MAX_LENGTH } from "../shared/validation";
 import { badgeStyle, dateLabel, ratingStyle } from "./library-utils";
 
 interface GameDetailPanelProps {
@@ -172,6 +173,7 @@ export function GameDetailPanel({
               <input
                 autoFocus
                 id="nx-game-name"
+                maxLength={TITLE_NAME_MAX_LENGTH}
                 onChange={(event) => setName(event.target.value)}
                 value={name}
               />
@@ -345,6 +347,7 @@ export function GameDetailPanel({
             <label className="nx-field">
               <span className="visually-hidden">Backlog note</span>
               <textarea
+                maxLength={NOTE_MAX_LENGTH}
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="Add a note about this backlog entry"
                 rows={3}

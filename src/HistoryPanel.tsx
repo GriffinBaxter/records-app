@@ -24,6 +24,7 @@ const KIND_LABELS: Record<HistoryTitleChange["kind"], string> = {
 
 interface HistoryPanelProps {
   records: GameData;
+  onAuthError: (error: unknown) => boolean;
   onClose: () => void;
 }
 
@@ -207,7 +208,11 @@ function HistoryDiffView({
   );
 }
 
-export function HistoryPanel({ records, onClose }: HistoryPanelProps) {
+export function HistoryPanel({
+  records,
+  onAuthError,
+  onClose,
+}: HistoryPanelProps) {
   const [history, setHistory] = useState<HistoryResponse | null>(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(0);
@@ -227,7 +232,7 @@ export function HistoryPanel({ records, onClose }: HistoryPanelProps) {
         setSelected(0);
       })
       .catch((cause: unknown) => {
-        if (cancelled) {
+        if (cancelled || onAuthError(cause)) {
           return;
         }
         setError(
@@ -306,8 +311,8 @@ export function HistoryPanel({ records, onClose }: HistoryPanelProps) {
               <HistoryEndNote end={history.end} />
             ) : (
               <p>
-                <strong>No committed versions yet.</strong> Use Commit data to
-                add the first point to the timeline.
+                <strong>No committed versions yet.</strong> Commit the data
+                files with Git to add the first point to the timeline.
               </p>
             )}
           </div>

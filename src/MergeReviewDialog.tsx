@@ -1,5 +1,6 @@
 ﻿import { useState } from "react";
 import type { Game } from "../shared/types";
+import { cleanNote, NOTE_MAX_LENGTH, validateNote } from "../shared/validation";
 import { initialMergeBacklogNote, initialMergeRating } from "./library-utils";
 import { Modal } from "./Modal";
 
@@ -35,6 +36,8 @@ export function MergeReviewDialog({
   const [finalNote, setFinalNote] = useState(
     initialMergeBacklogNote(canonicalNote, sourceNote),
   );
+  const cleanedNote = cleanNote(finalNote);
+  const noteError = validateNote(cleanedNote);
   const backlog = canonical.backlog ?? source.backlog;
   const mergedPlatforms = [
     ...new Set([
@@ -204,11 +207,17 @@ export function MergeReviewDialog({
               <label className="field">
                 <span>Final backlog note</span>
                 <input
+                  maxLength={NOTE_MAX_LENGTH}
                   onChange={(event) => setFinalNote(event.target.value)}
                   placeholder="Choose or enter a note"
                   value={finalNote}
                 />
               </label>
+              {noteError && (
+                <p className="form-error" role="alert">
+                  {noteError}
+                </p>
+              )}
             </div>
           )}
         </section>
@@ -235,11 +244,11 @@ export function MergeReviewDialog({
         </button>
         <button
           className="button button-primary"
-          disabled={ratingConflict && !ratingChoice}
+          disabled={(ratingConflict && !ratingChoice) || Boolean(noteError)}
           onClick={() =>
             onConfirm(
               ratingChoice ? Number(ratingChoice) : undefined,
-              finalNote.replace(/[\r\n]+/g, " ").trim(),
+              cleanedNote,
             )
           }
           type="button"

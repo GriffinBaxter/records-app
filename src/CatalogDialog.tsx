@@ -8,6 +8,7 @@ import {
 } from "../shared/catalog";
 import { newId } from "../shared/ids";
 import type { CatalogEntry, GameData, OptionsCatalog } from "../shared/types";
+import { ApiError } from "./api-response";
 import {
   sortCatalogEntries,
   validateCatalogLabel,
@@ -19,6 +20,7 @@ interface CatalogDialogProps {
   options: OptionsCatalog;
   records: GameData;
   onClose: () => void;
+  onReload: () => Promise<OptionsCatalog>;
   onSave: (options: OptionsCatalog) => Promise<void>;
 }
 
@@ -91,6 +93,7 @@ export function CatalogDialog({
   options,
   records,
   onClose,
+  onReload,
   onSave,
 }: CatalogDialogProps) {
   const [draft, setDraft] = useState<OptionsCatalog>(() =>
@@ -100,7 +103,10 @@ export function CatalogDialog({
   const [sort, setSort] = useState<CatalogSort>(getStoredCatalogSort);
   const [editing, setEditing] = useState<CatalogEdit | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const editInputRef = useRef<HTMLInputElement>(null);
   const editingId = editing?.id;
 
@@ -281,11 +287,14 @@ export function CatalogDialog({
 
     setSaving(true);
     setError("");
+    setNotice("");
+    setConflict(false);
     try {
       await onSave(prepared);
       setSaving(false);
       onClose();
     } catch (saveError) {
+      setConflict(saveError instanceof ApiError && saveError.status === 412);
       setError(
         saveError instanceof Error
           ? saveError.message
@@ -295,8 +304,33 @@ export function CatalogDialog({
     }
   }
 
+  async function handleReload() {
+    if (reloading || saving) {
+      return;
+    }
+    setReloading(true);
+    setError("");
+    try {
+      const latest = await onReload();
+      setDraft(structuredClone(latest));
+      setEditing(null);
+      setConflict(false);
+      setNotice(
+        "Loaded the latest catalog. Reapply your changes and save again.",
+      );
+    } catch (reloadError) {
+      setError(
+        reloadError instanceof Error
+          ? reloadError.message
+          : "The latest catalog could not be loaded.",
+      );
+    } finally {
+      setReloading(false);
+    }
+  }
+
   function handleModalClose() {
-    if (saving) {
+    if (saving || reloading) {
       return;
     }
     onClose();
@@ -305,7 +339,7 @@ export function CatalogDialog({
   return (
     <Modal
       className="catalog-dialog"
-      closeDisabled={saving}
+      closeDisabled={saving || reloading}
       labelledBy="catalog-dialog-title"
       onClose={handleModalClose}
     >
@@ -316,7 +350,7 @@ export function CatalogDialog({
         <button
           aria-label="Close dialog"
           className="icon-button"
-          disabled={saving}
+          disabled={saving || reloading}
           onClick={onClose}
           type="button"
         >
@@ -509,7 +543,7 @@ export function CatalogDialog({
 
       <button
         className="button button-secondary catalog-add-button"
-        disabled={saving}
+        disabled={saving || reloading}
         onClick={handleAdd}
         type="button"
       >
@@ -521,10 +555,25 @@ export function CatalogDialog({
           {error}
         </p>
       )}
+      {notice && (
+        <p className="empty-hint" role="status">
+          {notice}
+        </p>
+      )}
+      {conflict && (
+        <button
+          className="button button-secondary catalog-reload-button"
+          disabled={reloading || saving}
+          onClick={() => void handleReload()}
+          type="button"
+        >
+          {reloading ? "Reloading…" : "Reload latest options"}
+        </button>
+      )}
       <div className="modal-actions">
         <button
           className="button button-quiet"
-          disabled={saving}
+          disabled={saving || reloading}
           onClick={onClose}
           type="button"
         >
@@ -532,7 +581,7 @@ export function CatalogDialog({
         </button>
         <button
           className="button button-primary"
-          disabled={saving}
+          disabled={saving || reloading || conflict}
           onClick={() => void handleSave()}
           type="button"
         >

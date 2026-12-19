@@ -19,6 +19,29 @@ test("JSON serialization preserves the fixture files' formatting", async () => {
   }
 });
 
+test("ranking arrays put one id per line while short selection arrays stay compact", () => {
+  const serialized = serializeJson({
+    rankings: {
+      completed: ["aaaaaaaaaaaaaaaaaaaa"],
+      backlog: [],
+    },
+    platformIds: ["aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb"],
+  });
+
+  assert.equal(
+    serialized,
+    `{
+  "rankings": {
+    "completed": [
+      "aaaaaaaaaaaaaaaaaaaa"
+    ],
+    "backlog": []
+  },
+  "platformIds": ["aaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb"]
+}`,
+  );
+});
+
 test("revisions ignore JSON object key order", () => {
   const left = { alpha: 1, beta: { gamma: 2, delta: 3 } };
   const right = { beta: { delta: 3, gamma: 2 }, alpha: 1 };

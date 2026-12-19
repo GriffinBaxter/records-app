@@ -2,12 +2,17 @@ import express from "express";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { catalogUsageGameCount } from "../shared/catalog.js";
-import type { RecordsResponse, SaveRecordsResponse } from "../shared/types.js";
+import type {
+  RecordsResponse,
+  SaveOptionsResponse,
+  SaveRecordsResponse,
+} from "../shared/types.js";
 import {
   buildClearedSessionCookie,
   buildSessionCookie,
   clearLoginFailures,
   createSessionToken,
+  isAllowedHostHeader,
   isAllowedRequestOrigin,
   isAuthenticationConfigured,
   isLoginThrottled,
@@ -16,6 +21,7 @@ import {
   sessionAuth,
   verifyCredentials,
 } from "./auth.js";
+import { HttpError } from "./errors.js";
 import {
   commitAndPushJson,
   getJsonDiff,
@@ -29,6 +35,7 @@ import { appRoot } from "./paths.js";
 import {
   readGamesFile,
   readOptions,
+  revisionFor,
   writeGames,
   writeOptions,
 } from "./storage.js";
@@ -39,6 +46,28 @@ export interface AppOptions {
   distPath?: string;
 }
 
+function readParserErrorStatus(error: unknown): number | null {
+  if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  const candidate = error as {
+    status?: unknown;
+    expose?: unknown;
+    type?: unknown;
+  };
+  if (
+    candidate.expose !== true ||
+    typeof candidate.status !== "number" ||
+    candidate.status < 400 ||
+    candidate.status >= 500 ||
+    typeof candidate.type !== "string" ||
+    !candidate.type.startsWith("entity.")
+  ) {
+    return null;
+  }
+  return candidate.status;
+}
+
 export function createApp({
   host,
   distPath = resolve(appRoot, "dist"),
@@ -46,6 +75,13 @@ export function createApp({
   const app = express();
   const indexPath = resolve(distPath, "index.html");
 
+  app.use((request, response, next) => {
+    if (!isAllowedHostHeader(request.get("host") ?? "", host)) {
+      response.status(403).json({ error: "Host is not allowed." });
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: "1mb" }));
   app.use((request, response, next) => {
     if (request.method !== "PUT" && request.method !== "POST") {
@@ -139,14 +175,17 @@ export function createApp({
     ]);
     const result = validateGameData(gamesFile.data, catalog);
     if (!result.data) {
-      throw new Error(
+      throw new HttpError(
+        500,
         `Current game data is invalid: ${result.errors.join(" ")}`,
+        "invalid-data",
       );
     }
     return {
       records: result.data,
       options: catalog,
       revision: gamesFile.revision,
+      optionsRevision: revisionFor(catalog),
     };
   }
 
@@ -213,6 +252,21 @@ export function createApp({
     try {
       await withRepositoryLock(async () => {
         const current = await currentData();
+        const ifMatch = request.get("if-match");
+        if (!ifMatch) {
+          response.status(428).json({
+            error: "A catalog revision is required to save catalog data.",
+            code: "revision-required",
+          });
+          return;
+        }
+        if (normalizeRevision(ifMatch) !== current.optionsRevision) {
+          response.status(412).json({
+            error: "The options catalog changed since it was loaded.",
+            code: "stale-revision",
+          });
+          return;
+        }
         const prepared = prepareCatalog(current.options, request.body);
         if (!prepared.options) {
           response.status(400).json({
@@ -248,7 +302,11 @@ export function createApp({
         }
 
         await writeOptions(prepared.options);
-        response.json({ options: prepared.options });
+        const body: SaveOptionsResponse = {
+          options: prepared.options,
+          optionsRevision: revisionFor(prepared.options),
+        };
+        response.json(body);
       });
     } catch (error) {
       next(error);
@@ -339,13 +397,27 @@ export function createApp({
       response: express.Response,
       _next: express.NextFunction,
     ) => {
+      if (error instanceof HttpError) {
+        response.status(error.status).json({
+          error: error.message,
+          ...(error.code ? { code: error.code } : {}),
+        });
+        return;
+      }
+      const parserStatus = readParserErrorStatus(error);
+      if (parserStatus !== null) {
+        response.status(parserStatus).json({
+          error:
+            parserStatus === 413
+              ? "Request body is too large."
+              : "Request body is not valid JSON.",
+        });
+        return;
+      }
       console.error(error);
-      response.status(500).json({
-        error:
-          error instanceof Error
-            ? error.message
-            : "An unexpected server error occurred.",
-      });
+      response
+        .status(500)
+        .json({ error: "An unexpected server error occurred." });
     },
   );
 

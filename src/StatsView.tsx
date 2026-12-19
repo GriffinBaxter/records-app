@@ -417,21 +417,25 @@ export function StatsView({ records, options }: StatsViewProps) {
 
       <Card
         action={
-          <label className="stats-year-control">
-            <span>Year</span>
-            <select
-              aria-label="Year in review"
-              onChange={(event) => setSelectedYear(Number(event.target.value))}
-              value={reviewYear}
-            >
-              {years.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                  {year === currentYear ? " so far" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          years.length > 0 ? (
+            <label className="stats-year-control">
+              <span>Year</span>
+              <select
+                aria-label="Year in review"
+                onChange={(event) =>
+                  setSelectedYear(Number(event.target.value))
+                }
+                value={reviewYear}
+              >
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                    {year === currentYear ? " so far" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : undefined
         }
         id="stats-year"
         kicker="Snapshot"

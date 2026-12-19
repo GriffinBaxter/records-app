@@ -148,6 +148,118 @@ test("merging titles removes the source and closes rank gaps", () => {
   assert.deepEqual(result.data.rankings.completed, [canonical.id, other.id]);
 });
 
+test("merging keeps canonical ranks and inherits the source slot when unranked", () => {
+  const canonical = completedGame("Canonical", { rating: 8 });
+  const source = completedGame("Source", { rating: 9 });
+  const other = completedGame("Other");
+  const ranked = records(
+    [canonical, source, other],
+    [other.id!, canonical.id!, source.id!],
+  );
+
+  const kept = mergeTitleIntoGames(ranked, {
+    sourceTitleName: "Source",
+    canonicalTitleName: "Canonical",
+    rating: 9,
+  });
+
+  assert.ok("data" in kept);
+  assert.deepEqual(kept.data.rankings.completed, [other.id, canonical.id]);
+
+  const unrankedCanonical: Game = {
+    id: id("Canonical"),
+    name: "Canonical",
+    playthroughs: [inProgressRun],
+  };
+  const inherited = mergeTitleIntoGames(
+    records([unrankedCanonical, source, other], [other.id!, source.id!]),
+    {
+      sourceTitleName: "Source",
+      canonicalTitleName: "Canonical",
+      rating: 9,
+    },
+  );
+
+  assert.ok("data" in inherited);
+  assert.deepEqual(inherited.data.rankings.completed, [other.id, canonical.id]);
+});
+
+test("merging preserves backlog ranks and inherits an unranked canonical slot", () => {
+  const other = title("Other", { backlog });
+  const rankedCanonical = title("Canonical", { backlog });
+  const source = title("Source", { backlog });
+  const data = records(
+    [other, rankedCanonical, source],
+    [],
+    [other.id!, rankedCanonical.id!, source.id!],
+  );
+
+  const kept = mergeTitleIntoGames(data, {
+    sourceTitleName: "Source",
+    canonicalTitleName: "Canonical",
+  });
+  assert.ok("data" in kept);
+  assert.deepEqual(kept.data.rankings.backlog, [other.id, rankedCanonical.id]);
+
+  const unrankedCanonical = completedGame("Canonical");
+  const inherited = mergeTitleIntoGames(
+    records(
+      [other, unrankedCanonical, source],
+      [unrankedCanonical.id!],
+      [other.id!, source.id!],
+    ),
+    {
+      sourceTitleName: "Source",
+      canonicalTitleName: "Canonical",
+    },
+  );
+  assert.ok("data" in inherited);
+  assert.deepEqual(inherited.data.rankings.backlog, [
+    other.id,
+    unrankedCanonical.id,
+  ]);
+});
+
+test("actions reject future dates, long names and long notes before applying", () => {
+  const future = validData();
+  const futureRun: Playthrough = {
+    ...completedRun,
+    started: { value: "2020" },
+    completed: { value: "2020/2099" },
+  };
+  const plan = planPlaythroughChange(future, {
+    titleName: "Solo",
+    kind: "add-playthrough",
+    playthrough: futureRun,
+    fieldsToClear: [],
+  });
+  assert.deepEqual(plan, { error: "Completed cannot be in the future." });
+
+  const longName = saveTitleToGames(
+    records([completedGame("Solo")], [id("Solo")]),
+    { titleName: "Solo", name: "x".repeat(201) },
+  );
+  assert.deepEqual(longName, {
+    error: "Game names cannot be longer than 200 characters.",
+  });
+
+  const longNote = saveTitleToGames(
+    records([completedGame("Solo")], [id("Solo")]),
+    {
+      titleName: "Solo",
+      name: "Solo",
+      backlog: { ...backlog, note: "x".repeat(2001) },
+    },
+  );
+  assert.deepEqual(longNote, {
+    error: "Notes cannot be longer than 2000 characters.",
+  });
+});
+
+function validData(): GameData {
+  return records([completedGame("Solo")], [id("Solo")]);
+}
+
 test("a new backlog title is inserted at the requested position", () => {
   const first = title("First", { backlog });
   const second = title("Second", { backlog });

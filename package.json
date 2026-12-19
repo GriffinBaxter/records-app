@@ -4,14 +4,14 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "scripts": {
     "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite --host 127.0.0.1\"",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "node dist-server/server/index.js",
     "test": "tsx --test \"server/**/*.test.ts\" \"src/**/*.test.ts\"",
-    "validate": "ajv validate --spec=draft2020 -s schema/records.schema.json -d fixtures/games-ranked.json && ajv validate --spec=draft2020 -s schema/catalog.schema.json -d fixtures/game-options.json",
+    "validate": "node scripts/validate-fixtures.mjs",
     "hash-password": "node scripts/hash-password.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -21,18 +21,11 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "ajv-cli": "^5.0.0",
     "concurrently": "^10.0.7",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
-  },
-  "overrides": {
-    "ajv-cli": {
-      "fast-json-patch": "^3.1.1",
-      "js-yaml": "^4.1.0"
-    }
   },
   "dependencies": {
     "ajv": "^8.20.0",

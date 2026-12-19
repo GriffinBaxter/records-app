@@ -68,7 +68,6 @@ function NavIcon({ view }: { view: AppView }) {
 function App() {
   const controller = useLibraryController();
   const [view, setView] = useState<AppView>("now");
-  const [showHistory, setShowHistory] = useState(false);
   if (controller.authentication === "signed-out") {
     return (
       <LoginScreen
@@ -114,14 +113,20 @@ function App() {
   const {
     draftRecords,
     options,
+    authConfigured,
     saving,
     saveFailed,
     conflict,
     committing,
     gitStatus,
     commitDiff,
+    commitError,
     showCommitDialog,
     setShowCommitDialog,
+    showHistory,
+    setShowHistory,
+    handleAuthError,
+    reloadOptions,
     error,
     notice,
     query,
@@ -334,14 +339,16 @@ function App() {
                   <option value="dark">Dark</option>
                 </select>
               </label>
-              <button
-                className="button button-quiet"
-                onClick={() => void signOut()}
-                title="Sign out of Records"
-                type="button"
-              >
-                Sign out
-              </button>
+              {authConfigured && (
+                <button
+                  className="button button-quiet"
+                  onClick={() => void signOut()}
+                  title="Sign out of Records"
+                  type="button"
+                >
+                  Sign out
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -395,7 +402,7 @@ function App() {
               Reset JSON
             </button>
           )}
-          {gitStatus?.githubConfigured && (
+          {gitStatus?.gitConfigured && gitStatus?.githubConfigured && (
             <button
               className="button button-quiet"
               disabled={
@@ -594,16 +601,20 @@ function App() {
           options={options}
         />
       )}
-      {dialog?.kind === "merge-review" && (
-        <MergeReviewDialog
-          canonical={draftRecords.titles.find(
+      {dialog?.kind === "merge-review" &&
+        (() => {
+          const canonical = draftRecords.titles.find(
             (game) => game.name === dialog.canonicalTitleName,
-          )!}
-          onCancel={() => setDialog(null)}
-          onConfirm={confirmMerge}
-          source={dialog.source}
-        />
-      )}
+          );
+          return canonical ? (
+            <MergeReviewDialog
+              canonical={canonical}
+              onCancel={() => setDialog(null)}
+              onConfirm={confirmMerge}
+              source={dialog.source}
+            />
+          ) : null;
+        })()}
       {showCommitDialog && (
         <Modal
           className="game-dialog"
@@ -627,6 +638,11 @@ function App() {
             </button>
           </div>
           <pre className="commit-diff">{commitDiff || "No JSON diff."}</pre>
+          {commitError && (
+            <p className="form-error" role="alert">
+              {commitError}
+            </p>
+          )}
           <div className="modal-actions">
             <button
               className="button button-quiet"
@@ -650,6 +666,7 @@ function App() {
       {showCatalogDialog && (
         <CatalogDialog
           onClose={() => setShowCatalogDialog(false)}
+          onReload={reloadOptions}
           onSave={handleSaveOptions}
           options={options}
           records={draftRecords}
@@ -657,6 +674,7 @@ function App() {
       )}
       {showHistory && (
         <HistoryPanel
+          onAuthError={handleAuthError}
           onClose={() => setShowHistory(false)}
           records={draftRecords}
         />

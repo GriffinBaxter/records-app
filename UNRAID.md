@@ -67,8 +67,7 @@ and the repository names with your own.
    disable webhooks.
 
    Install the app for the account that owns your repositories and select the
-   data repository. While the application repository is private, select it too,
-   so the container can fetch application updates.
+   data repository.
 
    Generate and download a private key. Copy the `.pem` file to
    `/mnt/user/appdata/records/secrets/records-app.pem`, keeping it outside both
@@ -101,7 +100,7 @@ not visible.
 Set the basic fields:
 
 - **Name:** `records`
-- **Repository:** `node:24-bookworm`
+- **Repository:** `node:26-bookworm`
 - **Network Type:** `Bridge`
 - **Post Arguments:** `bash -lc 'cd /app && npm ci && npm run build && exec node dist-server/server/index.js'`
 - **Extra Parameters:** `--restart=unless-stopped`
@@ -134,23 +133,24 @@ folder.
 
 Add each of these as a **Variable** entry:
 
-| Key                           | Value                                             | Mask as password? |
-| ----------------------------- | ------------------------------------------------- | ----------------- |
-| `HOST`                        | `0.0.0.0`                                         | No                |
-| `PORT`                        | `3001`                                            | No                |
-| `RECORDS_DATA_DIR`            | `/data`                                           | No                |
-| `RECORDS_APP_UPDATE`          | `1`                                               | No                |
-| `RECORDS_APP_GIT_AUTH`        | `app` while the application repository is private | No                |
-| `RECORDS_USERNAME`            | Your Records username                             | No                |
-| `RECORDS_PASSWORD_HASH`       | The `scrypt$...` hash from step 5                 | **Yes**           |
-| `GITHUB_APP_ID`               | GitHub App ID                                     | No                |
-| `GITHUB_APP_INSTALLATION_ID`  | Installation ID from step 6                       | No                |
-| `GITHUB_APP_PRIVATE_KEY_PATH` | `/run/secrets/records-app.pem`                    | No                |
-| `RECORDS_GIT_AUTHOR_NAME`     | Your Git author name                              | No                |
-| `RECORDS_GIT_AUTHOR_EMAIL`    | Your Git author email                             | No                |
+| Key                           | Value                             | Mask as password? |
+| ----------------------------- | --------------------------------- | ----------------- |
+| `HOST`                        | `0.0.0.0`                         | No                |
+| `PORT`                        | `3001`                            | No                |
+| `RECORDS_DATA_DIR`            | `/data`                           | No                |
+| `RECORDS_APP_UPDATE`          | `1`                               | No                |
+| `RECORDS_USERNAME`            | Your Records username             | No                |
+| `RECORDS_PASSWORD_HASH`       | The `scrypt$...` hash from step 5 | **Yes**           |
+| `GITHUB_APP_ID`               | GitHub App ID                     | No                |
+| `GITHUB_APP_INSTALLATION_ID`  | Installation ID from step 6       | No                |
+| `GITHUB_APP_PRIVATE_KEY_PATH` | `/run/secrets/records-app.pem`    | No                |
+| `RECORDS_GIT_AUTHOR_NAME`     | Your Git author name              | No                |
+| `RECORDS_GIT_AUTHOR_EMAIL`    | Your Git author email             | No                |
 
-`RECORDS_DATA_REPO_ROOT` defaults to the parent of `RECORDS_DATA_DIR`, which is
-`/data`, so it does not need to be set.
+Records detects the Git top level containing `RECORDS_DATA_DIR`. For the
+`/data` layout above it resolves to `/data`. If you keep the JSON files in a
+subfolder such as `/data/Games`, set `RECORDS_DATA_DIR` to that subfolder and
+the repository root still resolves to `/data`.
 
 Click **Create** and wait for the image download, dependency installation and
 initial build to finish. On the Docker tab, switch the container's
@@ -177,21 +177,9 @@ not committed through **Commit data** are discarded when a data update is
 applied. The application checkout is also reset before an update, so keep local
 changes out of `/app`.
 
-The Unraid **Repository** value `node:24-bookworm` selects the Node 24 image
+The Unraid **Repository** value `node:26-bookworm` selects the Node 26 image
 based on Debian Bookworm. It is separate from the GitHub repository. Leave it
 unchanged for normal Records code updates.
-
-## Making the application repository public
-
-The application repository can stay private while you work on it. To publish it:
-
-1. Make the repository public.
-2. Set `RECORDS_APP_GIT_AUTH` to `none`, or remove the variable. Records then
-   fetches application updates without a token.
-3. Remove the application repository from the GitHub App installation.
-
-Do these in that order. A token sent to a public repository the App can no
-longer see is rejected, and the update check fails instead of falling back.
 
 ## Security
 

@@ -2,6 +2,14 @@
 import { CatalogChoices } from "./CatalogChoices";
 import { Modal } from "./Modal";
 import type { BacklogDetails, Game, OptionsCatalog } from "../shared/types";
+import {
+  cleanNote,
+  NOTE_MAX_LENGTH,
+  TITLE_NAME_MAX_LENGTH,
+  validateNote,
+  validateRating,
+  validateTitleName,
+} from "../shared/validation";
 
 interface TitleDialogProps {
   game: Game;
@@ -48,19 +56,16 @@ export function TitleDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanName = name.trim();
-    const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
+    const cleanNotes = cleanNote(notes);
     const numericRating = rating.trim() === "" ? undefined : Number(rating);
-    if (!cleanName) {
-      setError("Enter a game name.");
+    const nameError = validateTitleName(cleanName);
+    if (nameError) {
+      setError(nameError);
       return;
     }
-    if (
-      numericRating !== undefined &&
-      (!Number.isInteger(numericRating) ||
-        numericRating < 1 ||
-        numericRating > 10)
-    ) {
-      setError("Rating must be a whole number from 1 to 10.");
+    const ratingError = validateRating(numericRating);
+    if (ratingError) {
+      setError(ratingError);
       return;
     }
     if (hasBacklog && platforms.length === 0) {
@@ -70,6 +75,13 @@ export function TitleDialog({
     if (hasBacklog && acquisitions.length === 0) {
       setError("Select at least one acquisition source.");
       return;
+    }
+    if (hasBacklog) {
+      const noteError = validateNote(cleanNotes);
+      if (noteError) {
+        setError(noteError);
+        return;
+      }
     }
     const duplicate = existingNames.find(
       (existingName) =>
@@ -118,6 +130,7 @@ export function TitleDialog({
           <input
             autoFocus
             data-autofocus
+            maxLength={TITLE_NAME_MAX_LENGTH}
             onChange={(event) => {
               setName(event.target.value);
               setDuplicateTitle("");
@@ -158,6 +171,7 @@ export function TitleDialog({
                 Notes <small>Optional</small>
               </span>
               <input
+                maxLength={NOTE_MAX_LENGTH}
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="Add a note"
                 type="text"

@@ -7,6 +7,13 @@ import type {
   Playthrough,
 } from "../shared/types";
 import {
+  dateIssueMessage,
+  validateNote,
+  validatePlaythroughDates,
+  validateRating,
+  validateTitleName,
+} from "../shared/validation";
+import {
   mergeGames,
   rankGameAtPosition,
   rankGameAtStart,
@@ -30,10 +37,57 @@ function hasCompleted(game: Game): boolean {
   );
 }
 
+const DATE_FIELD_LABELS = {
+  started: "Started",
+  completed: "Completed",
+  lastPlayed: "Last played",
+} as const;
+
+function validatePlaythroughInput(playthrough: Playthrough): string | null {
+  const issue = validatePlaythroughDates(playthrough, {
+    today: new Date(),
+  })[0];
+  if (issue) {
+    return dateIssueMessage(issue, DATE_FIELD_LABELS[issue.field]);
+  }
+  return validateNote(playthrough.note);
+}
+
+function validateRatingForPlaythroughs(
+  rating: number | undefined,
+  playthroughs: Playthrough[],
+): string | null {
+  const ratingError = validateRating(rating);
+  if (ratingError) {
+    return ratingError;
+  }
+  if (
+    rating !== undefined &&
+    !playthroughs.some((playthrough) => playthrough.status === "completed")
+  ) {
+    return "Rating requires a completed playthrough.";
+  }
+  return null;
+}
+
+function validateBacklogInput(backlog: BacklogDetails): string | null {
+  if (backlog.platformIds.length === 0) {
+    return "Select at least one platform.";
+  }
+  if (backlog.acquisitionIds.length === 0) {
+    return "Select at least one acquisition source.";
+  }
+  return validateNote(backlog.note);
+}
+
 export function saveTitleToGames(
   records: GameData,
   input: TitleSaveInput,
 ): ActionResult<GameData> {
+  const nameError = validateTitleName(input.name);
+  if (nameError) {
+    return { error: nameError };
+  }
   const duplicate = records.titles.some(
     (game) =>
       game.name.toLowerCase() === input.name.toLowerCase() &&
@@ -45,6 +99,19 @@ export function saveTitleToGames(
   const current = records.titles.find((game) => game.name === input.titleName);
   if (!current) {
     return { error: "That game could not be found in the current draft." };
+  }
+  const ratingError = validateRatingForPlaythroughs(
+    input.rating,
+    current.playthroughs,
+  );
+  if (ratingError) {
+    return { error: ratingError };
+  }
+  if (input.backlog) {
+    const backlogError = validateBacklogInput(input.backlog);
+    if (backlogError) {
+      return { error: backlogError };
+    }
   }
 
   let next: GameData = {
@@ -91,6 +158,22 @@ export function mergeTitleIntoGames(
     return { error: "Both games must still exist to complete their merge." };
   }
 
+  const noteError = validateNote(input.backlogNotes);
+  if (noteError) {
+    return { error: noteError };
+  }
+  const ratingError = validateRatingForPlaythroughs(input.rating, [
+    ...canonical.playthroughs,
+    ...source.playthroughs,
+  ]);
+  if (ratingError) {
+    return { error: ratingError };
+  }
+
+  const completedSourceIndex = records.rankings.completed.indexOf(
+    source.id ?? "",
+  );
+  const backlogSourceIndex = records.rankings.backlog.indexOf(source.id ?? "");
   const merged = mergeGames(
     canonical,
     source,
@@ -107,11 +190,29 @@ export function mergeTitleIntoGames(
       backlog: records.rankings.backlog.filter((id) => id !== source.id),
     },
   };
-  if (merged.id && hasCompleted(merged)) {
-    next = rankGameAtStart(next, merged.id, "completed");
+  if (
+    merged.id &&
+    hasCompleted(merged) &&
+    !next.rankings.completed.includes(merged.id)
+  ) {
+    next = rankGameAtPosition(
+      next,
+      merged.id,
+      "completed",
+      completedSourceIndex >= 0 ? completedSourceIndex : 0,
+    );
   }
-  if (merged.id && merged.backlog) {
-    next = rankGameAtStart(next, merged.id, "backlog");
+  if (
+    merged.id &&
+    merged.backlog &&
+    !next.rankings.backlog.includes(merged.id)
+  ) {
+    next = rankGameAtPosition(
+      next,
+      merged.id,
+      "backlog",
+      backlogSourceIndex >= 0 ? backlogSourceIndex : 0,
+    );
   }
   return { data: next };
 }
@@ -127,7 +228,15 @@ export function saveBacklogToGames(
   records: GameData,
   input: BacklogSaveInput,
 ): ActionResult<GameData> {
+  const backlogError = validateBacklogInput(input.backlog);
+  if (backlogError) {
+    return { error: backlogError };
+  }
   if (!input.titleName) {
+    const nameError = validateTitleName(input.name);
+    if (nameError) {
+      return { error: nameError };
+    }
     if (
       records.titles.some(
         (game) => game.name.toLowerCase() === input.name.toLowerCase(),
@@ -191,12 +300,26 @@ export function createGameWithPlaythrough(
   records: GameData,
   input: NewPlaythroughGameInput,
 ): ActionResult<GameData> {
+  const nameError = validateTitleName(input.name);
+  if (nameError) {
+    return { error: nameError };
+  }
   if (
     records.titles.some(
       (game) => game.name.toLowerCase() === input.name.toLowerCase(),
     )
   ) {
     return { error: `A game named “${input.name}” already exists.` };
+  }
+  const playthroughError = validatePlaythroughInput(input.playthrough);
+  if (playthroughError) {
+    return { error: playthroughError };
+  }
+  const ratingError = validateRatingForPlaythroughs(input.rating, [
+    input.playthrough,
+  ]);
+  if (ratingError) {
+    return { error: ratingError };
   }
   const game: Game = {
     id: newId(),
@@ -242,6 +365,10 @@ export function planPlaythroughChange(
   if (!game) {
     return { error: "That game could not be found in the current draft." };
   }
+  const playthroughError = validatePlaythroughInput(input.playthrough);
+  if (playthroughError) {
+    return { error: playthroughError };
+  }
   const playthroughs = [...game.playthroughs];
   let keptIndex: number;
   const nextPlaythrough = input.playthrough;
@@ -278,13 +405,18 @@ export function planPlaythroughChange(
     ...(clearsRating ? ["Overall rating"] : []),
   ];
 
-  const nextGame = updateGamePlaythroughs(
-    game,
-    nextPlaythroughs,
+  const nextRating =
     input.clearRating || clearsRating
       ? undefined
-      : (input.rating ?? game.rating),
+      : (input.rating ?? game.rating);
+  const ratingError = validateRatingForPlaythroughs(
+    nextRating,
+    nextPlaythroughs,
   );
+  if (ratingError) {
+    return { error: ratingError };
+  }
+  const nextGame = updateGamePlaythroughs(game, nextPlaythroughs, nextRating);
   let next: GameData = {
     ...records,
     titles: records.titles.map((entry) =>

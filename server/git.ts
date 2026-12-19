@@ -3,6 +3,7 @@ import { createSign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { HttpError } from "./errors.js";
 import { appRoot, dataDirectory, dataRepoRoot } from "./paths.js";
 
 const execFileAsync = promisify(execFile);
@@ -88,8 +89,20 @@ async function isWorkTree(root: string): Promise<boolean> {
 
 async function requireWorkTree(root: string, label: string): Promise<void> {
   if (!(await isWorkTree(root))) {
-    throw new Error(`${label} is not inside a Git repository.`);
+    throw new HttpError(400, `${label} is not inside a Git repository.`);
   }
+}
+
+function gitFailureMessage(error: unknown, fallback: string): string {
+  if (error !== null && typeof error === "object" && "stderr" in error) {
+    const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim();
+    const lines = stderr.split(/\r?\n/).filter(Boolean);
+    const detail = lines.at(-1);
+    if (detail) {
+      return `${fallback} ${detail}`;
+    }
+  }
+  return fallback;
 }
 
 function splitLines(value: string): string[] {
@@ -183,8 +196,10 @@ async function githubAppInstallationToken(): Promise<string> {
   const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
   const privateKeyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH;
   if (!appId || !installationId || !privateKeyPath) {
-    throw new Error(
+    throw new HttpError(
+      503,
       "GitHub App configuration is incomplete. Set GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID, and GITHUB_APP_PRIVATE_KEY_PATH.",
+      "github-not-configured",
     );
   }
 
@@ -194,7 +209,16 @@ async function githubAppInstallationToken(): Promise<string> {
     JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: appId }),
   );
   const unsigned = `${header}.${payload}`;
-  const privateKey = await readFile(resolve(privateKeyPath), "utf8");
+  let privateKey: string;
+  try {
+    privateKey = await readFile(resolve(privateKeyPath), "utf8");
+  } catch {
+    throw new HttpError(
+      503,
+      "GitHub App private key could not be read.",
+      "github-private-key-unreadable",
+    );
+  }
   const sign = createSign("RSA-SHA256");
   sign.update(unsigned);
   const signature = await base64Url(sign.sign(privateKey));
@@ -213,13 +237,19 @@ async function githubAppInstallationToken(): Promise<string> {
     },
   );
   if (!response.ok) {
-    throw new Error(
+    throw new HttpError(
+      502,
       `GitHub App token request failed: ${response.status} ${response.statusText}`,
+      "github-token-failed",
     );
   }
   const result = (await response.json()) as { token?: string };
   if (!result.token) {
-    throw new Error("GitHub App token response did not include a token.");
+    throw new HttpError(
+      502,
+      "GitHub App token response did not include a token.",
+      "github-token-failed",
+    );
   }
   return result.token;
 }
@@ -234,12 +264,20 @@ async function gitWithGithubToken(
   args: string[],
 ): Promise<string> {
   const token = await githubAppInstallationToken();
-  return gitAt(
-    root,
-    "-c",
-    `http.extraheader=${createGithubTokenHttpAuthHeader(token)}`,
-    ...args,
-  );
+  try {
+    return await gitAt(
+      root,
+      "-c",
+      `http.extraheader=${createGithubTokenHttpAuthHeader(token)}`,
+      ...args,
+    );
+  } catch (error) {
+    throw new HttpError(
+      502,
+      gitFailureMessage(error, "The Git command failed."),
+      "git-command-failed",
+    );
+  }
 }
 
 async function fetchOrigin(root: string, useToken: boolean): Promise<void> {
@@ -299,8 +337,7 @@ export async function applyAppUpdate(): Promise<{
   if (!(await isWorkTree(appRoot))) {
     return { updated: false, previousHead: null, changedFiles: [] };
   }
-  const useToken = process.env.RECORDS_APP_GIT_AUTH === "app";
-  await fetchOrigin(appRoot, useToken);
+  await fetchOrigin(appRoot, false);
   const originHead = await tryGitAt(
     appRoot,
     "rev-parse",
@@ -327,7 +364,7 @@ export async function applyAppUpdate(): Promise<{
     await gitAt(appRoot, "diff", "--name-only", "HEAD", "origin/main"),
   );
   await gitAt(appRoot, "restore", "--source=HEAD", "--worktree", "--", ".");
-  await pullOrigin(appRoot, useToken);
+  await pullOrigin(appRoot, false);
   return { updated: true, previousHead: head, changedFiles };
 }
 
@@ -369,27 +406,38 @@ export async function commitAndPushJson(): Promise<{
   message: string;
 }> {
   if (!isGitHubAppConfigured()) {
-    throw new Error("GitHub App integration is not configured.");
+    throw new HttpError(
+      503,
+      "GitHub App integration is not configured.",
+      "github-not-configured",
+    );
   }
   await requireWorkTree(dataRepoRoot, "The data directory");
   await fetchOrigin(dataRepoRoot, true);
   const status = await getGitStatus();
   if (status.ahead) {
-    throw new Error("Local Git state is ahead of origin/main.");
+    throw new HttpError(
+      409,
+      "Local Git state is ahead of origin/main.",
+      "git-ahead",
+    );
   }
   if (status.updateAvailable) {
-    throw new Error(
+    throw new HttpError(
+      409,
       "origin/main has advanced. Wait for the next automatic update, then try again.",
+      "git-behind",
     );
   }
   if (!status.dirtyJson) {
-    throw new Error("There are no JSON changes to commit.");
+    throw new HttpError(400, "There are no JSON changes to commit.");
   }
   const unexpected = status.dirtyFiles.filter(
     (file) => file !== gamesRelative && file !== optionsRelative,
   );
   if (unexpected.length > 0) {
-    throw new Error(
+    throw new HttpError(
+      409,
       `Unexpected working-tree changes: ${unexpected.join(", ")}`,
     );
   }

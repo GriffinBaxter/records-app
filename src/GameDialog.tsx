@@ -1,5 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { isValidDateValue } from "../shared/dates";
+import {
+  cleanNote,
+  dateIssueMessage,
+  NOTE_MAX_LENGTH,
+  TITLE_NAME_MAX_LENGTH,
+  validateNote,
+  validatePlaythroughDates,
+  validateRating,
+  validateTitleName,
+} from "../shared/validation";
 import { CatalogChoices } from "./CatalogChoices";
 import { Modal } from "./Modal";
 import type {
@@ -11,6 +21,11 @@ import type {
 } from "../shared/types";
 
 const DATE_PLACEHOLDER = "2025, 2025-05-12, or 2025/2026";
+const DATE_LABELS = {
+  started: "Started",
+  completed: "Completed",
+  lastPlayed: "Last played",
+} as const;
 
 interface DateEntryFieldProps {
   label: string;
@@ -203,15 +218,18 @@ export function GameDialog({
     const cleanStarted = started.trim();
     const cleanCompleted = completed.trim();
     const cleanLastPlayed = lastPlayed.trim();
-    const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
+    const cleanNotes = cleanNote(notes);
     const numericRating = rating.trim() === "" ? undefined : Number(rating);
     const numericPosition = Number(position);
     const playthroughStatus: GameStatus =
       status === "backlog" ? "in_progress" : status;
 
-    if (mode === "new-title" && !cleanName) {
-      setError("Enter a game name.");
-      return;
+    if (mode === "new-title") {
+      const nameError = validateTitleName(cleanName);
+      if (nameError) {
+        setError(nameError);
+        return;
+      }
     }
     if (
       mode === "new-title" &&
@@ -241,6 +259,11 @@ export function GameDialog({
       setError("Select at least one acquisition source.");
       return;
     }
+    const noteError = validateNote(cleanNotes);
+    if (noteError) {
+      setError(noteError);
+      return;
+    }
     if (isBacklog) {
       onSave({
         kind: "backlog",
@@ -254,40 +277,11 @@ export function GameDialog({
       });
       return;
     }
-    if (cleanStarted && !isValidDateValue(cleanStarted)) {
-      setError(
-        "Started must be a year, a full date, or a slash-separated range.",
-      );
-      return;
-    }
-    if (
-      playthroughStatus === "completed" &&
-      cleanCompleted &&
-      !isValidDateValue(cleanCompleted)
-    ) {
-      setError(
-        "Completed must be a year, a full date, or a slash-separated range.",
-      );
-      return;
-    }
-    if (
-      playthroughStatus === "abandoned" &&
-      cleanLastPlayed &&
-      !isValidDateValue(cleanLastPlayed)
-    ) {
-      setError(
-        "Last played must be a year, a full date, or a slash-separated range.",
-      );
-      return;
-    }
-    if (
-      playthroughStatus === "completed" &&
-      numericRating !== undefined &&
-      (!Number.isInteger(numericRating) ||
-        numericRating < 1 ||
-        numericRating > 10)
-    ) {
-      setError("Rating must be a whole number from 1 to 10.");
+    const ratingError = validateRating(
+      playthroughStatus === "completed" ? numericRating : undefined,
+    );
+    if (ratingError) {
+      setError(ratingError);
       return;
     }
 
@@ -321,6 +315,14 @@ export function GameDialog({
         : {}),
       ...(cleanNotes ? { note: cleanNotes } : {}),
     };
+
+    const dateIssue = validatePlaythroughDates(nextPlaythrough, {
+      today: new Date(),
+    })[0];
+    if (dateIssue) {
+      setError(dateIssueMessage(dateIssue, DATE_LABELS[dateIssue.field]));
+      return;
+    }
 
     const fieldsToClear = [
       ...(playthroughStatus !== "completed" && completed.trim()
@@ -393,6 +395,7 @@ export function GameDialog({
             <input
               autoFocus
               data-autofocus
+              maxLength={TITLE_NAME_MAX_LENGTH}
               onChange={(event) => setName(event.target.value)}
               placeholder="Enter a title"
               required
@@ -502,6 +505,7 @@ export function GameDialog({
             Notes <small>Optional</small>
           </span>
           <input
+            maxLength={NOTE_MAX_LENGTH}
             onChange={(event) => setNotes(event.target.value)}
             placeholder="Add a note"
             type="text"

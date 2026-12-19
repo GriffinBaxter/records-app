@@ -26,6 +26,12 @@ import type {
 import type { DialogState } from "./library-types";
 import type { LibraryFacet } from "./library-bands";
 import {
+  cleanNote,
+  validateNote,
+  validateRating,
+  validateTitleName,
+} from "../shared/validation";
+import {
   defaultPlaythrough,
   backlogGames,
   completedGames,
@@ -81,6 +87,7 @@ export function useLibraryController() {
   const [loading, setLoading] = useState(true);
   const [authentication, setAuthentication] =
     useState<AuthenticationState>("checking");
+  const [authConfigured, setAuthConfigured] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [loginPending, setLoginPending] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -90,7 +97,9 @@ export function useLibraryController() {
   const [committing, setCommitting] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [commitDiff, setCommitDiff] = useState("");
+  const [commitError, setCommitError] = useState("");
   const [showCommitDialog, setShowCommitDialog] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
@@ -115,10 +124,17 @@ export function useLibraryController() {
   const saveRequestId = useRef(0);
   const failedSavePayload = useRef<GameData | null>(null);
   const recordsRevision = useRef("");
+  const optionsRevision = useRef("");
   const conflictResponse = useRef<RecordsResponse | null>(null);
   const historyRef = useRef<GameData[]>([]);
   const undoRef = useRef<() => void>(() => {});
   const authenticationRef = useRef<AuthenticationState>("checking");
+  const refreshDeferredRef = useRef(false);
+  const modalOpen = Boolean(
+    dialog || showCatalogDialog || showCommitDialog || showHistory,
+  );
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
 
   function applyAuthentication(state: AuthenticationState) {
     authenticationRef.current = state;
@@ -191,6 +207,7 @@ export function useLibraryController() {
         if (!active) {
           return;
         }
+        setAuthConfigured(session.configured);
         if (!session.authenticated) {
           applyAuthentication("signed-out");
           setLoading(false);
@@ -202,6 +219,7 @@ export function useLibraryController() {
           return;
         }
         recordsRevision.current = response.revision;
+        optionsRevision.current = response.optionsRevision;
         setRecords(response.records);
         setDraftRecords(response.records);
         setOptions(response.options);
@@ -234,6 +252,7 @@ export function useLibraryController() {
     try {
       const response = await loadRecordsWithRetry();
       recordsRevision.current = response.revision;
+      optionsRevision.current = response.optionsRevision;
       setRecords(response.records);
       setDraftRecords(response.records);
       setOptions(response.options);
@@ -254,7 +273,8 @@ export function useLibraryController() {
     setLoginPending(true);
     setLoginError("");
     try {
-      await requestSignIn(username, password);
+      const session = await requestSignIn(username, password);
+      setAuthConfigured(session.configured);
       applyAuthentication("signed-in");
       if (!recordsRef.current) {
         await retryLoad();
@@ -299,6 +319,7 @@ export function useLibraryController() {
     try {
       const response = await loadRecords();
       recordsRevision.current = response.revision;
+      optionsRevision.current = response.optionsRevision;
       setRecords(response.records);
       setDraftRecords(response.records);
       setOptions(response.options);
@@ -331,6 +352,29 @@ export function useLibraryController() {
       document.removeEventListener("visibilitychange", refreshAll);
     };
   }, []);
+
+  useEffect(() => {
+    if (modalOpen || !refreshDeferredRef.current) {
+      return;
+    }
+    refreshDeferredRef.current = false;
+    if (authenticationRef.current === "signed-in" && recordsRef.current) {
+      void refreshRecordsFromDisk();
+    }
+  }, [modalOpen]);
+
+  useEffect(() => {
+    if (
+      dialog?.kind === "merge-review" &&
+      draftRecords &&
+      !draftRecords.titles.some(
+        (game) => game.name === dialog.canonicalTitleName,
+      )
+    ) {
+      setDialog(null);
+      setError("The title for this merge changed before it could be reviewed.");
+    }
+  }, [dialog, draftRecords]);
 
   const hasUnsavedChanges = useMemo(
     () =>
@@ -471,8 +515,9 @@ export function useLibraryController() {
       return false;
     }
     const cleanName = nextName.trim();
-    if (!cleanName) {
-      setError("Enter a game name.");
+    const nameError = validateTitleName(cleanName);
+    if (nameError) {
+      setError(nameError);
       return false;
     }
     if (cleanName === titleName) {
@@ -513,11 +558,13 @@ export function useLibraryController() {
     const canRate = game.playthroughs.some(
       (playthrough) => playthrough.status === "completed",
     );
-    if (
-      rating !== undefined &&
-      (!canRate || !Number.isInteger(rating) || rating < 1 || rating > 10)
-    ) {
-      setError("Rating must be a whole number from 1 to 10.");
+    const ratingError = validateRating(rating);
+    if (ratingError) {
+      setError(ratingError);
+      return false;
+    }
+    if (rating !== undefined && !canRate) {
+      setError("Rating requires a completed playthrough.");
       return false;
     }
     const titles = draftRecords.titles.map((entry) => {
@@ -545,7 +592,12 @@ export function useLibraryController() {
     if (!game?.backlog) {
       return false;
     }
-    const cleanNotes = notes.replace(/[\r\n]+/g, " ").trim();
+    const cleanNotes = cleanNote(notes);
+    const noteError = validateNote(cleanNotes);
+    if (noteError) {
+      setError(noteError);
+      return false;
+    }
     const titles = draftRecords.titles.map((entry) => {
       if (entry.name !== titleName || !entry.backlog) {
         return entry;
@@ -847,6 +899,7 @@ export function useLibraryController() {
     try {
       const latest = conflictResponse.current ?? (await loadRecords());
       recordsRevision.current = latest.revision;
+      optionsRevision.current = latest.optionsRevision;
       conflictResponse.current = null;
       failedSavePayload.current = null;
       historyRef.current = [];
@@ -917,6 +970,10 @@ export function useLibraryController() {
   }
 
   async function refreshRecordsFromDisk() {
+    if (modalOpenRef.current) {
+      refreshDeferredRef.current = true;
+      return;
+    }
     const draft = draftRecordsRef.current;
     const saved = recordsRef.current;
     if (!draft || !saved || !sameJsonValue(draft, saved)) {
@@ -946,6 +1003,7 @@ export function useLibraryController() {
         return;
       }
       recordsRevision.current = response.revision;
+      optionsRevision.current = response.optionsRevision;
       if (recordsChanged) {
         historyRef.current = [];
         setCanUndo(false);
@@ -962,6 +1020,7 @@ export function useLibraryController() {
 
   async function openCommitDialog() {
     setError("");
+    setCommitError("");
     try {
       const [status, result] = await Promise.all([
         loadGitStatus(),
@@ -984,17 +1043,18 @@ export function useLibraryController() {
   async function handleCommitJson() {
     setCommitting(true);
     setError("");
+    setCommitError("");
     try {
       const result = await commitJson();
       setShowCommitDialog(false);
       setCommitDiff("");
       await refreshGitStatus();
       setNotice(`Committed and pushed ${result.sha.slice(0, 7)}.`);
-    } catch (commitError) {
-      if (!requireSignIn(commitError)) {
-        setError(
-          commitError instanceof Error
-            ? commitError.message
+    } catch (error) {
+      if (!requireSignIn(error)) {
+        setCommitError(
+          error instanceof Error
+            ? error.message
             : "The JSON commit could not be created.",
         );
       }
@@ -1017,6 +1077,7 @@ export function useLibraryController() {
     try {
       const response = await resetJsonToLocalMain();
       recordsRevision.current = response.revision;
+      optionsRevision.current = response.optionsRevision;
       failedSavePayload.current = null;
       conflictResponse.current = null;
       historyRef.current = [];
@@ -1043,7 +1104,8 @@ export function useLibraryController() {
 
   async function handleSaveOptions(nextOptions: OptionsCatalog) {
     try {
-      const response = await saveOptions(nextOptions);
+      const response = await saveOptions(nextOptions, optionsRevision.current);
+      optionsRevision.current = response.optionsRevision;
       setOptions(response.options);
       setNotice("Saved the catalog.");
       await refreshGitStatus();
@@ -1051,6 +1113,22 @@ export function useLibraryController() {
       requireSignIn(saveError);
       throw saveError;
     }
+  }
+
+  async function reloadOptions(): Promise<OptionsCatalog> {
+    try {
+      const response = await loadRecords();
+      optionsRevision.current = response.optionsRevision;
+      setOptions(response.options);
+      return response.options;
+    } catch (loadError) {
+      requireSignIn(loadError);
+      throw loadError;
+    }
+  }
+
+  function handleAuthError(error: unknown): boolean {
+    return requireSignIn(error);
   }
 
   function openEditTitle(game: Game) {
@@ -1099,6 +1177,7 @@ export function useLibraryController() {
     options,
     loading,
     authentication,
+    authConfigured,
     loginError,
     loginPending,
     signIn: handleSignIn,
@@ -1110,8 +1189,13 @@ export function useLibraryController() {
     committing,
     gitStatus,
     commitDiff,
+    commitError,
     showCommitDialog,
     setShowCommitDialog,
+    showHistory,
+    setShowHistory,
+    handleAuthError,
+    reloadOptions,
     error,
     notice,
     setNotice,

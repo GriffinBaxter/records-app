@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { GameData, OptionsCatalog } from "../shared/types.js";
+import { HttpError } from "./errors.js";
 import { dataDirectory } from "./paths.js";
 import { validateOptionsCatalog } from "./validation.js";
 
@@ -32,7 +33,19 @@ async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8")) as unknown;
 }
 
-export function serializeJson(value: unknown, depth = 0): string {
+function isExpandedRankingArray(path: readonly string[]): boolean {
+  return (
+    path.length === 2 &&
+    path[0] === "rankings" &&
+    (path[1] === "completed" || path[1] === "backlog")
+  );
+}
+
+function serializeJsonValue(
+  value: unknown,
+  depth: number,
+  path: readonly string[],
+): string {
   if (value === null || typeof value !== "object") {
     const serialized = JSON.stringify(value);
     if (serialized === undefined) {
@@ -47,7 +60,17 @@ export function serializeJson(value: unknown, depth = 0): string {
       return "[]";
     }
     if (value.every((item) => item === null || typeof item !== "object")) {
-      return `[${value.map((item) => serializeJson(item, depth + 1)).join(", ")}]`;
+      if (isExpandedRankingArray(path)) {
+        return `[\n${value
+          .map(
+            (item) =>
+              `${"  ".repeat(depth + 1)}${serializeJsonValue(item, depth + 1, path)}`,
+          )
+          .join(",\n")}\n${indentation}]`;
+      }
+      return `[${value
+        .map((item) => serializeJsonValue(item, depth + 1, path))
+        .join(", ")}]`;
     }
     const serializedItems = value.map((item) => {
       if (
@@ -64,11 +87,11 @@ export function serializeJson(value: unknown, depth = 0): string {
           : `{ ${entries
               .map(
                 ([key, property]) =>
-                  `${JSON.stringify(key)}: ${serializeJson(property, depth + 1)}`,
+                  `${JSON.stringify(key)}: ${serializeJsonValue(property, depth + 1, path)}`,
               )
               .join(", ")} }`;
       }
-      return serializeJson(item, depth + 1);
+      return serializeJsonValue(item, depth + 1, path);
     });
     return `[\n${value
       .map((_, index) => `${"  ".repeat(depth + 1)}${serializedItems[index]}`)
@@ -82,9 +105,13 @@ export function serializeJson(value: unknown, depth = 0): string {
   return `{\n${entries
     .map(
       ([key, item]) =>
-        `${"  ".repeat(depth + 1)}${JSON.stringify(key)}: ${serializeJson(item, depth + 1)}`,
+        `${"  ".repeat(depth + 1)}${JSON.stringify(key)}: ${serializeJsonValue(item, depth + 1, [...path, key])}`,
     )
     .join(",\n")}\n${indentation}}`;
+}
+
+export function serializeJson(value: unknown): string {
+  return serializeJsonValue(value, 0, []);
 }
 
 export interface GamesFile {
@@ -124,8 +151,10 @@ export async function readOptions(): Promise<OptionsCatalog> {
   const value = await readJson(optionsPath);
   const errors = validateOptionsCatalog(value);
   if (errors.length > 0) {
-    throw new Error(
+    throw new HttpError(
+      500,
       `game-options.json contains an invalid options catalog: ${errors.join(" ")}`,
+      "invalid-data",
     );
   }
   return value as OptionsCatalog;

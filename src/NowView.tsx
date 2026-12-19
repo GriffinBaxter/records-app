@@ -74,6 +74,7 @@ export function NowView({
       )[0];
       return {
         game,
+        latest,
         completed: latest?.completed,
         rank: completedRanks.get(game.name),
       };
@@ -243,7 +244,7 @@ export function NowView({
           </div>
           {recentlyFinished.length > 0 ? (
             <div className="nx-list">
-              {recentlyFinished.map(({ game, completed, rank }) => (
+              {recentlyFinished.map(({ game, latest, completed, rank }) => (
                 <div className="nx-row" key={game.name}>
                   <span aria-hidden="true" className="nx-rank-static">
                     <span className="nx-status-dot is-completed" />
@@ -255,15 +256,13 @@ export function NowView({
                   >
                     <span className="nx-row-title">{game.name}</span>
                     <span className="nx-row-meta">
-                      {game.playthroughs
-                        .filter((run) => run.status === "completed")
-                        .at(-1)
-                        ?.platformIds.map(
+                      {latest?.platformIds
+                        .map(
                           (key) =>
                             options.platforms.find((entry) => entry.id === key)
                               ?.label ?? "Unknown platform",
                         )
-                        .join(", ") ?? "Completed"}
+                        .join(", ") || "Completed"}
                       {rank !== undefined ? ` · Rank ${rank}` : ""}
                       {completed ? ` · Finished ${dateLabel(completed)}` : ""}
                     </span>
