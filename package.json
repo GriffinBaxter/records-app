@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "node dist-server/server/index.js",
     "test": "tsx --test \"server/**/*.test.ts\" \"src/**/*.test.ts\"",
-    "validate": "node scripts/validate-fixtures.mjs",
+    "validate": "node scripts/validate-json.mjs",
     "hash-password": "node scripts/hash-password.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

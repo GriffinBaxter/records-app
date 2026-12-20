@@ -153,9 +153,9 @@ automatic updates and maintenance.
 
 GitHub Actions runs all four on pushes and pull requests.
 
-To validate a data file outside the fixture, point `ajv` at it directly:
+To validate data files outside the fixtures, pass schema and data paths:
 
 ```bash
-npx ajv validate --spec=draft2020 -s schema/records.schema.json -d path/to/games-ranked.json
-npx ajv validate --spec=draft2020 -s schema/catalog.schema.json -d path/to/game-options.json
+node scripts/validate-json.mjs schema/records.schema.json path/to/games-ranked.json
+node scripts/validate-json.mjs schema/catalog.schema.json path/to/game-options.json
 ```
