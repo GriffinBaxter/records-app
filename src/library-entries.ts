@@ -1,6 +1,6 @@
 ﻿import type { Game, GameData, GameStatus, Playthrough } from "../shared/types";
 import { dateOrder } from "./library-utils";
-import type { LibraryFacet } from "./library-bands";
+import type { LibraryFacet, LibraryStatus } from "./library-bands";
 
 export interface LibraryFilters {
   query: string;
@@ -9,7 +9,13 @@ export interface LibraryFilters {
 }
 
 export type LibrarySort =
-  "rank" | "recent" | "finished" | "rating" | "title-asc" | "title-desc";
+  | "started"
+  | "lastPlayed"
+  | "finished"
+  | "rating"
+  | "rank"
+  | "title-asc"
+  | "title-desc";
 
 export interface LibrarySortOption {
   value: LibrarySort;
@@ -22,35 +28,47 @@ const TITLE_SORTS: LibrarySortOption[] = [
 ];
 
 export function defaultSortFor(facet: LibraryFacet): LibrarySort {
-  return facet === "backlog" || facet === "completed" ? "rank" : "recent";
+  if (facet === "backlog" || facet === "completed") {
+    return "rank";
+  }
+  if (facet === "in_progress") {
+    return "started";
+  }
+  if (facet === "abandoned") {
+    return "lastPlayed";
+  }
+  return "title-asc";
 }
 
 export function sortOptionsFor(facet: LibraryFacet): LibrarySortOption[] {
   if (facet === "backlog") {
-    return [
-      { value: "rank", label: "Rank" },
-      { value: "recent", label: "Recently played" },
-      ...TITLE_SORTS,
-    ];
+    return [{ value: "rank", label: "Rank" }, ...TITLE_SORTS];
   }
   if (facet === "completed") {
     return [
       { value: "rank", label: "Rank" },
       { value: "finished", label: "Recently finished" },
-      { value: "recent", label: "Recently played" },
       { value: "rating", label: "Highest rated" },
       ...TITLE_SORTS,
     ];
   }
   if (facet === "all") {
-    return [
-      { value: "recent", label: "Recently played" },
-      { value: "finished", label: "Recently finished" },
-      { value: "rating", label: "Highest rated" },
-      ...TITLE_SORTS,
-    ];
+    return [];
   }
-  return [{ value: "recent", label: "Recently played" }, ...TITLE_SORTS];
+  if (facet === "in_progress") {
+    return [{ value: "started", label: "Recently started" }, ...TITLE_SORTS];
+  }
+  if (facet === "abandoned") {
+    return [{ value: "lastPlayed", label: "Last played" }, ...TITLE_SORTS];
+  }
+  return TITLE_SORTS;
+}
+
+export function sortAvailableFor(
+  facet: LibraryFacet,
+  sort: LibrarySort,
+): boolean {
+  return sortOptionsFor(facet).some((option) => option.value === sort);
 }
 
 export interface LibraryRun {
@@ -61,7 +79,8 @@ export interface LibraryRun {
 
 export interface LibraryEntry {
   game: Game;
-  status?: GameStatus | "backlog";
+  status?: LibraryStatus;
+  statuses: LibraryStatus[];
   rank?: number;
   rankSection?: "backlog" | "completed";
   backlogRank?: number;
@@ -127,6 +146,7 @@ export function buildLibraryEntries(
     if (query && !game.name.toLowerCase().includes(query)) {
       continue;
     }
+    const statuses = statusesForGame(game);
     const runs = sortedRuns(game);
     const matchingRuns = runs.filter(
       (run) =>
@@ -155,6 +175,7 @@ export function buildLibraryEntries(
       entries.push({
         game,
         status: "backlog",
+        statuses,
         rank: backlogRanks.get(game.name),
         rankSection: "backlog",
         backlogRank: backlogRanks.get(game.name),
@@ -186,6 +207,7 @@ export function buildLibraryEntries(
       entries.push({
         game,
         status,
+        statuses,
         rank: backlogRank ?? completedRank,
         rankSection:
           backlogRank !== undefined
@@ -212,6 +234,7 @@ export function buildLibraryEntries(
     entries.push({
       game,
       status: facet,
+      statuses,
       rank: facet === "completed" ? completedRank : undefined,
       rankSection: facet === "completed" ? "completed" : undefined,
       backlogRank,
@@ -252,13 +275,25 @@ export function buildLibraryEntries(
         byTitle(left, right)
       );
     }
-    const kind = sort === "finished" ? "finished" : "recent";
-    return (
-      compareDesc(
-        entryDate(left, facet, kind),
-        entryDate(right, facet, kind),
-      ) || byTitle(left, right)
-    );
+    if (sort === "started") {
+      return (
+        compareDesc(entryStartedDate(left), entryStartedDate(right)) ||
+        byTitle(left, right)
+      );
+    }
+    if (sort === "lastPlayed") {
+      return (
+        compareDesc(entryLastPlayedDate(left), entryLastPlayedDate(right)) ||
+        byTitle(left, right)
+      );
+    }
+    if (sort === "finished") {
+      return (
+        compareDesc(entryFinishedDate(left), entryFinishedDate(right)) ||
+        byTitle(left, right)
+      );
+    }
+    return byTitle(left, right);
   });
 
   return entries;
@@ -272,42 +307,61 @@ function compareDesc(left: number, right: number): number {
   if (left === right) {
     return 0;
   }
-  return left > right ? -1 : 1;
+  if (left === -Infinity) {
+    return 1;
+  }
+  if (right === -Infinity) {
+    return -1;
+  }
+  return right - left;
 }
 
-function entryDate(
-  entry: LibraryEntry,
-  facet: LibraryFacet,
-  kind: "recent" | "finished",
-): number {
-  if (facet === "all") {
-    return Math.max(
-      -Infinity,
-      ...entry.playthroughs.map((run) => runDate(run.playthrough, kind)),
-    );
+export function statusesForGame(game: Game): LibraryStatus[] {
+  const statuses: LibraryStatus[] = [];
+  if (game.playthroughs.some((run) => run.status === "in_progress")) {
+    statuses.push("in_progress");
   }
-  const playthrough = entry.primaryPlaythrough?.playthrough;
-  return playthrough ? runDate(playthrough, kind) : -Infinity;
+  if (game.backlog) {
+    statuses.push("backlog");
+  }
+  if (game.playthroughs.some((run) => run.status === "completed")) {
+    statuses.push("completed");
+  }
+  if (game.playthroughs.some((run) => run.status === "abandoned")) {
+    statuses.push("abandoned");
+  }
+  return statuses;
 }
 
-function runDate(
-  playthrough: Playthrough,
-  kind: "recent" | "finished",
-): number {
-  if (kind === "finished") {
-    return playthrough.status === "completed"
-      ? (dateOrder(playthrough.completed, "end") ?? -Infinity)
-      : -Infinity;
-  }
-  return Math.max(
-    playthrough.status === "abandoned"
-      ? (dateOrder(playthrough.lastPlayed, "end") ?? -Infinity)
-      : -Infinity,
-    playthrough.status === "completed"
-      ? (dateOrder(playthrough.completed, "end") ?? -Infinity)
-      : -Infinity,
-    dateOrder(playthrough.started, "end") ?? -Infinity,
-  );
+function entryStartedDate(entry: LibraryEntry): number {
+  const started = entry.playthroughs
+    .filter((run) => run.playthrough.status === "in_progress")
+    .map((run) => dateOrder(run.playthrough.started, "end") ?? -Infinity);
+  return started.length > 0 ? Math.max(...started) : -Infinity;
+}
+
+function entryFinishedDate(entry: LibraryEntry): number {
+  const finished = entry.playthroughs
+    .filter((run) => run.playthrough.status === "completed")
+    .map((run) => {
+      if (run.playthrough.status !== "completed") {
+        return -Infinity;
+      }
+      return dateOrder(run.playthrough.completed, "end") ?? -Infinity;
+    });
+  return finished.length > 0 ? Math.max(...finished) : -Infinity;
+}
+
+function entryLastPlayedDate(entry: LibraryEntry): number {
+  const played = entry.playthroughs
+    .filter((run) => run.playthrough.status === "abandoned")
+    .map((run) => {
+      if (run.playthrough.status !== "abandoned") {
+        return -Infinity;
+      }
+      return dateOrder(run.playthrough.lastPlayed, "end") ?? -Infinity;
+    });
+  return played.length > 0 ? Math.max(...played) : -Infinity;
 }
 
 function rankMap(

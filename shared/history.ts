@@ -255,6 +255,55 @@ function rankMove(
   return { name: after.name, completed, backlog };
 }
 
+function reorderedRankIds(
+  previousIds: string[],
+  nextIds: string[],
+): Set<string> {
+  const nextSet = new Set(nextIds);
+  const previousSet = new Set(previousIds);
+  const beforeCommon = previousIds.filter((id) => nextSet.has(id));
+  const afterCommon = nextIds.filter((id) => previousSet.has(id));
+  const beforePositions = new Map(beforeCommon.map((id, index) => [id, index]));
+  const deltas = new Map<string, number>();
+  afterCommon.forEach((id, index) => {
+    const beforeIndex = beforePositions.get(id);
+    if (beforeIndex !== undefined) {
+      deltas.set(id, index - beforeIndex);
+    }
+  });
+
+  const passive = new Set<string>();
+  for (const [id, delta] of deltas) {
+    const beforeIndex = beforePositions.get(id);
+    if (beforeIndex === undefined || Math.abs(delta) <= 1) {
+      continue;
+    }
+    const start = delta > 0 ? beforeIndex + 1 : beforeIndex + delta;
+    const end = delta > 0 ? beforeIndex + delta : beforeIndex - 1;
+    for (let index = start; index <= end; index += 1) {
+      const crossedId = beforeCommon[index];
+      if (crossedId && Math.abs(deltas.get(crossedId) ?? 0) === 1) {
+        passive.add(crossedId);
+      }
+    }
+  }
+
+  const reordered = new Set<string>();
+  for (const [id, delta] of deltas) {
+    if (delta !== 0 && !passive.has(id)) {
+      reordered.add(id);
+    }
+  }
+  return reordered;
+}
+
+function rankMembershipChanged(
+  before: number | null,
+  after: number | null,
+): boolean {
+  return (before === null) !== (after === null);
+}
+
 const KIND_ORDER: Record<HistoryChangeKind, number> = {
   added: 0,
   removed: 1,
@@ -302,13 +351,32 @@ export function diffGameData(
   const nextCompleted = rankMap(next.rankings, "completed");
   const previousBacklog = rankMap(previous.rankings, "backlog");
   const nextBacklog = rankMap(next.rankings, "backlog");
+  const reorderedCompleted = reorderedRankIds(
+    previous.rankings.completed,
+    next.rankings.completed,
+  );
+  const reorderedBacklog = reorderedRankIds(
+    previous.rankings.backlog,
+    next.rankings.backlog,
+  );
   const titles: HistoryTitleChange[] = [];
   const rankMoves: HistoryRankMove[] = [];
 
   for (const [key, game] of nextGames) {
     const before = previousGames.get(key);
     if (!before) {
-      titles.push({ name: game.name, kind: "added", changes: [] });
+      const detail = describeGame(
+        game,
+        options,
+        game.id ? nextCompleted.get(game.id) : undefined,
+        game.id ? nextBacklog.get(game.id) : undefined,
+      );
+      titles.push({
+        name: game.name,
+        kind: "added",
+        changes: [],
+        ...(detail ? { detail } : {}),
+      });
       continue;
     }
     const changes = compareGame(before, game, options);
@@ -324,14 +392,34 @@ export function diffGameData(
       previousBacklog,
       nextBacklog,
     );
-    if (move) {
+    if (!move) {
+      continue;
+    }
+    const reordered =
+      game.id !== undefined &&
+      (reorderedCompleted.has(game.id) || reorderedBacklog.has(game.id));
+    const membershipChanged =
+      rankMembershipChanged(move.completed.before, move.completed.after) ||
+      rankMembershipChanged(move.backlog.before, move.backlog.after);
+    if (reordered || membershipChanged) {
       rankMoves.push(move);
     }
   }
 
   for (const [key, game] of previousGames) {
     if (!nextGames.has(key)) {
-      titles.push({ name: game.name, kind: "removed", changes: [] });
+      const detail = describeGame(
+        game,
+        options,
+        game.id ? previousCompleted.get(game.id) : undefined,
+        game.id ? previousBacklog.get(game.id) : undefined,
+      );
+      titles.push({
+        name: game.name,
+        kind: "removed",
+        changes: [],
+        ...(detail ? { detail } : {}),
+      });
     }
   }
 

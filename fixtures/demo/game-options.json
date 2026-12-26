@@ -1,0 +1,13 @@
+{
+  "$schema": "https://records.local/schemas/catalog.schema.json",
+  "platforms": [
+    { "id": "aaaaaaaaaaaaaaaaaaaa", "label": "PC" },
+    { "id": "bbbbbbbbbbbbbbbbbbbb", "label": "Switch" },
+    { "id": "cccccccccccccccccccc", "label": "PS5" }
+  ],
+  "acquisitions": [
+    { "id": "dddddddddddddddddddd", "label": "Steam" },
+    { "id": "eeeeeeeeeeeeeeeeeeee", "label": "eShop" },
+    { "id": "ffffffffffffffffffff", "label": "Physical" }
+  ]
+}

@@ -7,6 +7,7 @@ import {
   defaultSortFor,
   filtersActive,
   sortOptionsFor,
+  statusesForGame,
 } from "./library-entries";
 
 function run(
@@ -83,6 +84,20 @@ const records: GameData = {
   },
 };
 
+test("a game keeps every status it qualifies for, in badge order", () => {
+  const everywhere: Game = {
+    name: "Everywhere",
+    playthroughs: [run("abandoned"), run("completed"), run("in_progress")],
+    backlog: { platformIds: [], acquisitionIds: [] },
+  };
+  assert.deepEqual(statusesForGame(everywhere), [
+    "in_progress",
+    "backlog",
+    "completed",
+    "abandoned",
+  ]);
+});
+
 const noFilters = { query: "", platform: "", acquisition: "" };
 
 test("facet counts count titles rather than runs", () => {
@@ -95,16 +110,17 @@ test("facet counts count titles rather than runs", () => {
   });
 });
 
-test("the all facet defaults to recently played and exposes both ranks", () => {
+test("the all facet lists titles alphabetically by default and exposes both ranks", () => {
   const entries = buildLibraryEntries(records, "all", noFilters);
   assert.deepEqual(
     entries.map((entry) => entry.game.name),
-    ["Alpha", "Gamma", "Delta", "Epsilon", "Beta"],
+    ["Alpha", "Beta", "Delta", "Epsilon", "Gamma"],
   );
   const epsilonEntry = entries.find((entry) => entry.game.name === "Epsilon");
   assert.equal(epsilonEntry?.backlogRank, 2);
   assert.equal(epsilonEntry?.completedRank, 2);
   assert.equal(epsilonEntry?.status, "backlog");
+  assert.deepEqual(epsilonEntry?.statuses, ["backlog", "completed"]);
 });
 
 test("titles can be sorted by name in both directions", () => {
@@ -190,14 +206,82 @@ test("highest rated breaks rating ties with the section rank", () => {
   );
 });
 
-test("each facet offers a sensible default sort", () => {
+test("each facet offers a sensible default and only honest sorts", () => {
   assert.equal(defaultSortFor("backlog"), "rank");
   assert.equal(defaultSortFor("completed"), "rank");
-  assert.equal(defaultSortFor("all"), "recent");
+  assert.equal(defaultSortFor("in_progress"), "started");
+  assert.equal(defaultSortFor("abandoned"), "lastPlayed");
+  assert.deepEqual(sortOptionsFor("all"), []);
   assert.ok(
     sortOptionsFor("completed").some((option) => option.value === "rank"),
   );
   assert.ok(!sortOptionsFor("all").some((option) => option.value === "rank"));
+  assert.deepEqual(
+    sortOptionsFor("backlog").map((option) => option.value),
+    ["rank", "title-asc", "title-desc"],
+  );
+  assert.deepEqual(
+    sortOptionsFor("in_progress").map((option) => option.value),
+    ["started", "title-asc", "title-desc"],
+  );
+  assert.deepEqual(
+    sortOptionsFor("abandoned").map((option) => option.value),
+    ["lastPlayed", "title-asc", "title-desc"],
+  );
+});
+
+test("playing sorts by latest start and abandoned by last played", () => {
+  const multi: GameData = {
+    titles: [
+      {
+        id: "44444444444444444444",
+        name: "Long Running",
+        playthroughs: [
+          run("in_progress", { started: { value: "2018-01-01" } }),
+        ],
+      },
+      {
+        id: "66666666666666666666",
+        name: "Also Playing",
+        playthroughs: [
+          run("in_progress", { started: { value: "2022-05-05" } }),
+        ],
+      },
+      {
+        id: "33333333333333333333",
+        name: "Dropped Early",
+        playthroughs: [
+          run("abandoned", {
+            started: { value: "2019" },
+            lastPlayed: { value: "2021-01-01" },
+          }),
+        ],
+      },
+      {
+        id: "77777777777777777777",
+        name: "Dropped Later",
+        playthroughs: [
+          run("abandoned", {
+            started: { value: "2020" },
+            lastPlayed: { value: "2024-08-01" },
+          }),
+        ],
+      },
+    ],
+    rankings: { completed: [], backlog: [] },
+  };
+  assert.deepEqual(
+    buildLibraryEntries(multi, "in_progress", noFilters).map(
+      (entry) => entry.game.name,
+    ),
+    ["Also Playing", "Long Running"],
+  );
+  assert.deepEqual(
+    buildLibraryEntries(multi, "abandoned", noFilters, "lastPlayed").map(
+      (entry) => entry.game.name,
+    ),
+    ["Dropped Later", "Dropped Early"],
+  );
 });
 
 test("the backlog facet sorts by rank and includes both ranked titles", () => {

@@ -4,6 +4,7 @@ import test from "node:test";
 import type { Game, GameData, Playthrough } from "../shared/types";
 import {
   backlogGames,
+  compactDateLabel,
   completedGames,
   initialMergeBacklogNote,
   initialMergeRating,
@@ -54,6 +55,36 @@ function records(
     rankings: { completed, backlog: backlogOrder },
   };
 }
+
+test("compactDateLabel formats dates for inline Activity meta", () => {
+  const label = (value: string, approximate = false) =>
+    compactDateLabel({ value, approximate });
+
+  assert.equal(compactDateLabel(undefined), null);
+  assert.equal(label("2020-02-14"), "Feb 14");
+  assert.equal(label("2020"), "2020");
+  assert.equal(label("2026-06-27/2026-06-28"), "Jun 27–28");
+  assert.equal(label("2026-06-27/2026-07-02"), "Jun 27 – Jul 2");
+  assert.equal(label("2019-12-30/2020-01-02"), "Dec 30, 2019 – Jan 2, 2020");
+  assert.equal(label("2022-04-03", true), "Apr 3?");
+  assert.equal(label("2020/2022"), "2020–2022");
+  assert.equal(label("2020-02-14/2020-02-14"), "Feb 14");
+  assert.equal(label("2020/2021-03-04"), "2020/2021-03-04");
+  assert.equal(label("2020/2021-03-04", true), "2020/2021-03-04?");
+  assert.equal(label("2020-02-30"), "2020-02-30");
+
+  const withYear = (value: string, approximate = false) =>
+    compactDateLabel({ value, approximate }, { includeYear: true });
+
+  assert.equal(withYear("2020-02-14"), "Feb 14, 2020");
+  assert.equal(withYear("2020-02-14", true), "Feb 14, 2020?");
+  assert.equal(withYear("2020"), "2020");
+  assert.equal(withYear("2026-06-27/2026-06-28"), "Jun 27–28, 2026");
+  assert.equal(withYear("2026-06-27/2026-07-02"), "Jun 27 – Jul 2, 2026");
+  assert.equal(withYear("2019-12-30/2020-01-02"), "Dec 30, 2019 – Jan 2, 2020");
+  assert.equal(withYear("2020/2022"), "2020–2022");
+  assert.equal(withYear("2020/2021-03-04"), "2020/2021-03-04");
+});
 
 test("withIds gives stable ids to new titles and preserves existing ids", () => {
   const existing = title("Existing", {

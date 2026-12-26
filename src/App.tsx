@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useState } from "react";
+﻿import { lazy, Suspense } from "react";
 import { CatalogDialog } from "./CatalogDialog";
 import { GameDialog } from "./GameDialog";
 import { HistoryPanel } from "./HistoryPanel";
@@ -10,12 +10,11 @@ import { NowView } from "./NowView";
 import { TitleDialog } from "./TitleDialog";
 import { useLibraryController } from "./useLibraryController";
 import type { LibraryFacet } from "./library-bands";
+import type { AppView } from "./routing";
 
 const StatsView = lazy(() =>
   import("./StatsView").then((module) => ({ default: module.StatsView })),
 );
-
-type AppView = "now" | "library" | "stats";
 
 const VIEWS: { view: AppView; label: string }[] = [
   { view: "now", label: "Now" },
@@ -67,7 +66,6 @@ function NavIcon({ view }: { view: AppView }) {
 
 function App() {
   const controller = useLibraryController();
-  const [view, setView] = useState<AppView>("now");
   if (controller.authentication === "signed-out") {
     return (
       <LoginScreen
@@ -111,6 +109,8 @@ function App() {
   }
 
   const {
+    view,
+    navigateToView,
     draftRecords,
     options,
     authConfigured,
@@ -135,6 +135,9 @@ function App() {
     setPlatformFilter,
     acquisitionFilter,
     setAcquisitionFilter,
+    clearFilters,
+    sort,
+    setSort,
     dialog,
     setDialog,
     showCatalogDialog,
@@ -181,10 +184,7 @@ function App() {
   } = controller;
 
   function switchView(next: AppView) {
-    setView(next);
-    if (next !== "library") {
-      closeDetail();
-    }
+    navigateToView(next);
     if (next === "stats") {
       setDialog(null);
       setShowCatalogDialog(false);
@@ -193,24 +193,10 @@ function App() {
 
   function openGameFromNow(name: string, facet: LibraryFacet) {
     openGame(name, facet);
-    setView("library");
   }
 
   function openFacetFromNow(facet: LibraryFacet) {
     selectFacet(facet);
-    setView("library");
-  }
-
-  function pickForMe() {
-    if (backlogTitles.length === 0) {
-      return;
-    }
-    const shortlist = backlogTitles.slice(5, 15);
-    const pool = shortlist.length > 0 ? shortlist : backlogTitles.slice(0, 5);
-    const game = pool[Math.floor(Math.random() * pool.length)];
-    if (game) {
-      openGameFromNow(game.name, "backlog");
-    }
   }
 
   function addPlaythrough(game: { name: string }) {
@@ -274,7 +260,24 @@ function App() {
       <header className="app-header">
         <div className="topbar">
           <div className="topbar-primary">
-            <a className="brand" href="/" aria-label="Records home">
+            <a
+              className="brand"
+              href="/"
+              aria-label="Records home"
+              onClick={(event) => {
+                if (
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                switchView("now");
+              }}
+            >
               <span className="brand-mark">R</span>
               <span>
                 RECORDS<span className="brand-period">.</span>
@@ -435,7 +438,6 @@ function App() {
             completedTitles={completedTitles}
             onOpenFacet={openFacetFromNow}
             onOpenGame={openGameFromNow}
-            onPickForMe={pickForMe}
             options={options}
             records={draftRecords}
           />
@@ -450,6 +452,7 @@ function App() {
             detailOpen={detailOpen}
             facet={activeFacet}
             onAcquisitionFilterChange={setAcquisitionFilter}
+            onClearFilters={clearFilters}
             onAddPlaythrough={addPlaythrough}
             onCloseDetail={closeDetail}
             onDeletePlaythrough={deletePlaythrough}
@@ -470,6 +473,9 @@ function App() {
             query={query}
             records={draftRecords}
             selectedGameName={selectedGameName}
+            sort={sort}
+            onOpenStatus={openGame}
+            onSortChange={setSort}
           />
         </>
       )}

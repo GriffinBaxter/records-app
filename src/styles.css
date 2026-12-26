@@ -1964,7 +1964,7 @@ p {
 
 .nx-section-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 14px;
   padding: 10px 0 9px;
@@ -1976,6 +1976,48 @@ p {
   font-size: 17px;
   font-weight: 730;
   letter-spacing: -0.02em;
+}
+
+.nx-section-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.nx-section-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+:root[data-theme="dark"] .nx-section-button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.nx-section-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.nx-section-button-icon {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
 }
 
 .nx-text-button {
@@ -2148,7 +2190,8 @@ p {
 
 .nx-rating {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: center;
   gap: 1px;
   min-height: 20px;
   padding: 0 6px;
@@ -2156,6 +2199,7 @@ p {
   font-size: 10px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -3825,5 +3869,386 @@ p {
   .history-field {
     grid-template-columns: 1fr;
     gap: 1px;
+  }
+}
+
+/* Library collection tabs and multi-status badges */
+
+.nx-status-dot.is-all {
+  background: var(--accent);
+}
+
+.nx-status-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.nx-status-dots .nx-status-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.nx-collection-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 2px 0 14px;
+}
+
+.nx-collection-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-soft);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 690;
+  text-align: left;
+}
+
+.nx-collection-tab:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.nx-tab-dot {
+  flex: 0 0 auto;
+}
+
+.nx-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-tab-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.nx-collection-tab.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--accent-strong);
+}
+
+.nx-collection-tab.is-active .nx-tab-count {
+  color: var(--accent-strong);
+}
+
+:root[data-theme="dark"] .nx-collection-tab.is-active,
+:root[data-theme="dark"] .nx-collection-tab.is-active .nx-tab-count {
+  color: var(--ink);
+}
+
+.nx-collection-caption {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+button.nx-tag {
+  padding: 0 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+button.nx-tag:hover {
+  filter: brightness(0.96);
+}
+
+.nx-row-end {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.nx-row-statuses {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.nx-detail-kicker {
+  flex-wrap: wrap;
+}
+
+.nx-detail-statuses {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.nx-detail-kicker .nx-tag {
+  min-height: 22px;
+  padding: 0 7px;
+  font-size: 10px;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.nx-kicker-ranks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.nx-kicker-ranks .nx-kicker-rank {
+  margin-left: 0;
+}
+
+@media (max-width: 720px) {
+  .nx-collection-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding-bottom: 12px;
+  }
+
+  .nx-collection-tab {
+    min-height: 36px;
+    gap: 5px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .nx-tab-count {
+    font-size: 9px;
+  }
+
+  .nx-collection-caption {
+    margin-bottom: 2px;
+    font-size: 11px;
+  }
+
+  .nx-row-end {
+    max-width: 50%;
+    gap: 3px;
+  }
+
+  .nx-row-statuses {
+    gap: 3px;
+  }
+}
+
+@media (max-width: 460px) {
+  .nx-row-end {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 52%;
+  }
+}
+
+/* Library activity timeline */
+
+.nx-library-grid.no-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nx-timeline-source {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.nx-timeline-scroll {
+  padding: 2px 6px 12px;
+}
+
+.nx-timeline-group + .nx-timeline-group {
+  margin-top: 8px;
+}
+
+.nx-timeline-year {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 10px 6px 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.nx-timeline-events {
+  display: flex;
+  flex-direction: column;
+}
+
+.nx-timeline-event {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 0 2px;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+
+.nx-timeline-group .nx-timeline-event:first-child {
+  border-top: 0;
+}
+
+.nx-timeline-event:not(.is-selected):hover {
+  background: var(--surface-subtle);
+}
+
+.nx-timeline-event.is-selected {
+  background: var(--accent-soft);
+}
+
+.nx-timeline-main {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  grid-template-areas: "rail copy";
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 4px 8px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.nx-timeline-copy {
+  display: flex;
+  flex-direction: column;
+  grid-area: copy;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nx-timeline-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  grid-area: rail;
+}
+
+.nx-timeline-dot {
+  width: 9px;
+  height: 9px;
+}
+
+.nx-timeline-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.nx-timeline-line strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 680;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-timeline-action {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.nx-timeline-action.is-in-progress {
+  color: var(--nx-inprogress);
+}
+
+.nx-timeline-action.is-completed {
+  color: var(--nx-completed);
+}
+
+.nx-timeline-action.is-abandoned {
+  color: var(--nx-abandoned);
+}
+
+.nx-timeline-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-timeline-date {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-timeline-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.nx-timeline-foot .nx-text-button {
+  color: var(--text-soft);
+}
+
+@media (max-width: 720px) {
+  .nx-timeline-scroll {
+    padding: 2px 4px 10px;
+  }
+
+  .nx-timeline-year {
+    padding: 10px 4px 7px;
+  }
+
+  .nx-timeline-event {
+    gap: 3px;
+    min-height: 54px;
+  }
+
+  .nx-timeline-main {
+    grid-template-columns: 12px minmax(0, 1fr);
+    gap: 5px;
+    padding: 8px 4px;
+  }
+
+  .nx-timeline-line strong {
+    font-size: 12px;
+  }
+
+  .nx-timeline-meta {
+    font-size: 9px;
   }
 }

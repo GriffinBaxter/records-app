@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { dateOrder as dateOrderValue } from "../shared/dates";
+import { dateOrder as dateOrderValue, isValidDateValue } from "../shared/dates";
 import { newId } from "../shared/ids";
 import type {
   BacklogDetails,
@@ -21,6 +21,100 @@ export function dateLabel(date: DateValue | undefined): string | null {
     return null;
   }
   return `${date.value}${date.approximate ? "?" : ""}`;
+}
+
+const COMPACT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+interface CompactDatePart {
+  year: number;
+  month: number | null;
+  day: number | null;
+}
+
+function parseCompactDatePart(value: string): CompactDatePart | null {
+  if (/^[0-9]{4}$/.test(value)) {
+    return { year: Number(value), month: null, day: null };
+  }
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  return {
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+  };
+}
+
+function formatMonthDay(part: CompactDatePart): string {
+  return `${COMPACT_MONTHS[(part.month ?? 1) - 1]} ${part.day}`;
+}
+
+export function compactDateLabel(
+  date: DateValue | undefined,
+  options: { includeYear?: boolean } = {},
+): string | null {
+  if (!date) {
+    return null;
+  }
+  if (!isValidDateValue(date.value)) {
+    return dateLabel(date);
+  }
+  const rawParts = date.value.split("/");
+  const parts = rawParts.map(parseCompactDatePart);
+  if (parts.some((part) => part === null)) {
+    return dateLabel(date);
+  }
+  const parsed = parts as CompactDatePart[];
+  const suffix = date.approximate ? "?" : "";
+  const includeYear = options.includeYear ?? false;
+  if (parsed.length === 1) {
+    const point = parsed[0] as CompactDatePart;
+    if (point.month !== null && point.day !== null) {
+      const year = includeYear ? `, ${point.year}` : "";
+      return `${formatMonthDay(point)}${year}${suffix}`;
+    }
+    return `${point.year}${suffix}`;
+  }
+  const [start, end] = parsed as [CompactDatePart, CompactDatePart];
+  if (
+    start.month !== null &&
+    start.day !== null &&
+    end.month !== null &&
+    end.day !== null
+  ) {
+    const year = includeYear ? `, ${start.year}` : "";
+    if (start.year === end.year && start.month === end.month) {
+      if (start.day === end.day) {
+        return `${formatMonthDay(start)}${year}${suffix}`;
+      }
+      return `${formatMonthDay(start)}–${end.day}${year}${suffix}`;
+    }
+    if (start.year === end.year) {
+      return `${formatMonthDay(start)} – ${formatMonthDay(end)}${year}${suffix}`;
+    }
+    return `${formatMonthDay(start)}, ${start.year} – ${formatMonthDay(end)}, ${end.year}${suffix}`;
+  }
+  if (start.month === null && end.month === null) {
+    if (start.year === end.year) {
+      return `${start.year}${suffix}`;
+    }
+    return `${start.year}–${end.year}${suffix}`;
+  }
+  return dateLabel(date);
 }
 
 export function withIds(records: GameData): GameData {

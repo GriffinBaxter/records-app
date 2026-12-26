@@ -5,6 +5,14 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 const defaultChecks = [
   { schema: "schema/records.schema.json", data: "fixtures/games-ranked.json" },
   { schema: "schema/catalog.schema.json", data: "fixtures/game-options.json" },
+  {
+    schema: "schema/records.schema.json",
+    data: "fixtures/demo/games-ranked.json",
+  },
+  {
+    schema: "schema/catalog.schema.json",
+    data: "fixtures/demo/game-options.json",
+  },
 ];
 
 const args = process.argv.slice(2);
@@ -22,12 +30,18 @@ const checks =
       }));
 
 const ajv = new Ajv2020({ allErrors: true });
+const validators = new Map();
 let failed = false;
 
 for (const check of checks) {
-  const schema = JSON.parse(readFileSync(resolve(check.schema), "utf8"));
+  const schemaPath = resolve(check.schema);
+  let validate = validators.get(schemaPath);
+  if (!validate) {
+    const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
+    validate = ajv.compile(schema);
+    validators.set(schemaPath, validate);
+  }
   const data = JSON.parse(readFileSync(resolve(check.data), "utf8"));
-  const validate = ajv.compile(schema);
   if (validate(data)) {
     console.log(`${check.data} valid`);
     continue;

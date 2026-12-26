@@ -1,0 +1,292 @@
+{
+  "$schema": "https://records.local/schemas/records.schema.json",
+  "titles": [
+    {
+      "id": "10000000000000000001",
+      "name": "Outer Wilds",
+      "rating": 10,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2019-05-30" },
+          "completed": { "value": "2019-06-22" },
+          "note": "All endings and the DLC"
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000002",
+      "name": "Elden Ring",
+      "rating": 10,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["cccccccccccccccccccc"],
+          "acquisitionIds": ["ffffffffffffffffffff"],
+          "started": { "value": "2022-02-26" },
+          "completed": { "value": "2022-04-10" }
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000003",
+      "name": "Disco Elysium",
+      "rating": 9,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2020-01-12" },
+          "completed": { "value": "2020-02-14" },
+          "note": "The Final Cut"
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000004",
+      "name": "Hollow Knight",
+      "rating": 9,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2018-06-01" },
+          "completed": { "value": "2018-07-08" }
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000005",
+      "name": "Hades",
+      "rating": 9,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["bbbbbbbbbbbbbbbbbbbb"],
+          "acquisitionIds": ["eeeeeeeeeeeeeeeeeeee"],
+          "started": { "value": "2020-09-20" },
+          "completed": { "value": "2020-10-22" },
+          "note": "First clear, 10 escapes"
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000006",
+      "name": "Return of the Obra Dinn",
+      "rating": 9,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2018-10-15" },
+          "completed": { "value": "2018-11-03" }
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000007",
+      "name": "Celeste",
+      "rating": 8,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["bbbbbbbbbbbbbbbbbbbb"],
+          "acquisitionIds": ["eeeeeeeeeeeeeeeeeeee"],
+          "started": { "value": "2018-01-15" },
+          "completed": { "value": "2018-02-12" }
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000008",
+      "name": "Tunic",
+      "rating": 8,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2022-03-20" },
+          "completed": { "value": "2022-04-03" },
+          "note": "True ending"
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000009",
+      "name": "Sekiro: Shadows Die Twice",
+      "rating": 8,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["cccccccccccccccccccc"],
+          "acquisitionIds": ["ffffffffffffffffffff"],
+          "started": { "value": "2023-01-20" },
+          "completed": { "value": "2023-02-19" }
+        }
+      ]
+    },
+    {
+      "id": "1000000000000000000a",
+      "name": "Slay the Spire",
+      "rating": 8,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2019-03-01" },
+          "completed": { "value": "2019-04-07" }
+        }
+      ]
+    },
+    {
+      "id": "1000000000000000000b",
+      "name": "Baldur's Gate 3",
+      "playthroughs": [
+        {
+          "status": "in_progress",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2025-11-15" },
+          "note": "Act 2, Dark Urge run"
+        }
+      ]
+    },
+    {
+      "id": "1000000000000000000c",
+      "name": "Metroid Dread",
+      "playthroughs": [
+        {
+          "status": "in_progress",
+          "platformIds": ["bbbbbbbbbbbbbbbbbbbb"],
+          "acquisitionIds": ["eeeeeeeeeeeeeeeeeeee"],
+          "started": { "value": "2026-10-24" }
+        }
+      ]
+    },
+    {
+      "id": "1000000000000000000d",
+      "name": "Blue Prince",
+      "playthroughs": [
+        {
+          "status": "in_progress",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2026-11-08" },
+          "note": "Day 12, still no idea what the gallery does"
+        }
+      ]
+    },
+    {
+      "id": "1000000000000000000e",
+      "name": "Final Fantasy XVI",
+      "playthroughs": [
+        {
+          "status": "abandoned",
+          "platformIds": ["cccccccccccccccccccc"],
+          "acquisitionIds": ["ffffffffffffffffffff"],
+          "started": { "value": "2023-07-01" },
+          "lastPlayed": { "value": "2023-07-18" },
+          "note": "Stopped after the first act"
+        }
+      ]
+    },
+    {
+      "id": "1000000000000000000f",
+      "name": "Dragon's Dogma 2",
+      "playthroughs": [
+        {
+          "status": "abandoned",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["dddddddddddddddddddd"],
+          "started": { "value": "2024-04-12" },
+          "lastPlayed": { "value": "2024-04-20" }
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000010",
+      "name": "Animal Well",
+      "playthroughs": [],
+      "backlog": {
+        "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+        "acquisitionIds": ["dddddddddddddddddddd"],
+        "note": "Short, dense, perfect for a weekend"
+      }
+    },
+    {
+      "id": "10000000000000000011",
+      "name": "UFO 50",
+      "playthroughs": [],
+      "backlog": {
+        "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+        "acquisitionIds": ["dddddddddddddddddddd"]
+      }
+    },
+    {
+      "id": "10000000000000000012",
+      "name": "Metaphor: ReFantazio",
+      "playthroughs": [],
+      "backlog": {
+        "platformIds": ["cccccccccccccccccccc"],
+        "acquisitionIds": ["ffffffffffffffffffff"]
+      }
+    },
+    {
+      "id": "10000000000000000013",
+      "name": "Inscryption",
+      "playthroughs": [],
+      "backlog": {
+        "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+        "acquisitionIds": ["dddddddddddddddddddd"]
+      }
+    },
+    {
+      "id": "10000000000000000014",
+      "name": "Lorelei and the Laser Eyes",
+      "playthroughs": [],
+      "backlog": {
+        "platformIds": ["bbbbbbbbbbbbbbbbbbbb"],
+        "acquisitionIds": ["eeeeeeeeeeeeeeeeeeee"]
+      }
+    },
+    {
+      "id": "10000000000000000015",
+      "name": "The Rise of the Golden Idol",
+      "playthroughs": [],
+      "backlog": {
+        "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+        "acquisitionIds": ["dddddddddddddddddddd"],
+        "note": "Next mystery after Obra Dinn"
+      }
+    }
+  ],
+  "rankings": {
+    "completed": [
+      "10000000000000000001",
+      "10000000000000000002",
+      "10000000000000000003",
+      "10000000000000000004",
+      "10000000000000000005",
+      "10000000000000000006",
+      "10000000000000000007",
+      "10000000000000000008",
+      "10000000000000000009",
+      "1000000000000000000a"
+    ],
+    "backlog": [
+      "10000000000000000010",
+      "10000000000000000011",
+      "10000000000000000012",
+      "10000000000000000013",
+      "10000000000000000014",
+      "10000000000000000015"
+    ]
+  }
+}

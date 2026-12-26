@@ -9,9 +9,14 @@ and edit.
 
 ![The Now view showing games in progress, the backlog queue and recently finished titles](docs/screenshots/now.png)
 
-![The library index with completed ranks and the detail panel open](docs/screenshots/library.png)
+![The library Completed ranking and the detail panel open](docs/screenshots/library.png)
+
+![The library Activity timeline with dated playthrough events and the detail panel open](docs/screenshots/activity.png)
 
 ![The statistics view with library totals and completion pace](docs/screenshots/stats.png)
+
+The screenshots use the demo library in `fixtures/demo`. Copy that directory to
+a working directory and set `RECORDS_DATA_DIR` to it when reproducing them.
 
 ## Run locally
 
@@ -64,8 +69,17 @@ address and port.
   data format, and reads at most 500 versions.
 - **Now.** The home view shows games in progress, the next five backlog titles
   and the five most recently finished games.
-- **Library.** One index with All, Playing, Backlog, Completed and Abandoned
-  facets, plus search, platform or source filters and per-facet sorting.
+- **Library.** Activity opens on a dated timeline built from playthrough dates:
+  Started, Finished and Set aside events, newest first and grouped by year.
+  Playing, Backlog, Completed and Abandoned are focused collection tabs with
+  search, platform or source filters and per-collection sorts. Each row shows a
+  badge for every status a game has; click a badge to open that collection with
+  the game selected. Backlog games with no dated activity are noted under the
+  timeline with a link to Backlog.
+- **Paths.** Views have direct URLs: `/`, `/library`, `/library/playing`,
+  `/library/backlog`, `/library/completed`, `/library/abandoned` and `/stats`.
+  Search, filters, sort and the selected game are kept in the query string, so
+  reloading or browser back and forward restores the view.
 - **Rank bands.** Completed and backlog ranks are grouped into named bands,
   such as Next up and Shortlist. Click a rank to move a game, and the ranks
   between shift.
@@ -80,9 +94,9 @@ address and port.
   review. The existing title stays canonical and nothing is combined until you
   confirm. Playthroughs are kept without deduplication, backlog selections are
   combined, and conflicting ratings or notes are resolved in the review.
-- **Stats.** The topbar switch opens a statistics view for completion pace,
-  platform and source spread, ratings, rank against rating, time to finish and
-  backlog depth. It reads your draft, so unsaved edits appear immediately.
+- **Stats.** The statistics page at `/stats` shows completion pace, platform
+  and source spread, ratings, rank against rating, time to finish and backlog
+  depth. It reads your draft, so unsaved edits appear immediately.
 - **Options.** **Manage options** edits platform and acquisition display labels.
   Lists sort alphabetically or by use. An option can only be deleted when no
   game uses it.
@@ -136,7 +150,9 @@ automatic updates and maintenance.
 - Sign-in uses a signed cookie keyed from the password hash, so sessions survive
   restarts. Signing out clears the browser's cookie only. Changing the password
   ends every session, which is the way to revoke access on another device.
-- Date ranges render in stored form, such as `2025/2026`.
+- Dates render in a compact form in Activity rows and on the Now page, such as
+  `Jun 27–28` or `2025–2026`, while the detail panel, editors and JSON use the
+  stored value, such as `2025/2026`.
 - Rank bands are derived from the stored ranks in code. Moving a game keeps the
   existing contiguous rank order and adds no band data to the JSON.
 - Ranking arrays are written one ID per line, so rank changes produce small Git
@@ -147,7 +163,7 @@ automatic updates and maintenance.
 | Command                | What it does                                       |
 | ---------------------- | -------------------------------------------------- |
 | `npm test`             | Server, storage, validation, API and library tests |
-| `npm run validate`     | Validates the fixtures against both schemas        |
+| `npm run validate`     | Validates fixtures and demo data against schemas   |
 | `npm run format:check` | Checks formatting                                  |
 | `npm run build`        | Type-checks the server and builds the web app      |
 

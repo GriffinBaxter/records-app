@@ -26,6 +26,17 @@ import type {
 import type { DialogState } from "./library-types";
 import type { LibraryFacet } from "./library-bands";
 import {
+  defaultSortFor,
+  sortAvailableFor,
+  type LibrarySort,
+} from "./library-entries";
+import {
+  buildAppUrl,
+  parseAppLocation,
+  type AppRoute,
+  type AppView,
+} from "./routing";
+import {
   cleanNote,
   validateNote,
   validateRating,
@@ -60,6 +71,19 @@ function getStoredThemePreference(): ThemePreference {
 
 const INITIAL_LOAD_DELAYS_MS = [400, 1200];
 
+function resolveSort(
+  facet: LibraryFacet,
+  sort: LibrarySort | null,
+): LibrarySort {
+  return sort && sortAvailableFor(facet, sort) ? sort : defaultSortFor(facet);
+}
+
+type ResolvedRoute = AppRoute & { sort: LibrarySort };
+
+function normalizeRoute(route: AppRoute): ResolvedRoute {
+  return { ...route, sort: resolveSort(route.facet, route.sort) };
+}
+
 async function loadRecordsWithRetry(): Promise<RecordsResponse> {
   let lastError: unknown;
   for (
@@ -81,6 +105,14 @@ async function loadRecordsWithRetry(): Promise<RecordsResponse> {
 }
 
 export function useLibraryController() {
+  const [initialLocation] = useState(() =>
+    parseAppLocation(window.location.pathname, window.location.search),
+  );
+  const initialSort = resolveSort(
+    initialLocation.route.facet,
+    initialLocation.route.sort,
+  );
+  const [view, setView] = useState<AppView>(initialLocation.route.view);
   const [records, setRecords] = useState<GameData | null>(null);
   const [draftRecords, setDraftRecords] = useState<GameData | null>(null);
   const [options, setOptions] = useState<OptionsCatalog | null>(null);
@@ -102,12 +134,23 @@ export function useLibraryController() {
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [query, setQuery] = useState("");
-  const [platformFilter, setPlatformFilter] = useState("");
-  const [acquisitionFilter, setAcquisitionFilter] = useState("");
-  const [activeFacet, setActiveFacet] = useState<LibraryFacet>("all");
-  const [selectedGameName, setSelectedGameName] = useState<string | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [query, setQueryState] = useState(initialLocation.route.query);
+  const [platformFilter, setPlatformFilterState] = useState(
+    initialLocation.route.platform,
+  );
+  const [acquisitionFilter, setAcquisitionFilterState] = useState(
+    initialLocation.route.source,
+  );
+  const [activeFacet, setActiveFacet] = useState<LibraryFacet>(
+    initialLocation.route.facet,
+  );
+  const [sort, setSortState] = useState<LibrarySort>(initialSort);
+  const [selectedGameName, setSelectedGameName] = useState<string | null>(
+    initialLocation.route.game,
+  );
+  const [detailOpen, setDetailOpen] = useState(
+    Boolean(initialLocation.route.game),
+  );
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [showCatalogDialog, setShowCatalogDialog] = useState(false);
   const [themePreference, setThemePreference] = useState<ThemePreference>(
@@ -135,6 +178,152 @@ export function useLibraryController() {
   );
   const modalOpenRef = useRef(modalOpen);
   modalOpenRef.current = modalOpen;
+
+  const routeRef = useRef<ResolvedRoute>({
+    ...initialLocation.route,
+    sort: initialSort,
+  });
+
+  function currentRoute(overrides: Partial<ResolvedRoute> = {}): ResolvedRoute {
+    return { ...routeRef.current, ...overrides };
+  }
+
+  function writeRoute(
+    route: AppRoute,
+    mode: "push" | "replace" = "replace",
+    state: unknown = null,
+  ): void {
+    const url = buildAppUrl(route);
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (url === current) {
+      return;
+    }
+    if (mode === "push") {
+      window.history.pushState(state, "", url);
+    } else {
+      window.history.replaceState(state, "", url);
+    }
+  }
+
+  function applyRouteState(route: ResolvedRoute): void {
+    setView(route.view);
+    setActiveFacet(route.facet);
+    setQueryState(route.query);
+    setPlatformFilterState(route.platform);
+    setAcquisitionFilterState(route.source);
+    setSortState(route.sort);
+    setSelectedGameName(route.game);
+    setDetailOpen(Boolean(route.game));
+  }
+
+  function commitRoute(
+    route: AppRoute,
+    mode: "push" | "replace" = "replace",
+    state: unknown = null,
+  ): ResolvedRoute {
+    const normalized = normalizeRoute(route);
+    routeRef.current = normalized;
+    applyRouteState(normalized);
+    writeRoute(normalized, mode, state);
+    return normalized;
+  }
+
+  function applyHistoryRoute(route: AppRoute): void {
+    const normalized = normalizeRoute(route);
+    routeRef.current = normalized;
+    applyRouteState(normalized);
+    setDialog(null);
+    setShowCatalogDialog(false);
+    setShowCommitDialog(false);
+    setShowHistory(false);
+  }
+
+  useEffect(() => {
+    if (!initialLocation.recognized) {
+      window.history.replaceState(null, "", "/");
+      return;
+    }
+    const route: ResolvedRoute = {
+      ...initialLocation.route,
+      sort: initialSort,
+    };
+    const url = buildAppUrl(route);
+    if (`${window.location.pathname}${window.location.search}` !== url) {
+      window.history.replaceState(null, "", url);
+    }
+  }, []);
+
+  useEffect(() => {
+    function handlePopState() {
+      const parsed = parseAppLocation(
+        window.location.pathname,
+        window.location.search,
+      );
+      if (!parsed.recognized) {
+        window.history.replaceState(null, "", "/");
+        applyHistoryRoute(parseAppLocation("/", "").route);
+        return;
+      }
+      applyHistoryRoute(parsed.route);
+    }
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  function navigateToView(next: AppView): void {
+    const parsed = parseAppLocation(
+      next === "library" ? "/library" : next === "stats" ? "/stats" : "/",
+      "",
+    );
+    commitRoute(parsed.route, "push");
+    setDialog(null);
+    setShowCatalogDialog(false);
+    setShowCommitDialog(false);
+    setShowHistory(false);
+  }
+
+  function handleQueryChange(value: string): void {
+    commitRoute(
+      { ...currentRoute(), view: "library", query: value, game: null },
+      "replace",
+    );
+  }
+
+  function handlePlatformFilterChange(value: string): void {
+    commitRoute(
+      { ...currentRoute(), view: "library", platform: value, game: null },
+      "replace",
+    );
+  }
+
+  function handleAcquisitionFilterChange(value: string): void {
+    commitRoute(
+      { ...currentRoute(), view: "library", source: value, game: null },
+      "replace",
+    );
+  }
+
+  function handleClearFilters(): void {
+    commitRoute(
+      {
+        ...currentRoute(),
+        view: "library",
+        query: "",
+        platform: "",
+        source: "",
+        game: null,
+      },
+      "replace",
+    );
+  }
+
+  function handleSortChange(value: LibrarySort): void {
+    const nextSort = resolveSort(routeRef.current.facet, value);
+    commitRoute(
+      { ...currentRoute(), view: "library", sort: nextSort, game: null },
+      "replace",
+    );
+  }
 
   function applyAuthentication(state: AuthenticationState) {
     authenticationRef.current = state;
@@ -442,7 +631,10 @@ export function useLibraryController() {
     }
     applyDraft(result.data, "Game updated.");
     if (name !== titleName) {
-      setSelectedGameName(name);
+      const current = routeRef.current;
+      if (current.view === "library") {
+        commitRoute({ ...current, game: name }, "replace");
+      }
     }
     setDialog(null);
     setError("");
@@ -450,28 +642,53 @@ export function useLibraryController() {
   }
 
   function openGame(titleName: string, facet: LibraryFacet = "all") {
-    setQuery("");
-    setPlatformFilter("");
-    setAcquisitionFilter("");
-    setActiveFacet(facet);
-    setSelectedGameName(titleName);
-    setDetailOpen(true);
+    commitRoute(
+      {
+        view: "library",
+        facet,
+        query: "",
+        platform: "",
+        source: "",
+        sort: defaultSortFor(facet),
+        game: titleName,
+      },
+      "push",
+    );
     setDialog(null);
     setError("");
   }
 
   function selectFacet(facet: LibraryFacet) {
-    setActiveFacet(facet);
-    setDetailOpen(false);
+    const nextSort =
+      routeRef.current.facet === "all"
+        ? defaultSortFor(facet)
+        : resolveSort(facet, routeRef.current.sort);
+    commitRoute(
+      currentRoute({
+        view: "library",
+        facet,
+        sort: nextSort,
+        game: null,
+      }),
+      "push",
+    );
   }
 
   function selectGame(titleName: string) {
-    setSelectedGameName(titleName);
-    setDetailOpen(true);
+    commitRoute(currentRoute({ view: "library", game: titleName }), "push", {
+      recordsDetailFromLibrary: true,
+    });
   }
 
   function closeDetail() {
-    setDetailOpen(false);
+    if (routeRef.current.view !== "library") {
+      return;
+    }
+    if (window.history.state?.recordsDetailFromLibrary === true) {
+      window.history.back();
+      return;
+    }
+    commitRoute(currentRoute({ view: "library", game: null }), "replace");
   }
 
   function moveGameToRank(
@@ -542,7 +759,10 @@ export function useLibraryController() {
       { ...draftRecords, titles },
       `Renamed “${titleName}” to “${cleanName}”.`,
     );
-    setSelectedGameName(cleanName);
+    const current = routeRef.current;
+    if (current.view === "library") {
+      commitRoute({ ...current, game: cleanName }, "replace");
+    }
     setError("");
     return true;
   }
@@ -656,7 +876,10 @@ export function useLibraryController() {
       result.data,
       `“${dialog.sourceTitleName}” merged into “${dialog.canonicalTitleName}”.`,
     );
-    setSelectedGameName(dialog.canonicalTitleName);
+    const current = routeRef.current;
+    if (current.view === "library") {
+      commitRoute({ ...current, game: dialog.canonicalTitleName }, "replace");
+    }
     setDialog(null);
     setError("");
   }
@@ -753,9 +976,17 @@ export function useLibraryController() {
     }
     applyDraft(plan.data.records, plan.data.message);
     if (dialog.kind === "add-playthrough" && dialog.moveFromBacklog) {
-      setActiveFacet(result.playthrough.status);
-      setSelectedGameName(dialog.titleName);
-      setDetailOpen(true);
+      const nextFacet = result.playthrough.status;
+      const nextSort = resolveSort(nextFacet, routeRef.current.sort);
+      commitRoute(
+        currentRoute({
+          view: "library",
+          facet: nextFacet,
+          sort: nextSort,
+          game: dialog.titleName,
+        }),
+        "push",
+      );
     }
     setDialog(null);
     setError("");
@@ -1171,6 +1402,8 @@ export function useLibraryController() {
         : undefined;
 
   return {
+    view,
+    navigateToView,
     records,
     draftRecords,
     setDraftRecords,
@@ -1200,11 +1433,14 @@ export function useLibraryController() {
     notice,
     setNotice,
     query,
-    setQuery,
+    setQuery: handleQueryChange,
     platformFilter,
-    setPlatformFilter,
+    setPlatformFilter: handlePlatformFilterChange,
     acquisitionFilter,
-    setAcquisitionFilter,
+    setAcquisitionFilter: handleAcquisitionFilterChange,
+    clearFilters: handleClearFilters,
+    sort,
+    setSort: handleSortChange,
     activeFacet,
     selectedGameName,
     detailOpen,

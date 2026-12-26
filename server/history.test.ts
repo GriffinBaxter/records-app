@@ -120,6 +120,147 @@ test("collapses rank-only shifts into a re-ranked count", () => {
   assert.equal(diff.summary, "2 re-ranked");
 });
 
+test("inserting a title into a ranked section does not count shifted titles as re-ranked", () => {
+  const alpha = backlogGame("Alpha");
+  const beta = backlogGame("Beta");
+  const gamma = backlogGame("Gamma");
+  const inserted = backlogGame("Inserted");
+  const previous = records(
+    [alpha, beta, gamma],
+    [],
+    [alpha.id!, beta.id!, gamma.id!],
+  );
+  const next = records(
+    [alpha, beta, gamma, inserted],
+    [],
+    [alpha.id!, inserted.id!, beta.id!, gamma.id!],
+  );
+
+  const diff = diffGameData(previous, next, OPTIONS);
+
+  assert.deepEqual(
+    diff.titles.map((entry) => [entry.name, entry.kind]),
+    [["Inserted", "added"]],
+  );
+  assert.equal(diff.titles[0]?.detail, "Backlog #2 · PC · Gift");
+  assert.deepEqual(diff.rankMoves, []);
+  assert.equal(diff.summary, "1 added");
+});
+
+test("removing a title from a ranked section does not count shifted titles as re-ranked", () => {
+  const alpha = backlogGame("Alpha");
+  const beta = backlogGame("Beta");
+  const gamma = backlogGame("Gamma");
+  const previous = records(
+    [alpha, beta, gamma],
+    [],
+    [alpha.id!, beta.id!, gamma.id!],
+  );
+  const next = records([alpha, gamma], [], [alpha.id!, gamma.id!]);
+
+  const diff = diffGameData(previous, next, OPTIONS);
+
+  assert.deepEqual(
+    diff.titles.map((entry) => [entry.name, entry.kind]),
+    [["Beta", "removed"]],
+  );
+  assert.equal(diff.titles[0]?.detail, "Backlog #2 · PC · Gift");
+  assert.deepEqual(diff.rankMoves, []);
+  assert.equal(diff.summary, "1 removed");
+});
+
+test("real reorders alongside an insertion still report re-ranked titles", () => {
+  const alpha = backlogGame("Alpha");
+  const beta = backlogGame("Beta");
+  const inserted = backlogGame("Inserted");
+  const previous = records([alpha, beta], [], [alpha.id!, beta.id!]);
+  const next = records(
+    [alpha, beta, inserted],
+    [],
+    [beta.id!, inserted.id!, alpha.id!],
+  );
+
+  const diff = diffGameData(previous, next, OPTIONS);
+
+  assert.deepEqual(
+    diff.titles.map((entry) => [entry.name, entry.kind]),
+    [["Inserted", "added"]],
+  );
+  assert.deepEqual(
+    diff.rankMoves.map((move) => [
+      move.name,
+      move.backlog.before,
+      move.backlog.after,
+    ]),
+    [
+      ["Alpha", 1, 3],
+      ["Beta", 2, 1],
+    ],
+  );
+  assert.equal(diff.summary, "1 added, 2 re-ranked");
+});
+
+test("moving one title across a ranked block only counts that title as re-ranked", () => {
+  const alpha = backlogGame("Alpha");
+  const beta = backlogGame("Beta");
+  const gamma = backlogGame("Gamma");
+  const delta = backlogGame("Delta");
+  const epsilon = backlogGame("Epsilon");
+  const previous = records(
+    [alpha, beta, gamma, delta, epsilon],
+    [],
+    [alpha.id!, beta.id!, gamma.id!, delta.id!, epsilon.id!],
+  );
+  const next = records(
+    [alpha, beta, gamma, delta, epsilon],
+    [],
+    [alpha.id!, epsilon.id!, beta.id!, gamma.id!, delta.id!],
+  );
+
+  const diff = diffGameData(previous, next, OPTIONS);
+
+  assert.deepEqual(diff.titles, []);
+  assert.deepEqual(
+    diff.rankMoves.map((move) => [
+      move.name,
+      move.backlog.before,
+      move.backlog.after,
+    ]),
+    [["Epsilon", 5, 2]],
+  );
+  assert.equal(diff.summary, "1 re-ranked");
+});
+
+test("moving one title down a ranked block only counts that title as re-ranked", () => {
+  const alpha = backlogGame("Alpha");
+  const beta = backlogGame("Beta");
+  const gamma = backlogGame("Gamma");
+  const delta = backlogGame("Delta");
+  const epsilon = backlogGame("Epsilon");
+  const previous = records(
+    [alpha, beta, gamma, delta, epsilon],
+    [],
+    [alpha.id!, beta.id!, gamma.id!, delta.id!, epsilon.id!],
+  );
+  const next = records(
+    [alpha, beta, gamma, delta, epsilon],
+    [],
+    [beta.id!, gamma.id!, delta.id!, alpha.id!, epsilon.id!],
+  );
+
+  const diff = diffGameData(previous, next, OPTIONS);
+
+  assert.deepEqual(
+    diff.rankMoves.map((move) => [
+      move.name,
+      move.backlog.before,
+      move.backlog.after,
+    ]),
+    [["Alpha", 1, 4]],
+  );
+  assert.equal(diff.summary, "1 re-ranked");
+});
+
 test("renames are edits when the title id is stable", () => {
   const previous = records([backlogGame("Alpha")]);
   const next = records([

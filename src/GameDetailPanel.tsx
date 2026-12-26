@@ -6,16 +6,16 @@ import type {
   Playthrough,
 } from "../shared/types";
 import type { LibraryEntry, LibraryRun } from "./library-entries";
-import type { LibraryFacet } from "./library-bands";
+import { LIBRARY_STATUS_LABELS, type LibraryStatus } from "./library-bands";
 import { NOTE_MAX_LENGTH, TITLE_NAME_MAX_LENGTH } from "../shared/validation";
 import { badgeStyle, dateLabel, ratingStyle } from "./library-utils";
 
 interface GameDetailPanelProps {
   entry: LibraryEntry;
-  section: LibraryFacet;
   options: OptionsCatalog;
   isOpen: boolean;
   onClose: () => void;
+  onOpenStatus: (status: LibraryStatus) => void;
   onEditTitle: (game: Game) => void;
   onEditPlaythrough: (
     game: Game,
@@ -102,10 +102,10 @@ function runDates(run: Playthrough): string[] {
 
 export function GameDetailPanel({
   entry,
-  section,
   options,
   isOpen,
   onClose,
+  onOpenStatus,
   onEditTitle,
   onEditPlaythrough,
   onAddPlaythrough,
@@ -121,7 +121,6 @@ export function GameDetailPanel({
   const [name, setName] = useState(game.name);
   const [editingName, setEditingName] = useState(false);
   const [note, setNote] = useState(game.backlog?.note ?? "");
-  const status = entry.status ?? (section === "all" ? "backlog" : section);
   const backlog = game.backlog;
   const latestRun = playthroughs.at(-1)?.playthrough;
   const factsPlatforms = backlog?.platformIds ?? latestRun?.platformIds ?? [];
@@ -155,12 +154,36 @@ export function GameDetailPanel({
     >
       <div className="nx-detail-head">
         <div className="nx-detail-kicker">
-          <span className={`nx-status-dot ${statusClass(status)}`} />
-          <span>{STATUS_LABELS[status]}</span>
-          {entry.rank !== undefined && entry.rankSection && (
-            <span className="nx-kicker-rank">
-              {entry.rankSection === "backlog" ? "Backlog" : "Completed"}{" "}
-              {String(entry.rank).padStart(2, "0")}
+          <span className="nx-detail-statuses">
+            {entry.statuses.map((status) => {
+              const label = LIBRARY_STATUS_LABELS[status];
+              return (
+                <button
+                  aria-label={`Open ${label}`}
+                  className={`nx-tag ${statusClass(status)}`}
+                  key={status}
+                  onClick={() => onOpenStatus(status)}
+                  title={`Open ${label}`}
+                  type="button"
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </span>
+          {(entry.backlogRank !== undefined ||
+            entry.completedRank !== undefined) && (
+            <span className="nx-kicker-ranks">
+              {entry.backlogRank !== undefined && (
+                <span className="nx-kicker-rank">
+                  Backlog {String(entry.backlogRank).padStart(2, "0")}
+                </span>
+              )}
+              {entry.completedRank !== undefined && (
+                <span className="nx-kicker-rank">
+                  Completed {String(entry.completedRank).padStart(2, "0")}
+                </span>
+              )}
             </span>
           )}
         </div>

@@ -5,7 +5,7 @@
   OptionsCatalog,
 } from "../shared/types";
 import type { LibraryFacet } from "./library-bands";
-import { dateLabel, dateOrder, ratingStyle } from "./library-utils";
+import { compactDateLabel, dateOrder, ratingStyle } from "./library-utils";
 
 interface NowViewProps {
   records: GameData;
@@ -14,12 +14,40 @@ interface NowViewProps {
   completedTitles: Game[];
   onOpenGame: (name: string, facet: LibraryFacet) => void;
   onOpenFacet: (facet: LibraryFacet) => void;
-  onPickForMe: () => void;
 }
 
 interface PlayingEntry {
   game: Game;
   playthrough: InProgressPlaythrough;
+}
+
+function SectionButton({
+  children,
+  disabled,
+  onClick,
+}: {
+  children: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="nx-section-button"
+      disabled={disabled}
+      onClick={onClick}
+      type="button"
+    >
+      {children}
+      <svg
+        aria-hidden="true"
+        className="nx-section-button-icon"
+        focusable="false"
+        viewBox="0 0 12 12"
+      >
+        <path d="M2.5 6h6M6.5 3.5L9 6 6.5 8.5" />
+      </svg>
+    </button>
+  );
 }
 
 function platformLabels(keys: string[], options: OptionsCatalog): string[] {
@@ -37,7 +65,6 @@ export function NowView({
   completedTitles,
   onOpenGame,
   onOpenFacet,
-  onPickForMe,
 }: NowViewProps) {
   const playing: PlayingEntry[] = records.titles
     .map((game) => {
@@ -117,14 +144,12 @@ export function NowView({
       <section aria-labelledby="nx-playing-title">
         <div className="nx-section-head">
           <h2 id="nx-playing-title">Playing now</h2>
-          <button
-            className="nx-text-button"
-            onClick={() => onOpenFacet("in_progress")}
-            type="button"
+          <SectionButton
             disabled={playing.length === 0}
+            onClick={() => onOpenFacet("in_progress")}
           >
             All playing
-          </button>
+          </SectionButton>
         </div>
         {playing.length > 0 ? (
           <div className="nx-now-grid">
@@ -133,7 +158,9 @@ export function NowView({
                 playthrough.platformIds,
                 options,
               );
-              const started = dateLabel(playthrough.started);
+              const started = compactDateLabel(playthrough.started, {
+                includeYear: true,
+              });
               return (
                 <article className="nx-now-card" key={game.name}>
                   <div className="nx-now-card-top">
@@ -185,14 +212,12 @@ export function NowView({
         <section aria-labelledby="nx-up-next-title">
           <div className="nx-section-head">
             <h2 id="nx-up-next-title">Up next</h2>
-            <button
-              className="nx-text-button"
-              onClick={onPickForMe}
-              type="button"
+            <SectionButton
               disabled={backlogTitles.length === 0}
+              onClick={() => onOpenFacet("backlog")}
             >
-              Pick for me
-            </button>
+              All backlog
+            </SectionButton>
           </div>
           {upNext.length > 0 ? (
             <div className="nx-list">
@@ -216,9 +241,6 @@ export function NowView({
                         : "Backlog"}
                     </span>
                   </button>
-                  <span className="nx-tag is-backlog">
-                    {index === 0 ? "Next" : "Queued"}
-                  </span>
                 </div>
               ))}
             </div>
@@ -233,14 +255,12 @@ export function NowView({
         <section aria-labelledby="nx-recent-title">
           <div className="nx-section-head">
             <h2 id="nx-recent-title">Recently finished</h2>
-            <button
-              className="nx-text-button"
-              onClick={() => onOpenFacet("completed")}
-              type="button"
+            <SectionButton
               disabled={recentlyFinished.length === 0}
+              onClick={() => onOpenFacet("completed")}
             >
-              All {completedTitles.length}
-            </button>
+              All finished
+            </SectionButton>
           </div>
           {recentlyFinished.length > 0 ? (
             <div className="nx-list">
@@ -264,7 +284,9 @@ export function NowView({
                         )
                         .join(", ") || "Completed"}
                       {rank !== undefined ? ` · Rank ${rank}` : ""}
-                      {completed ? ` · Finished ${dateLabel(completed)}` : ""}
+                      {completed
+                        ? ` · Finished ${compactDateLabel(completed, { includeYear: true })}`
+                        : ""}
                     </span>
                   </button>
                   {game.rating !== undefined && (
