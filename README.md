@@ -56,11 +56,12 @@ address and port.
 - **Conflict handling.** If another device changes the data while you are
   editing, Records offers to load the latest data or keep your changes.
 - **GitHub.** When the GitHub App variables are set and the data directory is
-  inside a Git repository, **Commit data** reviews the JSON diff and commits and
-  pushes it. **Reset JSON** discards uncommitted changes and restores the data
-  files from local `main`, and works without the GitHub App whenever the data
-  directory is inside a Git repository. Without the GitHub App, **Commit data**
-  and automatic data updates are unavailable.
+  inside a Git repository, **Commit data** shows an annotated JSON diff with
+  readable labels, then commits and pushes it. Invalid data files block the
+  commit and list the validation errors. **Reset JSON** discards uncommitted
+  changes and restores the data files from local `main`, and works without the
+  GitHub App whenever the data directory is inside a Git repository. Without the
+  GitHub App, **Commit data** and automatic data updates are unavailable.
 - **History.** **History** scrubs the committed versions of
   `games-ranked.json` and lists the titles that changed between them. It reads
   the data directory's Git log, so it works without the GitHub App. The newest
@@ -128,7 +129,7 @@ Their schemas live in `schema/`.
 | `GITHUB_APP_PRIVATE_KEY_PATH` | Path to the App's private key.                                                                |
 | `RECORDS_GIT_AUTHOR_NAME`     | Commit author name. Defaults to `Records App`.                                                |
 | `RECORDS_GIT_AUTHOR_EMAIL`    | Commit author email.                                                                          |
-| `RECORDS_APP_UPDATE`          | Set to `1` to pull and rebuild the application from `origin/main`.                            |
+| `RECORDS_APP_UPDATE`          | Set to `1` to pull, rebuild and hand off to the application from `origin/main`.               |
 
 ## Hosting
 
@@ -160,18 +161,21 @@ automatic updates and maintenance.
 
 ## Checks
 
-| Command                | What it does                                       |
-| ---------------------- | -------------------------------------------------- |
-| `npm test`             | Server, storage, validation, API and library tests |
-| `npm run validate`     | Validates fixtures and demo data against schemas   |
-| `npm run format:check` | Checks formatting                                  |
-| `npm run build`        | Type-checks the server and builds the web app      |
+| Command                | What it does                                                   |
+| ---------------------- | -------------------------------------------------------------- |
+| `npm test`             | Server, storage, validation, API and library tests             |
+| `npm run validate`     | Validates fixtures and demo data against schemas and app rules |
+| `npm run format:check` | Checks formatting                                              |
+| `npm run build`        | Type-checks the server and builds the web app                  |
 
-GitHub Actions runs all four on pushes and pull requests.
+GitHub Actions runs all four on pushes to `main` and pull requests.
 
 To validate data files outside the fixtures, pass schema and data paths:
 
 ```bash
-node scripts/validate-json.mjs schema/records.schema.json path/to/games-ranked.json
-node scripts/validate-json.mjs schema/catalog.schema.json path/to/game-options.json
+npx tsx scripts/validate-json.ts schema/records.schema.json path/to/games-ranked.json
+npx tsx scripts/validate-json.ts schema/catalog.schema.json path/to/game-options.json
 ```
+
+Records validation also reads `game-options.json` from the same directory so it
+can apply the app's semantic checks.

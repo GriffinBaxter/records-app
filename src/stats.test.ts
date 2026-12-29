@@ -18,6 +18,7 @@ import {
   ratingStats,
   sourceBreakdown,
   timeToFinish,
+  timeToFinishNote,
   yearReview,
 } from "./stats";
 
@@ -147,7 +148,7 @@ test("pace buckets completions by year and excludes undated runs", () => {
   assert.deepEqual(pace.busiest, { year: 2021, count: 2 });
 });
 
-test("available years are newest first and ignore undated runs", () => {
+test("available years include dated abandonments, newest first, and ignore undated runs", () => {
   const games = [
     game({ name: "Alpha", playthroughs: [run({ completed: date("2019") })] }),
     game({ name: "Beta", playthroughs: [run({ completed: date("2024") })] }),
@@ -155,9 +156,33 @@ test("available years are newest first and ignore undated runs", () => {
       name: "Gamma",
       playthroughs: [run({ status: "completed", completed: undefined })],
     }),
+    game({
+      name: "Delta",
+      playthroughs: [
+        run({
+          status: "abandoned",
+          started: date("2021"),
+          lastPlayed: date("2022-03-04"),
+        }),
+      ],
+    }),
+    game({
+      name: "Epsilon",
+      playthroughs: [
+        run({
+          status: "abandoned",
+          lastPlayed: undefined,
+          started: date("2018"),
+        }),
+      ],
+    }),
+    game({
+      name: "Zeta",
+      playthroughs: [run({ status: "abandoned" })],
+    }),
   ];
 
-  assert.deepEqual(availableYears(games), [2024, 2019]);
+  assert.deepEqual(availableYears(games), [2024, 2022, 2019, 2018]);
 });
 
 test("year review counts unique titles, ratings and abandonments", () => {
@@ -396,6 +421,33 @@ test("time to finish uses only valid, day-precise runs", () => {
       ["6-12 months", 0],
       ["A year or more", 1],
     ],
+  );
+});
+
+test("time to finish note accounts for completed runs without a start date", () => {
+  const finish = timeToFinish([
+    game({
+      name: "Ten days",
+      playthroughs: [
+        run({ started: date("2020-01-01"), completed: date("2020-01-11") }),
+      ],
+    }),
+    game({
+      name: "No start",
+      playthroughs: [run({ completed: date("2020-02-01") })],
+    }),
+    game({
+      name: "No completion",
+      playthroughs: [run({ started: date("2020-01-01") })],
+    }),
+    game({ name: "No dates", playthroughs: [run()] }),
+  ]);
+
+  assert.equal(finish.sample, 1);
+  assert.equal(finish.missingStartDates, 1);
+  assert.equal(
+    timeToFinishNote(finish),
+    "Only 1 of 4 completed runs has exact start and end dates. 0 use a year-only or range date and 2 have no completion date, and 1 of those also lacks a start date, and 1 has a completion date but no start date.",
   );
 });
 

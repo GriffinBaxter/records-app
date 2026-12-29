@@ -7,7 +7,7 @@ interface MoveRankDialogProps {
   section: "backlog" | "completed";
   currentRank: number;
   total: number;
-  onMove: (rank: number) => void;
+  onMove: (rank: number) => string | null;
   onClose: () => void;
 }
 
@@ -41,7 +41,11 @@ export function MoveRankDialog({
       setError(`Choose a rank from 1 to ${total}.`);
       return;
     }
-    onMove(numeric);
+    const moveError = onMove(numeric);
+    if (moveError) {
+      setError(moveError);
+      return;
+    }
     onClose();
   }
 

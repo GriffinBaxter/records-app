@@ -15,6 +15,7 @@ import {
 import type { GitStatus } from "./api";
 import { ApiError, isAuthenticationError } from "./api-response";
 import type { GameDialogResult } from "./GameDialog";
+import type { JsonDiffPreview } from "../shared/annotated-diff";
 import type {
   BacklogDetails,
   Game,
@@ -128,7 +129,7 @@ export function useLibraryController() {
   const [canUndo, setCanUndo] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
-  const [commitDiff, setCommitDiff] = useState("");
+  const [commitDiff, setCommitDiff] = useState<JsonDiffPreview | null>(null);
   const [commitError, setCommitError] = useState("");
   const [showCommitDialog, setShowCommitDialog] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -173,6 +174,9 @@ export function useLibraryController() {
   const undoRef = useRef<() => void>(() => {});
   const authenticationRef = useRef<AuthenticationState>("checking");
   const refreshDeferredRef = useRef(false);
+  const savingRef = useRef(false);
+  savingRef.current = saving;
+  const refreshBlockedRef = useRef(false);
   const modalOpen = Boolean(
     dialog || showCatalogDialog || showCommitDialog || showHistory,
   );
@@ -445,6 +449,7 @@ export function useLibraryController() {
       setRecords(response.records);
       setDraftRecords(response.records);
       setOptions(response.options);
+      void refreshGitStatus();
     } catch (loadError) {
       if (!requireSignIn(loadError)) {
         setError(
@@ -467,6 +472,8 @@ export function useLibraryController() {
       applyAuthentication("signed-in");
       if (!recordsRef.current) {
         await retryLoad();
+      } else {
+        void refreshGitStatus();
       }
     } catch (loginFailure) {
       setLoginError(
@@ -615,9 +622,9 @@ export function useLibraryController() {
     name: string,
     rating?: number,
     backlog?: BacklogDetails,
-  ): boolean {
+  ): string | null {
     if (!draftRecords) {
-      return false;
+      return "Game data is still loading.";
     }
     const result = saveTitleToGames(draftRecords, {
       titleName,
@@ -626,8 +633,7 @@ export function useLibraryController() {
       backlog,
     });
     if ("error" in result) {
-      setError(result.error);
-      return false;
+      return result.error;
     }
     applyDraft(result.data, "Game updated.");
     if (name !== titleName) {
@@ -638,7 +644,7 @@ export function useLibraryController() {
     }
     setDialog(null);
     setError("");
-    return true;
+    return null;
   }
 
   function openGame(titleName: string, facet: LibraryFacet = "all") {
@@ -695,9 +701,9 @@ export function useLibraryController() {
     titleName: string,
     section: "backlog" | "completed",
     newRank: number,
-  ): boolean {
+  ): string | null {
     if (!draftRecords) {
-      return false;
+      return "Game data is still loading.";
     }
     const sectionGames =
       section === "backlog" ? backlogTitles : completedTitles;
@@ -706,12 +712,11 @@ export function useLibraryController() {
       newRank < 1 ||
       newRank > sectionGames.length
     ) {
-      setError(`Choose a rank from 1 to ${sectionGames.length}.`);
-      return false;
+      return `Choose a rank from 1 to ${sectionGames.length}.`;
     }
     const game = draftRecords.titles.find((entry) => entry.name === titleName);
     if (!game?.id) {
-      return false;
+      return "That game could not be found in the current draft.";
     }
     const next = rankGameAtPosition(
       draftRecords,
@@ -720,25 +725,24 @@ export function useLibraryController() {
       newRank - 1,
     );
     if (next === draftRecords) {
-      return false;
+      return "That game is not eligible for this rank.";
     }
     applyDraft(next, `Moved “${titleName}” to rank ${newRank}.`);
     setError("");
-    return true;
+    return null;
   }
 
-  function renameGame(titleName: string, nextName: string): boolean {
+  function renameGame(titleName: string, nextName: string): string | null {
     if (!draftRecords) {
-      return false;
+      return "Game data is still loading.";
     }
     const cleanName = nextName.trim();
     const nameError = validateTitleName(cleanName);
     if (nameError) {
-      setError(nameError);
-      return false;
+      return nameError;
     }
     if (cleanName === titleName) {
-      return false;
+      return null;
     }
     if (
       draftRecords.titles.some(
@@ -747,10 +751,7 @@ export function useLibraryController() {
           game.name.toLowerCase() === cleanName.toLowerCase(),
       )
     ) {
-      setError(
-        `A game named “${cleanName}” already exists. Use Edit details to review a merge.`,
-      );
-      return false;
+      return `A game named “${cleanName}” already exists. Use Edit details to review a merge.`;
     }
     const titles = draftRecords.titles.map((game) =>
       game.name === titleName ? { ...game, name: cleanName } : game,
@@ -764,28 +765,29 @@ export function useLibraryController() {
       commitRoute({ ...current, game: cleanName }, "replace");
     }
     setError("");
-    return true;
+    return null;
   }
 
-  function updateGameRating(titleName: string, rating: number | undefined) {
+  function updateGameRating(
+    titleName: string,
+    rating: number | undefined,
+  ): string | null {
     if (!draftRecords) {
-      return false;
+      return "Game data is still loading.";
     }
     const game = draftRecords.titles.find((entry) => entry.name === titleName);
     if (!game) {
-      return false;
+      return "That game could not be found in the current draft.";
     }
     const canRate = game.playthroughs.some(
       (playthrough) => playthrough.status === "completed",
     );
     const ratingError = validateRating(rating);
     if (ratingError) {
-      setError(ratingError);
-      return false;
+      return ratingError;
     }
     if (rating !== undefined && !canRate) {
-      setError("Rating requires a completed playthrough.");
-      return false;
+      return "Rating requires a completed playthrough.";
     }
     const titles = draftRecords.titles.map((entry) => {
       if (entry.name !== titleName) {
@@ -801,22 +803,21 @@ export function useLibraryController() {
     });
     applyDraft({ ...draftRecords, titles }, "Rating updated.");
     setError("");
-    return true;
+    return null;
   }
 
-  function updateBacklogNote(titleName: string, notes: string) {
+  function updateBacklogNote(titleName: string, notes: string): string | null {
     if (!draftRecords) {
-      return false;
+      return "Game data is still loading.";
     }
     const game = draftRecords.titles.find((entry) => entry.name === titleName);
     if (!game?.backlog) {
-      return false;
+      return "That game is not in the backlog.";
     }
     const cleanNotes = cleanNote(notes);
     const noteError = validateNote(cleanNotes);
     if (noteError) {
-      setError(noteError);
-      return false;
+      return noteError;
     }
     const titles = draftRecords.titles.map((entry) => {
       if (entry.name !== titleName || !entry.backlog) {
@@ -835,7 +836,7 @@ export function useLibraryController() {
       cleanNotes ? "Backlog note updated." : "Backlog note removed.",
     );
     setError("");
-    return true;
+    return null;
   }
 
   function reviewMerge(sourceTitleName: string, canonicalTitleName: string) {
@@ -884,22 +885,21 @@ export function useLibraryController() {
     setError("");
   }
 
-  function savePlaythrough(result: GameDialogResult): boolean {
+  function savePlaythrough(result: GameDialogResult): string | null {
     if (
       !draftRecords ||
       !dialog ||
       dialog.kind === "title" ||
       dialog.kind === "merge-review"
     ) {
-      return false;
+      return "Game data is still loading.";
     }
     if (result.kind === "backlog") {
       const titleName =
         dialog.kind === "new-title" ? undefined : dialog.titleName;
       const name = result.name?.trim() ?? "";
       if (!titleName && !name) {
-        setError("Enter a game name.");
-        return false;
+        return "Enter a game name.";
       }
       const backlogResult = saveBacklogToGames(draftRecords, {
         titleName,
@@ -908,8 +908,7 @@ export function useLibraryController() {
         position: result.position,
       });
       if ("error" in backlogResult) {
-        setError(backlogResult.error);
-        return false;
+        return backlogResult.error;
       }
       applyDraft(
         backlogResult.data,
@@ -919,14 +918,13 @@ export function useLibraryController() {
       );
       setDialog(null);
       setError("");
-      return true;
+      return null;
     }
 
     if (dialog.kind === "new-title") {
       const name = result.name?.trim() ?? "";
       if (!name) {
-        setError("Enter a game name.");
-        return false;
+        return "Enter a game name.";
       }
       const createResult = createGameWithPlaythrough(draftRecords, {
         name,
@@ -935,13 +933,12 @@ export function useLibraryController() {
         position: result.position,
       });
       if ("error" in createResult) {
-        setError(createResult.error);
-        return false;
+        return createResult.error;
       }
       applyDraft(createResult.data, "Game added.");
       setDialog(null);
       setError("");
-      return true;
+      return null;
     }
 
     const plan = planPlaythroughChange(draftRecords, {
@@ -963,8 +960,7 @@ export function useLibraryController() {
         dialog.kind === "add-playthrough" ? dialog.moveFromBacklog : undefined,
     });
     if ("error" in plan) {
-      setError(plan.error);
-      return false;
+      return plan.error;
     }
     if (
       plan.data.fields.length > 0 &&
@@ -972,7 +968,7 @@ export function useLibraryController() {
         `Saving this change will remove:\n\n${plan.data.fields.map((field) => `• ${field}`).join("\n")}\n\nContinue?`,
       )
     ) {
-      return false;
+      return null;
     }
     applyDraft(plan.data.records, plan.data.message);
     if (dialog.kind === "add-playthrough" && dialog.moveFromBacklog) {
@@ -990,7 +986,7 @@ export function useLibraryController() {
     }
     setDialog(null);
     setError("");
-    return true;
+    return null;
   }
 
   function deletePlaythrough(
@@ -998,9 +994,9 @@ export function useLibraryController() {
     playthroughIndex: number,
     status: GameStatus,
     runNumber: number,
-  ) {
+  ): string | null {
     if (!draftRecords) {
-      return;
+      return "Game data is still loading.";
     }
     const plan = planPlaythroughDelete(draftRecords, {
       titleName: game.name,
@@ -1009,30 +1005,33 @@ export function useLibraryController() {
       runNumber,
     });
     if ("error" in plan) {
-      setError(plan.error);
-      return;
+      return plan.error;
     }
     if (!window.confirm(plan.data.warning)) {
-      return;
+      return null;
     }
     applyDraft(plan.data.records, "Playthrough removed.");
     setError("");
+    return null;
   }
 
-  function removeBacklogTitle(game: Game) {
-    if (!draftRecords || !game.backlog) {
-      return;
+  function removeBacklogTitle(game: Game): string | null {
+    if (!draftRecords) {
+      return "Game data is still loading.";
+    }
+    if (!game.backlog) {
+      return "That game is not in the backlog.";
     }
     if (!window.confirm(`Remove “${game.name}” from your backlog?`)) {
-      return;
+      return null;
     }
     const result = removeBacklogFromGames(draftRecords, game.name);
     if ("error" in result) {
-      setError(result.error);
-      return;
+      return result.error;
     }
     applyDraft(result.data, "Game removed from the backlog.");
     setError("");
+    return null;
   }
 
   async function persistRecords(draft: GameData): Promise<void> {
@@ -1205,6 +1204,9 @@ export function useLibraryController() {
       refreshDeferredRef.current = true;
       return;
     }
+    if (savingRef.current || refreshBlockedRef.current) {
+      return;
+    }
     const draft = draftRecordsRef.current;
     const saved = recordsRef.current;
     if (!draft || !saved || !sameJsonValue(draft, saved)) {
@@ -1214,7 +1216,11 @@ export function useLibraryController() {
     const requestId = ++recordsRequestId.current;
     try {
       const response = await loadRecords();
-      if (requestId !== recordsRequestId.current) {
+      if (
+        requestId !== recordsRequestId.current ||
+        savingRef.current ||
+        refreshBlockedRef.current
+      ) {
         return;
       }
       const latestDraft = draftRecordsRef.current;
@@ -1258,7 +1264,7 @@ export function useLibraryController() {
         loadJsonDiff(),
       ]);
       setGitStatus(status);
-      setCommitDiff(result.diff);
+      setCommitDiff(result);
       setShowCommitDialog(true);
     } catch (commitError) {
       if (!requireSignIn(commitError)) {
@@ -1278,7 +1284,7 @@ export function useLibraryController() {
     try {
       const result = await commitJson();
       setShowCommitDialog(false);
-      setCommitDiff("");
+      setCommitDiff(null);
       await refreshGitStatus();
       setNotice(`Committed and pushed ${result.sha.slice(0, 7)}.`);
     } catch (error) {
@@ -1303,6 +1309,8 @@ export function useLibraryController() {
       return;
     }
 
+    refreshBlockedRef.current = true;
+    recordsRequestId.current += 1;
     setSaving(true);
     setError("");
     try {
@@ -1329,11 +1337,15 @@ export function useLibraryController() {
         );
       }
     } finally {
+      recordsRequestId.current += 1;
+      refreshBlockedRef.current = false;
       setSaving(false);
     }
   }
 
   async function handleSaveOptions(nextOptions: OptionsCatalog) {
+    refreshBlockedRef.current = true;
+    recordsRequestId.current += 1;
     try {
       const response = await saveOptions(nextOptions, optionsRevision.current);
       optionsRevision.current = response.optionsRevision;
@@ -1343,10 +1355,15 @@ export function useLibraryController() {
     } catch (saveError) {
       requireSignIn(saveError);
       throw saveError;
+    } finally {
+      recordsRequestId.current += 1;
+      refreshBlockedRef.current = false;
     }
   }
 
   async function reloadOptions(): Promise<OptionsCatalog> {
+    refreshBlockedRef.current = true;
+    recordsRequestId.current += 1;
     try {
       const response = await loadRecords();
       optionsRevision.current = response.optionsRevision;
@@ -1355,6 +1372,9 @@ export function useLibraryController() {
     } catch (loadError) {
       requireSignIn(loadError);
       throw loadError;
+    } finally {
+      recordsRequestId.current += 1;
+      refreshBlockedRef.current = false;
     }
   }
 

@@ -128,7 +128,7 @@ interface GameDialogProps {
   backlogCount: number;
   options: OptionsCatalog;
   onClose: () => void;
-  onSave: (result: GameDialogResult) => boolean;
+  onSave: (result: GameDialogResult) => string | null;
 }
 
 export type GameDialogResult =
@@ -265,7 +265,7 @@ export function GameDialog({
       return;
     }
     if (isBacklog) {
-      onSave({
+      const backlogError = onSave({
         kind: "backlog",
         name: cleanName,
         backlog: {
@@ -275,6 +275,9 @@ export function GameDialog({
         },
         ...(mode === "new-title" ? { position: numericPosition } : {}),
       });
+      if (backlogError) {
+        setError(backlogError);
+      }
       return;
     }
     const ratingError = validateRating(
@@ -351,7 +354,10 @@ export function GameDialog({
       ...(clearRating ? { clearRating: true } : {}),
       fieldsToClear,
     };
-    onSave(result);
+    const saveError = onSave(result);
+    if (saveError) {
+      setError(saveError);
+    }
   }
 
   const title =

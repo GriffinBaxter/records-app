@@ -5,6 +5,14 @@ updates:
     schedule:
       interval: "monthly"
     groups:
+      npm-deps:
+        patterns:
+          - "*"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
       action-deps:
         patterns:
           - "*"

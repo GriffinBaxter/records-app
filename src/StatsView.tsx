@@ -20,6 +20,7 @@ import {
   ratingStats,
   sourceBreakdown,
   timeToFinish,
+  timeToFinishNote,
   yearReview,
 } from "./stats";
 
@@ -712,11 +713,7 @@ export function StatsView({ records, options }: StatsViewProps) {
       <Card
         id="stats-finish"
         kicker="Start to finish"
-        note={`Only ${finish.sample} of ${finish.completedRuns} completed runs have exact start and end dates. ${finish.partialDates} use a year-only or range date and ${finish.missingCompletionDates} have no completion date${
-          finish.missingBoth > 0
-            ? `, and ${finish.missingBoth} of those also lack a start date`
-            : ""
-        }.`}
+        note={timeToFinishNote(finish)}
         title="Time to finish"
       >
         <div className="stats-kpis">

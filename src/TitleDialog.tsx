@@ -20,7 +20,7 @@ interface TitleDialogProps {
     name: string,
     rating: number | undefined,
     backlog?: BacklogDetails,
-  ) => boolean;
+  ) => string | null;
   onMerge: (name: string) => void;
 }
 
@@ -100,9 +100,12 @@ export function TitleDialog({
           ...(cleanNotes ? { note: cleanNotes } : {}),
         }
       : undefined;
-    if (onSave(cleanName, numericRating, backlog)) {
-      onClose();
+    const saveError = onSave(cleanName, numericRating, backlog);
+    if (saveError) {
+      setError(saveError);
+      return;
     }
+    onClose();
   }
 
   return (

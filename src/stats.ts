@@ -254,12 +254,16 @@ export function availableYears(games: Game[]): number[] {
   const years = new Set<number>();
   for (const game of games) {
     for (const playthrough of game.playthroughs) {
-      if (playthrough.status !== "completed") {
-        continue;
-      }
-      const year = yearOf(playthrough.completed);
-      if (year !== null) {
-        years.add(year);
+      if (playthrough.status === "completed") {
+        const year = yearOf(playthrough.completed);
+        if (year !== null) {
+          years.add(year);
+        }
+      } else if (playthrough.status === "abandoned") {
+        const year = yearOf(playthrough.lastPlayed ?? playthrough.started);
+        if (year !== null) {
+          years.add(year);
+        }
       }
     }
   }
@@ -624,6 +628,18 @@ export function timeToFinish(games: Game[]): FinishStats {
     missingBoth,
     conflicts,
   };
+}
+
+export function timeToFinishNote(finish: FinishStats): string {
+  const missingBoth =
+    finish.missingBoth > 0
+      ? `, and ${finish.missingBoth} of those also ${finish.missingBoth === 1 ? "lacks" : "lack"} a start date`
+      : "";
+  const missingStart =
+    finish.missingStartDates > 0
+      ? `, and ${finish.missingStartDates} ${finish.missingStartDates === 1 ? "has" : "have"} a completion date but no start date`
+      : "";
+  return `Only ${finish.sample} of ${finish.completedRuns} completed runs ${finish.sample === 1 ? "has" : "have"} exact start and end dates. ${finish.partialDates} ${finish.partialDates === 1 ? "uses" : "use"} a year-only or range date and ${finish.missingCompletionDates} ${finish.missingCompletionDates === 1 ? "has" : "have"} no completion date${missingBoth}${missingStart}.`;
 }
 
 export function backlogStats(records: GameData): BacklogStats {

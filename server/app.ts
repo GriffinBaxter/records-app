@@ -24,7 +24,7 @@ import {
 import { HttpError } from "./errors.js";
 import {
   commitAndPushJson,
-  getJsonDiff,
+  getJsonDiffPreview,
   getGitStatus,
   restoreJsonFromLocalMain,
 } from "./git.js";
@@ -345,7 +345,7 @@ export function createApp({
   app.get("/api/git/diff", async (_request, response, next) => {
     try {
       await withRepositoryLock(async () => {
-        response.json({ diff: await getJsonDiff() });
+        response.json(await getJsonDiffPreview());
       });
     } catch (error) {
       next(error);

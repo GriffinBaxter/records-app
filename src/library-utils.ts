@@ -221,9 +221,14 @@ export function removeBacklogEntry(
 ): GameData {
   return {
     ...records,
-    titles: records.titles.map((title) =>
-      title.id === titleId ? { ...title, backlog: undefined } : title,
-    ),
+    titles: records.titles.map((title) => {
+      if (title.id !== titleId) {
+        return title;
+      }
+      const updated = { ...title };
+      delete updated.backlog;
+      return updated;
+    }),
     rankings: {
       ...records.rankings,
       backlog: records.rankings.backlog.filter((id) => id !== titleId),
@@ -341,8 +346,13 @@ export function sameJsonValue(left: unknown, right: unknown): boolean {
   ) {
     return false;
   }
-  const leftEntries = Object.entries(left);
-  const rightEntries = new Map(Object.entries(right));
+  // Match JSON semantics: an own property whose value is undefined is absent.
+  const leftEntries = Object.entries(left).filter(
+    ([, value]) => value !== undefined,
+  );
+  const rightEntries = new Map(
+    Object.entries(right).filter(([, value]) => value !== undefined),
+  );
   return (
     leftEntries.length === rightEntries.size &&
     leftEntries.every(

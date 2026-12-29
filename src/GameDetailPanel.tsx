@@ -28,13 +28,13 @@ interface GameDetailPanelProps {
     playthroughIndex: number,
     status: GameStatus,
     runNumber: number,
-  ) => void;
+  ) => string | null;
   onStartPlaythrough: (game: Game) => void;
-  onRemoveBacklog: (game: Game) => void;
+  onRemoveBacklog: (game: Game) => string | null;
   onRequestMove: (section: "backlog" | "completed", rank: number) => void;
-  onRename: (name: string, nextName: string) => boolean;
-  onRate: (rating: number | undefined) => void;
-  onNote: (notes: string) => void;
+  onRename: (name: string, nextName: string) => string | null;
+  onRate: (rating: number | undefined) => string | null;
+  onNote: (notes: string) => string | null;
 }
 
 const STATUS_LABELS: Record<GameStatus | "backlog", string> = {
@@ -121,6 +121,7 @@ export function GameDetailPanel({
   const [name, setName] = useState(game.name);
   const [editingName, setEditingName] = useState(false);
   const [note, setNote] = useState(game.backlog?.note ?? "");
+  const [actionError, setActionError] = useState("");
   const backlog = game.backlog;
   const latestRun = playthroughs.at(-1)?.playthrough;
   const factsPlatforms = backlog?.platformIds ?? latestRun?.platformIds ?? [];
@@ -133,6 +134,7 @@ export function GameDetailPanel({
   useEffect(() => {
     setName(game.name);
     setEditingName(false);
+    setActionError("");
   }, [game.name]);
 
   useEffect(() => {
@@ -141,9 +143,13 @@ export function GameDetailPanel({
 
   function handleRename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (onRename(game.name, name)) {
-      setEditingName(false);
+    const renameError = onRename(game.name, name);
+    if (renameError) {
+      setActionError(renameError);
+      return;
     }
+    setActionError("");
+    setEditingName(false);
   }
 
   return (
@@ -197,7 +203,10 @@ export function GameDetailPanel({
                 autoFocus
                 id="nx-game-name"
                 maxLength={TITLE_NAME_MAX_LENGTH}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setActionError("");
+                }}
                 value={name}
               />
               <button
@@ -212,6 +221,7 @@ export function GameDetailPanel({
                 onClick={() => {
                   setName(game.name);
                   setEditingName(false);
+                  setActionError("");
                 }}
                 type="button"
               >
@@ -278,18 +288,24 @@ export function GameDetailPanel({
       </div>
 
       <div className="nx-detail-body">
+        {actionError && (
+          <p className="form-error nx-detail-error" role="alert">
+            {actionError}
+          </p>
+        )}
         <div className="nx-quick-grid">
           {canRate && (
             <label className="nx-field">
               <span>Rating</span>
               <select
-                onChange={(event) =>
-                  onRate(
+                onChange={(event) => {
+                  const rateError = onRate(
                     event.target.value === ""
                       ? undefined
                       : Number(event.target.value),
-                  )
-                }
+                  );
+                  setActionError(rateError ?? "");
+                }}
                 value={game.rating ?? ""}
               >
                 <option value="">No rating</option>
@@ -360,7 +376,10 @@ export function GameDetailPanel({
               {noteChanged && (
                 <button
                   className="nx-text-button"
-                  onClick={() => onNote(note)}
+                  onClick={() => {
+                    const noteError = onNote(note);
+                    setActionError(noteError ?? "");
+                  }}
                   type="button"
                 >
                   Save note
@@ -371,7 +390,10 @@ export function GameDetailPanel({
               <span className="visually-hidden">Backlog note</span>
               <textarea
                 maxLength={NOTE_MAX_LENGTH}
-                onChange={(event) => setNote(event.target.value)}
+                onChange={(event) => {
+                  setNote(event.target.value);
+                  setActionError("");
+                }}
                 placeholder="Add a note about this backlog entry"
                 rows={3}
                 value={note}
@@ -424,14 +446,15 @@ export function GameDetailPanel({
                       </button>
                       <button
                         className="nx-text-button is-danger"
-                        onClick={() =>
-                          onDeletePlaythrough(
+                        onClick={() => {
+                          const deleteError = onDeletePlaythrough(
                             game,
                             run.index,
                             run.playthrough.status,
                             run.runNumber,
-                          )
-                        }
+                          );
+                          setActionError(deleteError ?? "");
+                        }}
                         type="button"
                       >
                         Delete
@@ -512,7 +535,10 @@ export function GameDetailPanel({
         {backlog && (
           <button
             className="nx-text-button is-danger nx-remove-backlog"
-            onClick={() => onRemoveBacklog(game)}
+            onClick={() => {
+              const removeError = onRemoveBacklog(game);
+              setActionError(removeError ?? "");
+            }}
             type="button"
           >
             Remove from backlog

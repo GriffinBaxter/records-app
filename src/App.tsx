@@ -1,11 +1,11 @@
 ﻿import { lazy, Suspense } from "react";
 import { CatalogDialog } from "./CatalogDialog";
+import { CommitDiffDialog } from "./CommitDiffDialog";
 import { GameDialog } from "./GameDialog";
 import { HistoryPanel } from "./HistoryPanel";
 import { LibraryView } from "./LibraryView";
 import { LoginScreen } from "./LoginScreen";
 import { MergeReviewDialog } from "./MergeReviewDialog";
-import { Modal } from "./Modal";
 import { NowView } from "./NowView";
 import { TitleDialog } from "./TitleDialog";
 import { useLibraryController } from "./useLibraryController";
@@ -211,6 +211,8 @@ function App() {
     });
   }
 
+  const resetUnavailable = !gitStatus?.head;
+
   const statusBanners = (
     <>
       {error && (
@@ -392,13 +394,16 @@ function App() {
               disabled={
                 saving ||
                 committing ||
+                resetUnavailable ||
                 (!gitStatus?.dirtyJson && !hasUnsavedChanges)
               }
               onClick={handleResetJsonToMain}
               title={
-                !gitStatus?.dirtyJson && !hasUnsavedChanges
-                  ? "There are no local changes to reset."
-                  : "Discard unsaved edits and uncommitted JSON changes, restoring both data files from local main."
+                resetUnavailable
+                  ? "There are no committed data changes on main to restore yet."
+                  : !gitStatus?.dirtyJson && !hasUnsavedChanges
+                    ? "There are no local changes to reset."
+                    : "Discard unsaved edits and uncommitted JSON changes, restoring both data files from local main."
               }
               type="button"
             >
@@ -621,53 +626,15 @@ function App() {
             />
           ) : null;
         })()}
-      {showCommitDialog && (
-        <Modal
-          className="game-dialog"
-          closeDisabled={committing}
-          labelledBy="commit-dialog-title"
+      {showCommitDialog && commitDiff && (
+        <CommitDiffDialog
+          committing={committing}
+          error={commitError}
           onClose={() => setShowCommitDialog(false)}
-        >
-          <div className="modal-heading">
-            <div>
-              <span className="dialog-kicker">GitHub</span>
-              <h2 id="commit-dialog-title">Commit data changes</h2>
-            </div>
-            <button
-              aria-label="Close commit dialog"
-              className="icon-button"
-              disabled={committing}
-              onClick={() => setShowCommitDialog(false)}
-              type="button"
-            >
-              ×
-            </button>
-          </div>
-          <pre className="commit-diff">{commitDiff || "No JSON diff."}</pre>
-          {commitError && (
-            <p className="form-error" role="alert">
-              {commitError}
-            </p>
-          )}
-          <div className="modal-actions">
-            <button
-              className="button button-quiet"
-              disabled={committing}
-              onClick={() => setShowCommitDialog(false)}
-              type="button"
-            >
-              Cancel
-            </button>
-            <button
-              className="button button-primary"
-              disabled={committing || gitStatus?.updateAvailable}
-              onClick={handleCommitJson}
-              type="button"
-            >
-              {committing ? "Committing…" : "Commit and push"}
-            </button>
-          </div>
-        </Modal>
+          onCommit={handleCommitJson}
+          preview={commitDiff}
+          updateAvailable={Boolean(gitStatus?.updateAvailable)}
+        />
       )}
       {showCatalogDialog && (
         <CatalogDialog

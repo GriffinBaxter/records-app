@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -10,8 +12,19 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
+
+function fixtureText(name: string): string {
+  return readFileSync(resolve("fixtures", name), "utf8").replace(/\r\n/g, "\n");
+}
+
+const baseGames = fixtureText("games-ranked.json");
+const baseOptions = fixtureText("game-options.json");
+const v2Games = baseGames.replace("Alpha Quest", "Alpha Quest v2");
+const v2Options = baseOptions.replace('"PC"', '"PC v2"');
+const v3Games = v2Games.replace("Alpha Quest v2", "Alpha Quest v3");
+const v4Games = v2Games.replace("Alpha Quest v2", "Alpha Quest v4");
 
 let root: string;
 let originData: string;
@@ -97,7 +110,7 @@ before(async () => {
   await writeFile(keyPath, privateKey, "utf8");
 
   const data = await seedOrigin("data", async (work) => {
-    await writeDataFiles(work, '{"v":1}\n', '{"options":1}\n');
+    await writeDataFiles(work, baseGames, baseOptions);
   });
   originData = data.origin;
   dataWork = data.work;
@@ -105,6 +118,7 @@ before(async () => {
 
   const app = await seedOrigin("app", async (work) => {
     await writeFile(join(work, "app.txt"), "one\n", "utf8");
+    await cp(resolve("schema"), join(work, "schema"), { recursive: true });
   });
   appWork = app.work;
   appRepo = app.clone;
@@ -148,7 +162,7 @@ after(async () => {
 });
 
 test("applyDataUpdate pulls origin changes and discards dirty JSON", async () => {
-  await writeDataFiles(dataWork, '{"v":2}\n', '{"options":2}\n');
+  await writeDataFiles(dataWork, v2Games, v2Options);
   git(dataWork, "add", "data");
   git(dataWork, "commit", "-m", "Update data");
   git(dataWork, "push", "origin", "main");
@@ -164,28 +178,44 @@ test("applyDataUpdate pulls origin changes and discards dirty JSON", async () =>
   assert.ok(update.changedFiles.includes("data/games-ranked.json"));
   assert.equal(
     await readText(join(dataRepo, "data", "games-ranked.json")),
-    '{"v":2}\n',
+    v2Games,
   );
   assert.equal(
     await readText(join(dataRepo, "data", "game-options.json")),
-    '{"options":2}\n',
+    v2Options,
   );
   assert.equal(git(dataRepo, "status", "--porcelain"), "");
 });
 
 test("commitAndPushJson commits dirty JSON and pushes it to origin", async () => {
-  await writeFile(
-    join(dataRepo, "data", "games-ranked.json"),
-    '{"v":3}\n',
-    "utf8",
+  await writeFile(join(dataRepo, "data", "games-ranked.json"), v3Games, "utf8");
+  const preview = await gitModule.getJsonDiffPreview();
+  assert.deepEqual(preview.errors, []);
+  const annotatedGames = preview.annotated?.files.find((file) =>
+    file.path.endsWith("games-ranked.json"),
   );
+  assert.ok(annotatedGames);
+  assert.ok(
+    annotatedGames.lines.some(
+      (line) =>
+        line.kind === "removed" &&
+        line.text.includes('"name": "Alpha Quest v2"'),
+    ),
+  );
+  assert.ok(
+    annotatedGames.lines.some(
+      (line) =>
+        line.kind === "added" && line.text.includes('"name": "Alpha Quest v3"'),
+    ),
+  );
+
   const result = await gitModule.commitAndPushJson();
 
   assert.match(result.message, /^Update Records data \(/);
   assert.equal(result.sha, git(dataRepo, "rev-parse", "HEAD"));
   assert.equal(
     git(originData, "show", "main:data/games-ranked.json"),
-    '{"v":3}',
+    v3Games.trim(),
   );
   assert.equal(git(dataRepo, "status", "--porcelain"), "");
 });
@@ -200,7 +230,7 @@ test("commitAndPushJson restores the previous commit when push fails", async () 
   try {
     await writeFile(
       join(dataRepo, "data", "games-ranked.json"),
-      '{"v":4}\n',
+      v4Games,
       "utf8",
     );
     const headBefore = git(dataRepo, "rev-parse", "HEAD");
@@ -212,7 +242,7 @@ test("commitAndPushJson restores the previous commit when push fails", async () 
     assert.equal(git(dataRepo, "rev-parse", "HEAD"), headBefore);
     assert.equal(
       await readText(join(dataRepo, "data", "games-ranked.json")),
-      '{"v":4}\n',
+      v4Games,
     );
     assert.match(git(dataRepo, "status", "--porcelain"), /games-ranked\.json/);
   } finally {
@@ -220,9 +250,30 @@ test("commitAndPushJson restores the previous commit when push fails", async () 
   }
 });
 
+test("commitAndPushJson rejects invalid working data without committing", async () => {
+  await writeFile(
+    join(dataRepo, "data", "games-ranked.json"),
+    '{"titles":[],"rankings":{"completed":["aaaaaaaaaaaaaaaaaaaa"],"backlog":[]}}\n',
+    "utf8",
+  );
+  const preview = await gitModule.getJsonDiffPreview();
+  assert.equal(preview.annotated, null);
+  assert.ok(preview.errors.some((error) => error.includes("missing title")));
+  const headBefore = git(dataRepo, "rev-parse", "HEAD");
+  await assert.rejects(gitModule.commitAndPushJson(), (error: unknown) => {
+    assert.equal((error as { status?: number }).status, 400);
+    assert.equal((error as { code?: string }).code, "invalid-data");
+    assert.match((error as Error).message, /missing title/);
+    return true;
+  });
+  assert.equal(git(dataRepo, "rev-parse", "HEAD"), headBefore);
+  assert.match(git(dataRepo, "status", "--porcelain"), /games-ranked\.json/);
+});
+
 test("applyAppUpdate pulls origin changes and rollback restores the old head", async () => {
   await writeFile(join(appWork, "app.txt"), "two\n", "utf8");
-  git(appWork, "add", "app.txt");
+  await writeFile(join(appWork, "new-file.txt"), "three\n", "utf8");
+  git(appWork, "add", "app.txt", "new-file.txt");
   git(appWork, "commit", "-m", "Update app");
   git(appWork, "push", "origin", "main");
 
@@ -233,11 +284,14 @@ test("applyAppUpdate pulls origin changes and rollback restores the old head", a
   assert.equal(update.updated, true);
   assert.equal(update.previousHead, previousHead);
   assert.ok(update.changedFiles.includes("app.txt"));
+  assert.ok(update.changedFiles.includes("new-file.txt"));
   assert.equal(await readText(join(appRepo, "app.txt")), "two\n");
+  assert.equal(await readText(join(appRepo, "new-file.txt")), "three\n");
   assert.equal(git(appRepo, "status", "--porcelain"), "");
 
   await gitModule.rollbackAppUpdate(previousHead);
   assert.equal(git(appRepo, "rev-parse", "HEAD"), previousHead);
   assert.equal(await readText(join(appRepo, "app.txt")), "one\n");
+  await assert.rejects(readFile(join(appRepo, "new-file.txt"), "utf8"));
   assert.equal(git(appRepo, "status", "--porcelain"), "");
 });

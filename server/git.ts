@@ -1,10 +1,17 @@
 import { execFile } from "node:child_process";
 import { createSign } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import {
+  buildAnnotatedDiff,
+  type AnnotatedDiff,
+  type JsonDiffPreview,
+} from "../shared/annotated-diff.js";
+import type { GameData, OptionsCatalog } from "../shared/types.js";
 import { HttpError } from "./errors.js";
 import { appRoot, dataDirectory, dataRepoRoot } from "./paths.js";
+import { validateGameData, validateOptionsCatalog } from "./validation.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -16,6 +23,60 @@ const gamesPath = resolve(dataDirectory, "games-ranked.json");
 const optionsPath = resolve(dataDirectory, "game-options.json");
 const gamesRelative = toGitPath(relative(dataRepoRoot, gamesPath));
 const optionsRelative = toGitPath(relative(dataRepoRoot, optionsPath));
+
+interface WorkingData {
+  games?: GameData;
+  options?: OptionsCatalog;
+  errors: string[];
+}
+
+function dataFileErrorMessage(file: string, error: unknown): string {
+  return `${file}: ${error instanceof Error ? error.message : String(error)}`;
+}
+
+async function readWorkingData(): Promise<WorkingData> {
+  const errors: string[] = [];
+  let optionsValue: unknown;
+  let options: OptionsCatalog | undefined;
+  try {
+    optionsValue = JSON.parse(await readFile(optionsPath, "utf8")) as unknown;
+  } catch (error) {
+    errors.push(dataFileErrorMessage("game-options.json", error));
+  }
+  if (optionsValue !== undefined) {
+    const catalogErrors = validateOptionsCatalog(optionsValue);
+    if (catalogErrors.length > 0) {
+      errors.push(
+        ...catalogErrors.map((error) => `game-options.json: ${error}`),
+      );
+    } else {
+      options = optionsValue as OptionsCatalog;
+    }
+  }
+
+  let gamesValue: unknown;
+  let games: GameData | undefined;
+  try {
+    gamesValue = JSON.parse(await readFile(gamesPath, "utf8")) as unknown;
+  } catch (error) {
+    errors.push(dataFileErrorMessage("games-ranked.json", error));
+  }
+  if (gamesValue !== undefined && options) {
+    const result = validateGameData(gamesValue, options);
+    if (result.errors.length > 0) {
+      errors.push(
+        ...result.errors.map((error) => `games-ranked.json: ${error}`),
+      );
+    } else {
+      games = result.data;
+    }
+  }
+  return {
+    ...(games ? { games } : {}),
+    ...(options ? { options } : {}),
+    errors,
+  };
+}
 
 export type GitStatus = {
   gitConfigured: boolean;
@@ -58,16 +119,24 @@ export function validateGitHubAppConfiguration(): void {
 }
 
 async function gitAt(root: string, ...args: string[]): Promise<string> {
-  const result = await execFileAsync(
-    "git",
-    ["-c", `safe.directory=${root}`, ...args],
-    {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 10 * 1024 * 1024,
-    },
-  );
-  return result.stdout.trimEnd();
+  try {
+    const result = await execFileAsync(
+      "git",
+      ["-c", `safe.directory=${root}`, ...args],
+      {
+        cwd: root,
+        encoding: "utf8",
+        maxBuffer: 10 * 1024 * 1024,
+      },
+    );
+    return result.stdout.trimEnd();
+  } catch (error) {
+    throw new HttpError(
+      500,
+      gitFailureMessage(error, "The Git command failed."),
+      "git-command-failed",
+    );
+  }
 }
 
 async function tryGitAt(
@@ -114,7 +183,9 @@ export function parseGitStatus(output: string): string[] {
 }
 
 async function getDirtyFilePaths(): Promise<string[]> {
-  return parseGitStatus(await gitAt(dataRepoRoot, "status", "--porcelain"));
+  return parseGitStatus(
+    await gitAt(dataRepoRoot, "status", "--porcelain", "-uall"),
+  );
 }
 
 export async function getGitStatus(): Promise<GitStatus> {
@@ -136,7 +207,14 @@ export async function getGitStatus(): Promise<GitStatus> {
   }
 
   const branch = await gitAt(dataRepoRoot, "branch", "--show-current");
-  const head = await gitAt(dataRepoRoot, "rev-parse", "HEAD");
+  const head =
+    (await tryGitAt(
+      dataRepoRoot,
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "HEAD",
+    )) ?? "";
   const originHead = await tryGitAt(
     dataRepoRoot,
     "rev-parse",
@@ -149,9 +227,9 @@ export async function getGitStatus(): Promise<GitStatus> {
   const dirtyJson = dirtyFiles.some(
     (file) => file === gamesRelative || file === optionsRelative,
   );
-  let behind = false;
+  let behind = Boolean(originHead && !head);
   let ahead = false;
-  if (originHead) {
+  if (originHead && head) {
     const aheadCount = await tryGitAt(
       dataRepoRoot,
       "rev-list",
@@ -272,11 +350,11 @@ async function gitWithGithubToken(
       ...args,
     );
   } catch (error) {
-    throw new HttpError(
-      502,
-      gitFailureMessage(error, "The Git command failed."),
-      "git-command-failed",
-    );
+    const message =
+      error instanceof HttpError
+        ? error.message
+        : gitFailureMessage(error, "The Git command failed.");
+    throw new HttpError(502, message, "git-command-failed");
   }
 }
 
@@ -314,17 +392,34 @@ export async function applyDataUpdate(): Promise<{
     return { updated: false, changedFiles: [] };
   }
 
-  const changedFiles = splitLines(
-    await gitAt(dataRepoRoot, "diff", "--name-only", "HEAD", "origin/main"),
-  );
-  await gitAt(
-    dataRepoRoot,
-    "restore",
-    "--source=HEAD",
-    "--worktree",
-    "--",
-    ".",
-  );
+  const changedFiles = status.head
+    ? splitLines(
+        await gitAt(dataRepoRoot, "diff", "--name-only", "HEAD", "origin/main"),
+      )
+    : splitLines(
+        await gitAt(
+          dataRepoRoot,
+          "ls-tree",
+          "-r",
+          "--name-only",
+          "origin/main",
+        ),
+      );
+  if (status.head) {
+    await gitAt(
+      dataRepoRoot,
+      "restore",
+      "--source=HEAD",
+      "--worktree",
+      "--",
+      ".",
+    );
+  } else {
+    await Promise.all([
+      rm(gamesPath, { force: true }),
+      rm(optionsPath, { force: true }),
+    ]);
+  }
   await pullOrigin(dataRepoRoot, true);
   return { updated: true, changedFiles };
 }
@@ -369,6 +464,17 @@ export async function applyAppUpdate(): Promise<{
 }
 
 export async function rollbackAppUpdate(previousHead: string): Promise<void> {
+  const addedPaths = splitLines(
+    (await tryGitAt(
+      appRoot,
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "--diff-filter=A",
+      previousHead,
+      "HEAD",
+    )) ?? "",
+  );
   await gitAt(appRoot, "update-ref", "HEAD", previousHead);
   await gitAt(
     appRoot,
@@ -380,10 +486,27 @@ export async function rollbackAppUpdate(previousHead: string): Promise<void> {
     "--",
     ".",
   );
+  for (const path of addedPaths) {
+    await rm(resolve(appRoot, path), { force: true });
+  }
 }
 
 export async function restoreJsonFromLocalMain(): Promise<void> {
   await requireWorkTree(dataRepoRoot, "The data directory");
+  const localMain = await tryGitAt(
+    dataRepoRoot,
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "refs/heads/main",
+  );
+  if (!localMain) {
+    throw new HttpError(
+      400,
+      "The data repository has no commits on main to restore from yet.",
+      "git-no-main",
+    );
+  }
   await gitAt(
     dataRepoRoot,
     "restore",
@@ -394,11 +517,64 @@ export async function restoreJsonFromLocalMain(): Promise<void> {
   );
 }
 
-export async function getJsonDiff(): Promise<string> {
+export async function getJsonDiffPreview(): Promise<JsonDiffPreview> {
   if (!(await isWorkTree(dataRepoRoot))) {
-    return "";
+    return { annotated: { files: [] }, errors: [] };
   }
-  return gitAt(dataRepoRoot, "diff", "--", gamesRelative, optionsRelative);
+  const working = await readWorkingData();
+  if (working.errors.length > 0 || !working.games || !working.options) {
+    return { annotated: null, errors: working.errors };
+  }
+
+  let beforeGames: GameData | null = null;
+  let beforeOptions: OptionsCatalog | null = null;
+  let annotatedUnavailableReason: string | undefined;
+  const head = await tryGitAt(
+    dataRepoRoot,
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "HEAD",
+  );
+  if (head) {
+    try {
+      const [beforeGamesText, beforeOptionsText] = await Promise.all([
+        tryGitAt(dataRepoRoot, "show", `HEAD:${gamesRelative}`),
+        tryGitAt(dataRepoRoot, "show", `HEAD:${optionsRelative}`),
+      ]);
+      if (beforeGamesText !== null) {
+        beforeGames = JSON.parse(beforeGamesText) as GameData;
+      }
+      if (beforeOptionsText !== null) {
+        beforeOptions = JSON.parse(beforeOptionsText) as OptionsCatalog;
+      }
+    } catch {
+      annotatedUnavailableReason =
+        "The committed data version could not be read for annotation.";
+    }
+  }
+
+  let annotated: AnnotatedDiff | null = null;
+  if (!annotatedUnavailableReason) {
+    try {
+      annotated = buildAnnotatedDiff({
+        beforeGames,
+        afterGames: working.games,
+        beforeOptions,
+        afterOptions: working.options,
+        gamesPath: gamesRelative,
+        optionsPath: optionsRelative,
+      });
+    } catch {
+      annotatedUnavailableReason =
+        "The annotated diff could not be generated for this data.";
+    }
+  }
+  return {
+    annotated,
+    errors: [],
+    ...(annotatedUnavailableReason ? { annotatedUnavailableReason } : {}),
+  };
 }
 
 export async function commitAndPushJson(): Promise<{
@@ -413,6 +589,18 @@ export async function commitAndPushJson(): Promise<{
     );
   }
   await requireWorkTree(dataRepoRoot, "The data directory");
+  const workingData = await readWorkingData();
+  if (
+    workingData.errors.length > 0 ||
+    !workingData.games ||
+    !workingData.options
+  ) {
+    throw new HttpError(
+      400,
+      `Game data could not be committed. ${workingData.errors.join(" ")}`,
+      "invalid-data",
+    );
+  }
   await fetchOrigin(dataRepoRoot, true);
   const status = await getGitStatus();
   if (status.ahead) {
@@ -442,7 +630,13 @@ export async function commitAndPushJson(): Promise<{
     );
   }
 
-  const previousHead = await gitAt(dataRepoRoot, "rev-parse", "HEAD");
+  const previousHead = await tryGitAt(
+    dataRepoRoot,
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "HEAD",
+  );
   await gitAt(dataRepoRoot, "add", "--", gamesRelative, optionsRelative);
   const timestamp = new Date().toISOString();
   const message = `Update Records data (${timestamp})`;
@@ -463,8 +657,22 @@ export async function commitAndPushJson(): Promise<{
   try {
     await gitWithGithubToken(dataRepoRoot, ["push", "origin", "HEAD:main"]);
   } catch (error) {
-    await gitAt(dataRepoRoot, "reset", "--soft", previousHead);
-    await gitAt(dataRepoRoot, "reset");
+    if (previousHead) {
+      await gitAt(dataRepoRoot, "reset", "--soft", previousHead);
+      await gitAt(dataRepoRoot, "reset");
+    } else {
+      await gitAt(dataRepoRoot, "update-ref", "-d", "HEAD");
+      await gitAt(
+        dataRepoRoot,
+        "rm",
+        "-r",
+        "--cached",
+        "--ignore-unmatch",
+        "--",
+        gamesRelative,
+        optionsRelative,
+      );
+    }
     throw error;
   }
   const sha = await gitAt(dataRepoRoot, "rev-parse", "HEAD");

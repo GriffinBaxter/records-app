@@ -1,3 +1,5 @@
+import type { JsonDiffPreview } from "../shared/annotated-diff";
+import type { HistoryResponse } from "../shared/history";
 import type {
   GameData,
   OptionsCatalog,
@@ -5,7 +7,6 @@ import type {
   SaveOptionsResponse,
   SaveRecordsResponse,
 } from "../shared/types";
-import type { HistoryResponse } from "../shared/history";
 import { ApiError, throwApiResponseError } from "./api-response";
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -150,8 +151,8 @@ export function loadHistory(records: GameData): Promise<HistoryResponse> {
   });
 }
 
-export function loadJsonDiff(): Promise<{ diff: string }> {
-  return request<{ diff: string }>("/api/git/diff");
+export function loadJsonDiff(): Promise<JsonDiffPreview> {
+  return request<JsonDiffPreview>("/api/git/diff");
 }
 
 export function commitJson(): Promise<{ sha: string; message: string }> {

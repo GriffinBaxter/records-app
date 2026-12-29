@@ -14,6 +14,7 @@ import {
   rankGameAtStart,
   removeBacklogEntry,
   removeRank,
+  sameJsonValue,
   updateGamePlaythroughs,
   withIds,
 } from "./library-utils";
@@ -220,8 +221,26 @@ test("removing a backlog entry clears the item and its rank", () => {
   const data = records([game], [], [game.id!]);
 
   const next = removeBacklogEntry(data, game.id!);
-  assert.equal(next.titles[0]!.backlog, undefined);
+  assert.equal(Object.hasOwn(next.titles[0]!, "backlog"), false);
   assert.deepEqual(next.rankings.backlog, []);
+  assert.equal(sameJsonValue(next, JSON.parse(JSON.stringify(next))), true);
+});
+
+test("sameJsonValue treats undefined object properties as absent", () => {
+  assert.equal(
+    sameJsonValue(
+      { title: { name: "Game", backlog: undefined } },
+      { title: { name: "Game" } },
+    ),
+    true,
+  );
+  assert.equal(
+    sameJsonValue(
+      { title: { name: "Game" } },
+      { title: { name: "Game", backlog: null } },
+    ),
+    false,
+  );
 });
 
 test("editing playthroughs leaves independent backlog details and rating unchanged", () => {

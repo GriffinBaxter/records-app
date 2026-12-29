@@ -70,17 +70,17 @@ interface LibraryViewProps {
     playthroughIndex: number,
     status: GameStatus,
     runNumber: number,
-  ) => void;
+  ) => string | null;
   onStartPlaythrough: (game: Game) => void;
-  onRemoveBacklog: (game: Game) => void;
+  onRemoveBacklog: (game: Game) => string | null;
   onMoveToRank: (
     name: string,
     section: "backlog" | "completed",
     rank: number,
-  ) => boolean;
-  onRenameGame: (name: string, nextName: string) => boolean;
-  onUpdateRating: (name: string, rating: number | undefined) => void;
-  onUpdateBacklogNote: (name: string, notes: string) => void;
+  ) => string | null;
+  onRenameGame: (name: string, nextName: string) => string | null;
+  onUpdateRating: (name: string, rating: number | undefined) => string | null;
+  onUpdateBacklogNote: (name: string, notes: string) => string | null;
 }
 
 interface MoveTarget {
@@ -969,9 +969,9 @@ export function LibraryView({
           currentRank={moveTarget.rank}
           name={moveTarget.name}
           onClose={() => setMoveTarget(null)}
-          onMove={(rank) => {
-            onMoveToRank(moveTarget.name, moveTarget.section, rank);
-          }}
+          onMove={(rank) =>
+            onMoveToRank(moveTarget.name, moveTarget.section, rank)
+          }
           section={moveTarget.section}
           total={moveTotal(moveTarget.section)}
         />

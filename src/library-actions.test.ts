@@ -382,7 +382,7 @@ test("starting a playthrough from the backlog removes the backlog entry and rank
   const updated = result.data.records.titles.find(
     (game) => game.name === "Backlog game",
   );
-  assert.equal(updated?.backlog, undefined);
+  assert.equal(updated ? Object.hasOwn(updated, "backlog") : true, false);
   assert.deepEqual(result.data.records.rankings.backlog, [other.id]);
   assert.deepEqual(result.data.records.rankings.completed, [game.id]);
 });
@@ -458,7 +458,7 @@ test("removing a backlog item preserves completed data and closes ranks", () => 
 
   assert.ok("data" in result);
   const updated = result.data.titles.find((game) => game.name === "Dual");
-  assert.equal(updated?.backlog, undefined);
+  assert.equal(updated ? Object.hasOwn(updated, "backlog") : true, false);
   assert.deepEqual(result.data.rankings.backlog, [other.id]);
   assert.deepEqual(result.data.rankings.completed, [game.id]);
 });

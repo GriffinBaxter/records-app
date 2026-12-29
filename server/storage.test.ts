@@ -42,6 +42,13 @@ test("ranking arrays put one id per line while short selection arrays stay compa
   );
 });
 
+test("serialization omits own object properties whose value is undefined", () => {
+  assert.equal(
+    serializeJson({ name: "Game", backlog: undefined }),
+    '{\n  "name": "Game"\n}',
+  );
+});
+
 test("revisions ignore JSON object key order", () => {
   const left = { alpha: 1, beta: { gamma: 2, delta: 3 } };
   const right = { beta: { delta: 3, gamma: 2 }, alpha: 1 };
