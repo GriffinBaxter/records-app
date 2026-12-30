@@ -334,26 +334,37 @@ export function mergeGames(
 }
 
 export function defaultPlaythrough(game: Game): Playthrough {
-  const dated = game.playthroughs
-    .map((playthrough, index) => ({
-      playthrough,
-      index,
-      date: dateOrder(playthrough.started),
-    }))
-    .filter((entry) => entry.date !== null)
-    .sort(
-      (left, right) =>
-        (left.date ?? 0) - (right.date ?? 0) || left.index - right.index,
-    );
-  const source = dated.at(-1)?.playthrough ?? game.playthroughs.at(-1);
   return {
     status: "in_progress",
-    platformIds: [...(source?.platformIds ?? game.backlog?.platformIds ?? [])],
-    acquisitionIds: [
-      ...(source?.acquisitionIds ?? game.backlog?.acquisitionIds ?? []),
-    ],
+    platformIds: [],
+    acquisitionIds: [],
     ...(game.backlog?.note ? { note: game.backlog.note } : {}),
   };
+}
+
+export function gameRecordedOptionIds(
+  game: Game | undefined,
+  group: "platforms" | "acquisitions",
+): Set<string> {
+  const ids = new Set<string>();
+  if (!game) {
+    return ids;
+  }
+  if (game.backlog) {
+    for (const id of group === "platforms"
+      ? game.backlog.platformIds
+      : game.backlog.acquisitionIds) {
+      ids.add(id);
+    }
+  }
+  for (const playthrough of game.playthroughs) {
+    for (const id of group === "platforms"
+      ? playthrough.platformIds
+      : playthrough.acquisitionIds) {
+      ids.add(id);
+    }
+  }
+  return ids;
 }
 
 export function sameJsonValue(left: unknown, right: unknown): boolean {

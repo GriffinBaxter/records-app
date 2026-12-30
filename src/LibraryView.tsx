@@ -612,7 +612,14 @@ export function LibraryView({
   }, [detailIsOpen]);
 
   useEffect(() => {
-    if (facet === "all") {
+    // Only follow an explicitly selected game. When that item is removed,
+    // selectedEntry falls back to the first row, which must not scroll the view
+    // away from where the user is.
+    if (
+      facet === "all" ||
+      !selectedGameName ||
+      selectedEntry?.game.name !== selectedGameName
+    ) {
       return;
     }
     const container = listScrollRef.current;
@@ -622,17 +629,8 @@ export function LibraryView({
     const selectedRow = container.querySelector<HTMLElement>(
       ".nx-row.is-selected",
     );
-    if (selectedRow) {
-      selectedRow.scrollIntoView({ block: "nearest" });
-    }
-  }, [
-    facet,
-    activeSort,
-    query,
-    platformFilter,
-    acquisitionFilter,
-    selectedEntry?.game.name,
-  ]);
+    selectedRow?.scrollIntoView({ block: "nearest" });
+  }, [facet, selectedGameName]);
 
   useLayoutEffect(() => {
     const previousRects = reorderRectsRef.current;

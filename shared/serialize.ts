@@ -1,3 +1,49 @@
+const CANONICAL_KEY_ORDER = [
+  "$schema",
+  "id",
+  "name",
+  "rating",
+  "playthroughs",
+  "status",
+  "titles",
+  "rankings",
+  "platforms",
+  "acquisitions",
+  "platformIds",
+  "acquisitionIds",
+  "started",
+  "completed",
+  "lastPlayed",
+  "note",
+  "backlog",
+  "label",
+  "value",
+  "approximate",
+] as const;
+
+const KEY_ORDER_INDEX = new Map<string, number>(
+  CANONICAL_KEY_ORDER.map((key, index) => [key, index]),
+);
+
+function orderedEntries(value: Record<string, unknown>): [string, unknown][] {
+  return Object.entries(value)
+    .filter(([, item]) => item !== undefined)
+    .sort(([leftKey], [rightKey]) => {
+      const leftIndex = KEY_ORDER_INDEX.get(leftKey);
+      const rightIndex = KEY_ORDER_INDEX.get(rightKey);
+      if (leftIndex !== undefined && rightIndex !== undefined) {
+        return leftIndex - rightIndex;
+      }
+      if (leftIndex !== undefined) {
+        return -1;
+      }
+      if (rightIndex !== undefined) {
+        return 1;
+      }
+      return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+    });
+}
+
 function isExpandedRankingArray(path: readonly string[]): boolean {
   return (
     path.length === 2 &&
@@ -46,9 +92,7 @@ function serializeJsonValue(
           (property) => property === null || typeof property !== "object",
         )
       ) {
-        const entries = Object.entries(item).filter(
-          ([, property]) => property !== undefined,
-        );
+        const entries = orderedEntries(item as Record<string, unknown>);
         return entries.length === 0
           ? "{}"
           : `{ ${entries
@@ -65,9 +109,7 @@ function serializeJsonValue(
       .join(",\n")}\n${indentation}]`;
   }
 
-  const entries = Object.entries(value).filter(
-    ([, item]) => item !== undefined,
-  );
+  const entries = orderedEntries(value as Record<string, unknown>);
   if (entries.length === 0) {
     return "{}";
   }

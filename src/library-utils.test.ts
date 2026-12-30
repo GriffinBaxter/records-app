@@ -6,6 +6,8 @@ import {
   backlogGames,
   compactDateLabel,
   completedGames,
+  defaultPlaythrough,
+  gameRecordedOptionIds,
   initialMergeBacklogNote,
   initialMergeRating,
   mergeGames,
@@ -279,6 +281,46 @@ test("dropping before a lower row places the dragged row directly before it", ()
 test("dropping a row onto its own edge keeps its rank", () => {
   assert.equal(moveTargetRank(3, 3, "before"), 3);
   assert.equal(moveTargetRank(3, 2, "after"), 3);
+});
+
+test("gameRecordedOptionIds combines backlog and playthrough options", () => {
+  const game = title("Recorded options", {
+    backlog: {
+      platformIds: ["bbbbbbbbbbbbbbbbbbbb"],
+      acquisitionIds: ["eeeeeeeeeeeeeeeeeeee"],
+    },
+    playthroughs: [
+      {
+        ...completedRun,
+        platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+        acquisitionIds: ["dddddddddddddddddddd"],
+      },
+    ],
+  });
+
+  assert.deepEqual(
+    gameRecordedOptionIds(game, "platforms"),
+    new Set(["bbbbbbbbbbbbbbbbbbbb", "aaaaaaaaaaaaaaaaaaaa"]),
+  );
+  assert.deepEqual(
+    gameRecordedOptionIds(game, "acquisitions"),
+    new Set(["eeeeeeeeeeeeeeeeeeee", "dddddddddddddddddddd"]),
+  );
+  assert.deepEqual(gameRecordedOptionIds(undefined, "platforms"), new Set());
+});
+
+test("defaultPlaythrough starts with blank platform and source choices", () => {
+  const game = title("Replay title", {
+    backlog,
+    playthroughs: [completedRun],
+  });
+
+  assert.deepEqual(defaultPlaythrough(game), {
+    status: "in_progress",
+    platformIds: [],
+    acquisitionIds: [],
+    note: backlog.note,
+  });
 });
 
 test("playthroughs are ordered newest first with undated runs last", () => {

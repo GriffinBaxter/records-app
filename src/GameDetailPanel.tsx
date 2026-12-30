@@ -232,122 +232,100 @@ export function GameDetailPanel({
             </h3>
           </div>
           {timelineRuns.length > 0 ? (
-            <div
-              className={`nx-run-timeline${
-                timelineRuns.length === 1 ? " is-single" : ""
-              }`}
-            >
-              {timelineRuns.map((run) => {
-                const dates = runDates(run.playthrough);
-                const platforms = runPlatforms(run, options);
-                const acquisitions = acquisitionTags(
-                  run.playthrough.acquisitionIds,
-                  options,
-                );
-                const singleRun = timelineRuns.length === 1;
-                const actions = (
-                  <div className="nx-run-actions">
-                    <button
-                      className="nx-text-button"
-                      onClick={() =>
-                        onEditPlaythrough(
-                          game,
-                          run.index,
-                          run.playthrough.status,
-                        )
-                      }
-                      type="button"
+            <>
+              <div className="nx-run-ledger">
+                {timelineRuns.map((run) => {
+                  const dates = runDates(run.playthrough);
+                  const platforms = runPlatforms(run, options);
+                  const acquisitions = acquisitionTags(
+                    run.playthrough.acquisitionIds,
+                    options,
+                  );
+                  return (
+                    <article
+                      className="nx-run-ledger-item"
+                      key={`${run.index}-${run.runNumber}`}
                     >
-                      Edit
-                    </button>
-                    <button
-                      className="nx-text-button is-danger"
-                      onClick={() => {
-                        const deleteError = onDeletePlaythrough(
-                          game,
-                          run.index,
-                          run.playthrough.status,
-                          run.runNumber,
-                        );
-                        setActionError(deleteError ?? "");
-                      }}
-                      type="button"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                );
-                return (
-                  <article
-                    className="nx-run-timeline-item"
-                    key={`${run.index}-${run.runNumber}`}
-                  >
-                    {!singleRun && (
-                      <span
-                        aria-hidden="true"
-                        className={`nx-run-timeline-dot nx-status-dot ${statusClass(
-                          run.playthrough.status,
-                        )}`}
-                      />
-                    )}
-                    {singleRun ? (
-                      <div className="nx-run-single-row">
-                        {dates.length > 0 && (
-                          <p className="nx-run-timeline-dates">
-                            {dates.join(" · ")}
-                          </p>
-                        )}
-                        {actions}
-                      </div>
-                    ) : (
-                      <>
-                        <div className="nx-run-timeline-head">
-                          <span
-                            className={`nx-run-status ${statusClass(
-                              run.playthrough.status,
-                            )}`}
+                      <div className="nx-run-ledger-head">
+                        <span
+                          className={`nx-run-status ${statusClass(
+                            run.playthrough.status,
+                          )}`}
+                        >
+                          {STATUS_LABELS[run.playthrough.status]}
+                        </span>
+                        <div className="nx-run-actions">
+                          <button
+                            className="nx-text-button"
+                            onClick={() =>
+                              onEditPlaythrough(
+                                game,
+                                run.index,
+                                run.playthrough.status,
+                              )
+                            }
+                            type="button"
                           >
-                            {STATUS_LABELS[run.playthrough.status]}
-                          </span>
-                          {actions}
+                            Edit
+                          </button>
+                          <button
+                            className="nx-text-button is-danger"
+                            onClick={() => {
+                              const deleteError = onDeletePlaythrough(
+                                game,
+                                run.index,
+                                run.playthrough.status,
+                                run.runNumber,
+                              );
+                              setActionError(deleteError ?? "");
+                            }}
+                            type="button"
+                          >
+                            Delete
+                          </button>
                         </div>
-                        {dates.length > 0 && (
-                          <p className="nx-run-timeline-dates">
-                            {dates.join(" · ")}
-                          </p>
-                        )}
-                      </>
-                    )}
-                    {(platforms.length > 0 || acquisitions.length > 0) && (
-                      <div className="nx-tag-row">
-                        {platforms.map((platform) => (
-                          <span
-                            className="nx-tag is-platform"
-                            key={`run-${run.index}-${platform.id}`}
-                            style={badgeStyle(platform.index, "platform")}
-                          >
-                            {platform.label}
-                          </span>
-                        ))}
-                        {acquisitions.map((acquisition) => (
-                          <span
-                            className="nx-tag"
-                            key={`run-${run.index}-${acquisition.id}`}
-                            style={badgeStyle(acquisition.index, "acquisition")}
-                          >
-                            {acquisition.label}
-                          </span>
-                        ))}
                       </div>
-                    )}
-                    {run.playthrough.note && (
-                      <p className="nx-run-timeline-note">
-                        {run.playthrough.note}
+                      <p
+                        className={`nx-run-dates${
+                          dates.length === 0 ? " is-missing" : ""
+                        }`}
+                      >
+                        {dates.length > 0
+                          ? dates.join(" · ")
+                          : "No dates recorded"}
                       </p>
-                    )}
-                  </article>
-                );
-              })}
+                      {(platforms.length > 0 || acquisitions.length > 0) && (
+                        <div className="nx-tag-row">
+                          {platforms.map((platform) => (
+                            <span
+                              className="nx-tag is-platform"
+                              key={`run-${run.index}-${platform.id}`}
+                              style={badgeStyle(platform.index, "platform")}
+                            >
+                              {platform.label}
+                            </span>
+                          ))}
+                          {acquisitions.map((acquisition) => (
+                            <span
+                              className="nx-tag"
+                              key={`run-${run.index}-${acquisition.id}`}
+                              style={badgeStyle(
+                                acquisition.index,
+                                "acquisition",
+                              )}
+                            >
+                              {acquisition.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {run.playthrough.note && (
+                        <p className="nx-run-note">{run.playthrough.note}</p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
               {backlog && (
                 <button
                   className="nx-timeline-add"
@@ -360,7 +338,7 @@ export function GameDetailPanel({
                   Add playthrough
                 </button>
               )}
-            </div>
+            </>
           ) : (
             <>
               <p className="nx-empty-copy">

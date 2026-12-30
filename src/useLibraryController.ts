@@ -1172,6 +1172,8 @@ export function useLibraryController() {
       const result = await commitJson();
       setShowCommitDialog(false);
       setCommitDiff(null);
+      historyRef.current = [];
+      setCanUndo(false);
       await refreshGitStatus();
       setNotice(`Committed and pushed ${result.sha.slice(0, 7)}.`);
     } catch (error) {

@@ -332,7 +332,7 @@ test("a new playthrough can be inserted directly at a completed rank", () => {
   );
 });
 
-test("abandoning a run removes other runs, clears the rating and its rank", () => {
+test("abandoning a run keeps other runs and clears the rating and rank when no completed runs remain", () => {
   const game = completedGame("Mixed", {
     rating: 8,
     playthroughs: [completedRun, inProgressRun],
@@ -355,14 +355,47 @@ test("abandoning a run removes other runs, clears the rating and its rank", () =
   });
 
   assert.ok("data" in result);
-  assert.deepEqual(result.data.records.titles[0]!.playthroughs, [abandoned]);
+  assert.deepEqual(result.data.records.titles[0]!.playthroughs, [
+    abandoned,
+    inProgressRun,
+  ]);
   assert.equal(Object.hasOwn(result.data.records.titles[0]!, "rating"), false);
   assert.deepEqual(result.data.records.rankings.completed, []);
   assert.equal(result.data.message, "Abandoned playthrough saved.");
   assert.ok(result.data.fields.includes("Overall rating"));
-  assert.ok(
-    result.data.fields.includes("Other in progress playthrough started 2024"),
-  );
+  assert.deepEqual(result.data.fields, ["Overall rating"]);
+});
+
+test("adding an abandoned run keeps existing abandoned runs", () => {
+  const existing: Playthrough = {
+    status: "abandoned",
+    platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+    acquisitionIds: ["dddddddddddddddddddd"],
+  };
+  const game = title("Abandoned twice", { playthroughs: [existing] });
+  const data = records([game]);
+  const added: Playthrough = {
+    status: "abandoned",
+    platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+    acquisitionIds: ["dddddddddddddddddddd"],
+    started: { value: "2026-01-10" },
+    lastPlayed: { value: "2026-01-12" },
+  };
+
+  const result = planPlaythroughChange(data, {
+    titleName: "Abandoned twice",
+    kind: "add-playthrough",
+    playthrough: added,
+    fieldsToClear: [],
+  });
+
+  assert.ok("data" in result);
+  assert.deepEqual(result.data.records.titles[0]!.playthroughs, [
+    existing,
+    added,
+  ]);
+  assert.deepEqual(result.data.fields, []);
+  assert.equal(result.data.message, "Abandoned playthrough saved.");
 });
 
 test("starting a playthrough from the backlog removes the backlog entry and rank", () => {

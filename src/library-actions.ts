@@ -385,23 +385,12 @@ export function planPlaythroughChange(
     keptIndex = playthroughs.length - 1;
   }
 
-  const deletedRuns =
-    input.playthrough.status === "abandoned" && playthroughs.length > 1
-      ? playthroughs.filter((_, index) => index !== keptIndex)
-      : [];
-  const nextPlaythroughs =
-    deletedRuns.length > 0 ? [nextPlaythrough] : playthroughs;
+  const nextPlaythroughs = playthroughs;
   const clearsRating =
     game.rating !== undefined &&
     !nextPlaythroughs.some((playthrough) => playthrough.status === "completed");
   const fields = [
     ...input.fieldsToClear,
-    ...deletedRuns.map(
-      (playthrough) =>
-        `Other ${playthrough.status.replace("_", " ")} playthrough${
-          playthrough.started ? ` started ${playthrough.started.value}` : ""
-        }`,
-    ),
     ...(clearsRating ? ["Overall rating"] : []),
   ];
 
@@ -448,7 +437,7 @@ export function planPlaythroughChange(
       records: next,
       fields,
       message:
-        deletedRuns.length > 0
+        input.playthrough.status === "abandoned"
           ? "Abandoned playthrough saved."
           : "Playthrough updated.",
     },

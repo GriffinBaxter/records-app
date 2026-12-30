@@ -12,6 +12,7 @@ import {
 } from "../shared/validation";
 import { CatalogChoices } from "./CatalogChoices";
 import { Modal } from "./Modal";
+import { gameRecordedOptionIds } from "./library-utils";
 import type {
   BacklogDetails,
   Game,
@@ -166,16 +167,27 @@ export function GameDialog({
   const positionLimit = (isBacklog ? backlogCount : completedCount) + 1;
   const [position, setPosition] = useState(1);
   const [platforms, setPlatforms] = useState(
-    initialPlaythrough?.platformIds ?? game?.backlog?.platformIds ?? [],
+    mode === "edit-playthrough" ? (initialPlaythrough?.platformIds ?? []) : [],
   );
   const [acquisitions, setAcquisitions] = useState(
-    initialPlaythrough?.acquisitionIds ?? game?.backlog?.acquisitionIds ?? [],
+    mode === "edit-playthrough"
+      ? (initialPlaythrough?.acquisitionIds ?? [])
+      : [],
   );
+  const recordedPlatformIds = game
+    ? gameRecordedOptionIds(game, "platforms")
+    : undefined;
+  const recordedAcquisitionIds = game
+    ? gameRecordedOptionIds(game, "acquisitions")
+    : undefined;
+  const isEditing = mode === "edit-playthrough";
   const [started, setStarted] = useState(
     initialPlaythrough?.started?.value ??
-      (mode === "new-playthrough" || initialStatus === "in_progress"
-        ? localToday()
-        : ""),
+      (isEditing
+        ? ""
+        : mode === "new-playthrough" || initialStatus === "in_progress"
+          ? localToday()
+          : ""),
   );
   const [startedApproximate, setStartedApproximate] = useState(
     initialPlaythrough?.started?.approximate ?? false,
@@ -183,8 +195,8 @@ export function GameDialog({
   const [completed, setCompleted] = useState(
     initialPlaythrough?.status === "completed"
       ? (initialPlaythrough.completed?.value ??
-          (initialStatus === "completed" ? localToday() : ""))
-      : initialStatus === "completed"
+          (!isEditing && initialStatus === "completed" ? localToday() : ""))
+      : !isEditing && initialStatus === "completed"
         ? localToday()
         : "",
   );
@@ -196,8 +208,8 @@ export function GameDialog({
   const [lastPlayed, setLastPlayed] = useState(
     initialPlaythrough?.status === "abandoned"
       ? (initialPlaythrough.lastPlayed?.value ??
-          (initialStatus === "abandoned" ? localToday() : ""))
-      : initialStatus === "abandoned"
+          (!isEditing && initialStatus === "abandoned" ? localToday() : ""))
+      : !isEditing && initialStatus === "abandoned"
         ? localToday()
         : "",
   );
@@ -463,6 +475,7 @@ export function GameDialog({
           entries={options.platforms}
           label="Platforms"
           onChange={setPlatforms}
+          recordedIds={recordedPlatformIds}
           selected={platforms}
         />
 
@@ -471,6 +484,7 @@ export function GameDialog({
           entries={options.acquisitions}
           label="Acquired through"
           onChange={setAcquisitions}
+          recordedIds={recordedAcquisitionIds}
           selected={acquisitions}
         />
 

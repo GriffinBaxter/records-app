@@ -49,6 +49,77 @@ test("serialization omits own object properties whose value is undefined", () =>
   );
 });
 
+test("serialization uses canonical key order regardless of construction order", () => {
+  const serialized = serializeJson({
+    rankings: { backlog: [], completed: [] },
+    titles: [
+      {
+        backlog: {
+          note: "Later",
+          acquisitionIds: ["bbbbbbbbbbbbbbbbbbbb"],
+          platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+        },
+        playthroughs: [
+          {
+            note: "Finished",
+            completed: { approximate: false, value: "2020" },
+            status: "completed",
+            acquisitionIds: ["bbbbbbbbbbbbbbbbbbbb"],
+            started: { value: "2019" },
+            platformIds: ["aaaaaaaaaaaaaaaaaaaa"],
+          },
+        ],
+        rating: 8,
+        name: "Game",
+        id: "11111111111111111111",
+      },
+    ],
+    $schema: "https://records.local/schemas/records.schema.json",
+    platforms: [{ label: "PC", id: "aaaaaaaaaaaaaaaaaaaa" }],
+  });
+
+  assert.equal(
+    serialized,
+    `{
+  "$schema": "https://records.local/schemas/records.schema.json",
+  "titles": [
+    {
+      "id": "11111111111111111111",
+      "name": "Game",
+      "rating": 8,
+      "playthroughs": [
+        {
+          "status": "completed",
+          "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+          "acquisitionIds": ["bbbbbbbbbbbbbbbbbbbb"],
+          "started": {
+            "value": "2019"
+          },
+          "completed": {
+            "value": "2020",
+            "approximate": false
+          },
+          "note": "Finished"
+        }
+      ],
+      "backlog": {
+        "platformIds": ["aaaaaaaaaaaaaaaaaaaa"],
+        "acquisitionIds": ["bbbbbbbbbbbbbbbbbbbb"],
+        "note": "Later"
+      }
+    }
+  ],
+  "rankings": {
+    "completed": [],
+    "backlog": []
+  },
+  "platforms": [
+    { "id": "aaaaaaaaaaaaaaaaaaaa", "label": "PC" }
+  ]
+}`,
+  );
+});
+
 test("revisions ignore JSON object key order", () => {
   const left = { alpha: 1, beta: { gamma: 2, delta: 3 } };
   const right = { beta: { delta: 3, gamma: 2 }, alpha: 1 };
