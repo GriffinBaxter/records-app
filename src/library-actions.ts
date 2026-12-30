@@ -490,8 +490,17 @@ export function planPlaythroughDelete(
     input.status === "completed" &&
     !nextPlaythroughs.some((playthrough) => playthrough.status === "completed");
   const removesTitle = nextPlaythroughs.length === 0 && !game.backlog;
+  const statusName =
+    input.status === "in_progress"
+      ? "in-progress"
+      : input.status === "completed"
+        ? "completed"
+        : "abandoned";
+  const started = game.playthroughs[input.playthroughIndex]?.started;
   const warning = [
-    `Delete playthrough ${input.runNumber} of “${game.name}”?`,
+    `Delete the ${statusName} playthrough${
+      started ? ` started ${started.value}` : ""
+    } of “${game.name}”?`,
     ...(removesTitle
       ? [
           "This is the title’s last playthrough; the title will also be removed.",

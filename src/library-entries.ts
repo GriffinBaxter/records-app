@@ -1,6 +1,6 @@
 ﻿import type { Game, GameData, GameStatus, Playthrough } from "../shared/types";
 import { dateOrder } from "./library-utils";
-import type { LibraryFacet, LibraryStatus } from "./library-bands";
+import type { LibraryFacet, LibraryStatus } from "./library-facets";
 
 export interface LibraryFilters {
   query: string;

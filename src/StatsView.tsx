@@ -107,12 +107,12 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={`${id}-title`} className="stats-card" id={id}>
-      <header className="stats-card-header">
+    <section aria-labelledby={`${id}-title`} className="nx-stats-card" id={id}>
+      <header className="nx-stats-card-header">
         <div>
-          <span className="stats-kicker">{kicker}</span>
+          <span className="nx-stats-kicker">{kicker}</span>
           <h2 id={`${id}-title`}>{title}</h2>
-          {note && <p className="stats-note">{note}</p>}
+          {note && <p className="nx-stats-note">{note}</p>}
         </div>
         {action}
       </header>
@@ -131,7 +131,7 @@ function Kpi({
   detail?: string;
 }) {
   return (
-    <div className="stats-kpi">
+    <div className="nx-stats-kpi">
       <strong>{value}</strong>
       <span>{label}</span>
       {detail && <small>{detail}</small>}
@@ -149,11 +149,11 @@ function ChartFigure({
   children: ReactNode;
 }) {
   return (
-    <figure className="stats-figure">
-      <div aria-hidden="true" className="stats-chart" style={{ height }}>
+    <figure className="nx-stats-figure">
+      <div aria-hidden="true" className="nx-stats-chart" style={{ height }}>
         {children}
       </div>
-      <figcaption className="stats-summary">{summary}</figcaption>
+      <figcaption className="nx-stats-summary">{summary}</figcaption>
     </figure>
   );
 }
@@ -271,10 +271,14 @@ export function StatsView({ records, options }: StatsViewProps) {
   const backlogShare = formatPercent(overview.backlogOnlyTitles, coveredTitles);
 
   return (
-    <div className="stats-shell">
-      <nav aria-label="Statistics sections" className="stats-nav">
+    <>
+      <nav
+        aria-label="Statistics sections"
+        className="nx-collection-tabs nx-stats-nav"
+      >
         {SECTIONS.map((section) => (
           <button
+            className="nx-collection-tab"
             key={section.id}
             onClick={() => scrollToSection(section.id)}
             type="button"
@@ -296,7 +300,7 @@ export function StatsView({ records, options }: StatsViewProps) {
         }
         title="At a glance"
       >
-        <div className="stats-kpis">
+        <div className="nx-stats-kpis">
           <Kpi label="Titles" value={overview.titles} />
           <Kpi
             detail={`${formatPercent(overview.playedTitles, overview.titles)} of titles`}
@@ -328,23 +332,23 @@ export function StatsView({ records, options }: StatsViewProps) {
         </div>
         <div
           aria-label={`${overview.playedTitles} of ${coveredTitles} titles played, ${overview.backlogOnlyTitles} backlog only`}
-          className="stats-coverage"
+          className="nx-stats-coverage"
           role="img"
         >
           <span
-            className="stats-coverage-played"
+            className="nx-stats-coverage-played"
             style={{ width: playedShare }}
           />
           <span
-            className="stats-coverage-backlog"
+            className="nx-stats-coverage-backlog"
             style={{ width: backlogShare }}
           />
         </div>
-        <p className="stats-legend">
-          <span className="stats-legend-played">
+        <p className="nx-stats-legend">
+          <span className="nx-stats-legend-played">
             Played {overview.playedTitles} ({playedShare})
           </span>
-          <span className="stats-legend-backlog">
+          <span className="nx-stats-legend-backlog">
             Backlog only {overview.backlogOnlyTitles} ({backlogShare})
           </span>
         </p>
@@ -412,14 +416,14 @@ export function StatsView({ records, options }: StatsViewProps) {
           </ResponsiveContainer>
         </ChartFigure>
         {pace.busiest && pace.busiest.year === currentYear && (
-          <p className="stats-note">{currentYear} is still in progress.</p>
+          <p className="nx-stats-note">{currentYear} is still in progress.</p>
         )}
       </Card>
 
       <Card
         action={
           years.length > 0 ? (
-            <label className="stats-year-control">
+            <label className="nx-stats-year-control">
               <span>Year</span>
               <select
                 aria-label="Year in review"
@@ -449,7 +453,7 @@ export function StatsView({ records, options }: StatsViewProps) {
         }
         title="Year in review"
       >
-        <div className="stats-kpis">
+        <div className="nx-stats-kpis">
           <Kpi label="Completed" value={review.completions} />
           <Kpi label="Abandoned" value={review.abandonments} />
           <Kpi
@@ -471,7 +475,7 @@ export function StatsView({ records, options }: StatsViewProps) {
         note="Runs count every playthrough. Titles count each game once, whether it appears in a playthrough or on the backlog."
         title="Platforms and sources"
       >
-        <div className="stats-split">
+        <div className="nx-stats-split">
           <div>
             <h3>Runs by platform</h3>
             {platformRuns.length > 0 ? (
@@ -484,7 +488,7 @@ export function StatsView({ records, options }: StatsViewProps) {
                 }.`}
               />
             ) : (
-              <p className="stats-empty">No playthroughs recorded.</p>
+              <p className="nx-stats-empty">No playthroughs recorded.</p>
             )}
           </div>
           <div>
@@ -499,14 +503,14 @@ export function StatsView({ records, options }: StatsViewProps) {
                 }.`}
               />
             ) : (
-              <p className="stats-empty">No playthroughs recorded.</p>
+              <p className="nx-stats-empty">No playthroughs recorded.</p>
             )}
           </div>
         </div>
-        <div className="stats-split stats-tables">
+        <div className="nx-stats-split nx-stats-tables">
           <div>
             <h3>Platforms in detail</h3>
-            <table className="stats-table">
+            <table className="nx-stats-table">
               <caption className="visually-hidden">Platforms in detail</caption>
               <thead>
                 <tr>
@@ -530,7 +534,7 @@ export function StatsView({ records, options }: StatsViewProps) {
           </div>
           <div>
             <h3>Sources in detail</h3>
-            <table className="stats-table">
+            <table className="nx-stats-table">
               <caption className="visually-hidden">Sources in detail</caption>
               <thead>
                 <tr>
@@ -566,7 +570,7 @@ export function StatsView({ records, options }: StatsViewProps) {
         } completed titles are unrated. A title rated on more than one platform counts once per platform in the table.`}
         title="Ratings"
       >
-        <div className="stats-kpis">
+        <div className="nx-stats-kpis">
           <Kpi
             detail={`${ratings.ratedTitles} of ${ratings.completedTitles}`}
             label="Rated titles"
@@ -630,7 +634,7 @@ export function StatsView({ records, options }: StatsViewProps) {
             </BarChart>
           </ResponsiveContainer>
         </ChartFigure>
-        <table className="stats-table">
+        <table className="nx-stats-table">
           <caption className="visually-hidden">
             Average rating by platform
           </caption>
@@ -659,7 +663,7 @@ export function StatsView({ records, options }: StatsViewProps) {
         note="Ranked ties and rating ties break by the other list, then by name."
         title="Rank versus rating"
       >
-        <table className="stats-table stats-comparison">
+        <table className="nx-stats-table nx-stats-comparison">
           <caption className="visually-hidden">
             Top ten by completed rank and top ten by rating
           </caption>
@@ -674,26 +678,26 @@ export function StatsView({ records, options }: StatsViewProps) {
             {comparison.rows.map((row) => (
               <tr key={row.position}>
                 <td>{row.position}</td>
-                <td className="stats-name">
+                <td className="nx-stats-name">
                   {row.ranked ? (
                     <>
                       {row.ranked.name}
                       {row.ranked.shared &&
                         row.rated?.name !== row.ranked.name && (
-                          <span className="stats-tag">both</span>
+                          <span className="nx-stats-tag">both</span>
                         )}
                     </>
                   ) : (
                     "None"
                   )}
                 </td>
-                <td className="stats-name">
+                <td className="nx-stats-name">
                   {row.rated ? (
                     <>
                       {row.rated.name}
                       {row.rated.shared &&
                         row.ranked?.name !== row.rated.name && (
-                          <span className="stats-tag">both</span>
+                          <span className="nx-stats-tag">both</span>
                         )}
                     </>
                   ) : (
@@ -704,7 +708,7 @@ export function StatsView({ records, options }: StatsViewProps) {
             ))}
           </tbody>
         </table>
-        <p className="stats-summary">
+        <p className="nx-stats-summary">
           {comparison.sharedCount} of the 10 ranked titles also appear in the 10
           highest rated.
         </p>
@@ -716,7 +720,7 @@ export function StatsView({ records, options }: StatsViewProps) {
         note={timeToFinishNote(finish)}
         title="Time to finish"
       >
-        <div className="stats-kpis">
+        <div className="nx-stats-kpis">
           <Kpi
             detail={`across ${finish.sample} ${plural(finish.sample, "run", "runs")}`}
             label="Median"
@@ -738,7 +742,7 @@ export function StatsView({ records, options }: StatsViewProps) {
           />
         </div>
         {finish.conflicts.length > 0 && (
-          <p className="stats-note">
+          <p className="nx-stats-note">
             {finish.conflicts.length} runs start after they finish and are
             excluded:{" "}
             {finish.conflicts.map((conflict) => conflict.name).join(", ")}.
@@ -767,7 +771,7 @@ export function StatsView({ records, options }: StatsViewProps) {
         note="Backlog entries carry no dates, so waiting time and age cannot be shown."
         title="Backlog"
       >
-        <div className="stats-kpis">
+        <div className="nx-stats-kpis">
           <Kpi label="Waiting" value={backlog.total} />
           <Kpi
             detail={`${formatPercent(backlog.withNotes, backlog.total)} of the queue`}
@@ -794,6 +798,6 @@ export function StatsView({ records, options }: StatsViewProps) {
           }
         />
       </Card>
-    </div>
+    </>
   );
 }

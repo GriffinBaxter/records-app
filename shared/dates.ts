@@ -38,10 +38,6 @@ export function isValidDateValue(value: string): boolean {
   return parts.length <= 2 && parts.every(isDatePart);
 }
 
-export function isFullDateValue(value: string): boolean {
-  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) && isValidDateValue(value);
-}
-
 function datePartOrder(
   value: string,
   rangeEndpoint: "start" | "end",

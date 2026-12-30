@@ -25,7 +25,7 @@ import type {
   RecordsResponse,
 } from "../shared/types";
 import type { DialogState } from "./library-types";
-import type { LibraryFacet } from "./library-bands";
+import type { LibraryFacet } from "./library-facets";
 import {
   defaultSortFor,
   sortAvailableFor,
@@ -37,12 +37,6 @@ import {
   type AppRoute,
   type AppView,
 } from "./routing";
-import {
-  cleanNote,
-  validateNote,
-  validateRating,
-  validateTitleName,
-} from "../shared/validation";
 import {
   defaultPlaythrough,
   backlogGames,
@@ -727,114 +721,7 @@ export function useLibraryController() {
     if (next === draftRecords) {
       return "That game is not eligible for this rank.";
     }
-    applyDraft(next, `Moved “${titleName}” to rank ${newRank}.`);
-    setError("");
-    return null;
-  }
-
-  function renameGame(titleName: string, nextName: string): string | null {
-    if (!draftRecords) {
-      return "Game data is still loading.";
-    }
-    const cleanName = nextName.trim();
-    const nameError = validateTitleName(cleanName);
-    if (nameError) {
-      return nameError;
-    }
-    if (cleanName === titleName) {
-      return null;
-    }
-    if (
-      draftRecords.titles.some(
-        (game) =>
-          game.name !== titleName &&
-          game.name.toLowerCase() === cleanName.toLowerCase(),
-      )
-    ) {
-      return `A game named “${cleanName}” already exists. Use Edit details to review a merge.`;
-    }
-    const titles = draftRecords.titles.map((game) =>
-      game.name === titleName ? { ...game, name: cleanName } : game,
-    );
-    applyDraft(
-      { ...draftRecords, titles },
-      `Renamed “${titleName}” to “${cleanName}”.`,
-    );
-    const current = routeRef.current;
-    if (current.view === "library") {
-      commitRoute({ ...current, game: cleanName }, "replace");
-    }
-    setError("");
-    return null;
-  }
-
-  function updateGameRating(
-    titleName: string,
-    rating: number | undefined,
-  ): string | null {
-    if (!draftRecords) {
-      return "Game data is still loading.";
-    }
-    const game = draftRecords.titles.find((entry) => entry.name === titleName);
-    if (!game) {
-      return "That game could not be found in the current draft.";
-    }
-    const canRate = game.playthroughs.some(
-      (playthrough) => playthrough.status === "completed",
-    );
-    const ratingError = validateRating(rating);
-    if (ratingError) {
-      return ratingError;
-    }
-    if (rating !== undefined && !canRate) {
-      return "Rating requires a completed playthrough.";
-    }
-    const titles = draftRecords.titles.map((entry) => {
-      if (entry.name !== titleName) {
-        return entry;
-      }
-      const updated = { ...entry };
-      if (rating === undefined) {
-        delete updated.rating;
-      } else {
-        updated.rating = rating;
-      }
-      return updated;
-    });
-    applyDraft({ ...draftRecords, titles }, "Rating updated.");
-    setError("");
-    return null;
-  }
-
-  function updateBacklogNote(titleName: string, notes: string): string | null {
-    if (!draftRecords) {
-      return "Game data is still loading.";
-    }
-    const game = draftRecords.titles.find((entry) => entry.name === titleName);
-    if (!game?.backlog) {
-      return "That game is not in the backlog.";
-    }
-    const cleanNotes = cleanNote(notes);
-    const noteError = validateNote(cleanNotes);
-    if (noteError) {
-      return noteError;
-    }
-    const titles = draftRecords.titles.map((entry) => {
-      if (entry.name !== titleName || !entry.backlog) {
-        return entry;
-      }
-      const backlog = { ...entry.backlog };
-      if (cleanNotes) {
-        backlog.note = cleanNotes;
-      } else {
-        delete backlog.note;
-      }
-      return { ...entry, backlog };
-    });
-    applyDraft(
-      { ...draftRecords, titles },
-      cleanNotes ? "Backlog note updated." : "Backlog note removed.",
-    );
+    applyDraft(next, `Moved “${titleName}” to #${newRank}.`);
     setError("");
     return null;
   }
@@ -1469,9 +1356,6 @@ export function useLibraryController() {
     selectGame,
     closeDetail,
     moveGameToRank,
-    renameGame,
-    updateGameRating,
-    updateBacklogNote,
     dialog,
     setDialog,
     showCatalogDialog,

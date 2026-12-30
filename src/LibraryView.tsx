@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import type {
   Game,
   GameData,
@@ -13,14 +21,11 @@ import {
   groupActivityByYear,
 } from "./activity";
 import {
-  bandForRank,
-  bandsForSection,
-  bandRangeLabel,
   LIBRARY_FACETS,
   LIBRARY_STATUS_LABELS,
   type LibraryFacet,
   type LibraryStatus,
-} from "./library-bands";
+} from "./library-facets";
 import {
   buildLibraryEntries,
   countFacets,
@@ -36,7 +41,9 @@ import {
   compactDateLabel,
   dateLabel,
   dateOrder,
+  moveTargetRank,
   ratingStyle,
+  type DropPosition,
 } from "./library-utils";
 
 interface LibraryViewProps {
@@ -78,9 +85,6 @@ interface LibraryViewProps {
     section: "backlog" | "completed",
     rank: number,
   ) => string | null;
-  onRenameGame: (name: string, nextName: string) => string | null;
-  onUpdateRating: (name: string, rating: number | undefined) => string | null;
-  onUpdateBacklogNote: (name: string, notes: string) => string | null;
 }
 
 interface MoveTarget {
@@ -230,15 +234,74 @@ function searchPlaceholder(facet: LibraryFacet): string {
   return SEARCH_PLACEHOLDERS[facet];
 }
 
+interface RankDragPayload {
+  name: string;
+  section: "backlog" | "completed";
+  rank: number;
+}
+
+interface PointerDropTarget {
+  name: string;
+  rank: number;
+  section: "backlog" | "completed";
+  position: DropPosition;
+}
+
+interface PointerDragSession {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  clientX: number;
+  clientY: number;
+  payload: RankDragPayload;
+  row: HTMLElement;
+  dragging: boolean;
+  ghost: HTMLElement | null;
+  dropRow: HTMLElement | null;
+  dropTarget: PointerDropTarget | null;
+  raf: number | null;
+}
+
+const DRAG_THRESHOLD_PX = 5;
+const DRAG_SCROLL_EDGE_PX = 72;
+
+function createDragGhost(name: string): HTMLElement {
+  const ghost = document.createElement("div");
+  ghost.className = "nx-drag-ghost";
+  ghost.textContent = name;
+  document.body.append(ghost);
+  return ghost;
+}
+
+function positionDragGhost(ghost: HTMLElement, x: number, y: number): void {
+  const left = Math.min(x + 14, window.innerWidth - ghost.offsetWidth - 8);
+  const top = Math.min(y + 16, window.innerHeight - ghost.offsetHeight - 8);
+  ghost.style.left = `${Math.max(8, left)}px`;
+  ghost.style.top = `${Math.max(8, top)}px`;
+}
+
+function ChevronIcon({ direction }: { direction: "up" | "down" }) {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 12 12">
+      <path d={direction === "up" ? "M3 7.5 6 4.5l3 3" : "M3 4.5l3 3 3-3"} />
+    </svg>
+  );
+}
+
 interface LibraryRowProps {
   entry: LibraryEntry;
   facet: LibraryFacet;
   options: OptionsCatalog;
   selected: boolean;
   showRank: boolean;
+  canReorder: boolean;
+  rankTotal: number;
   onSelect: () => void;
-  onMove: (section: "backlog" | "completed", rank: number) => void;
+  onOpenRankDialog: (section: "backlog" | "completed", rank: number) => void;
+  onReorder: (section: "backlog" | "completed", rank: number) => void;
   onOpenStatus: (status: LibraryStatus) => void;
+  onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onClickCapture?: (event: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
 function LibraryRow({
@@ -247,30 +310,77 @@ function LibraryRow({
   options,
   selected,
   showRank,
+  canReorder,
+  rankTotal,
   onSelect,
-  onMove,
+  onOpenRankDialog,
+  onReorder,
   onOpenStatus,
+  onPointerDown,
+  onClickCapture,
 }: LibraryRowProps) {
   const rating = entry.statuses.includes("completed")
     ? entry.game.rating
     : undefined;
+  const rank = entry.rank;
+  const section = entry.rankSection;
+  const ranked = showRank && rank !== undefined && Boolean(section);
+  const rowClassName = [
+    "nx-row",
+    ranked ? "is-ranked" : "",
+    ranked && canReorder ? "is-draggable" : "",
+    selected ? "is-selected" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <div className={`nx-row${selected ? " is-selected" : ""}`}>
-      {showRank && entry.rank !== undefined && entry.rankSection ? (
-        <button
-          aria-label={`Rank ${entry.rank} for ${entry.game.name}. Move to another rank.`}
-          className="nx-rank"
-          onClick={() =>
-            onMove(
-              entry.rankSection as "backlog" | "completed",
-              entry.rank as number,
-            )
-          }
-          title="Move to another rank"
-          type="button"
-        >
-          {String(entry.rank).padStart(2, "0")}
-        </button>
+    <div
+      className={rowClassName}
+      data-game-name={ranked ? entry.game.name : undefined}
+      data-rank={ranked && rank !== undefined ? rank : undefined}
+      data-rank-section={ranked ? section : undefined}
+      onClickCapture={onClickCapture}
+      onPointerDown={onPointerDown}
+    >
+      {ranked && rank !== undefined && section ? (
+        <div className="nx-rank-cell">
+          <button
+            aria-label={`Rank ${rank} for ${entry.game.name}. Move to another rank.`}
+            className="nx-rank"
+            disabled={!canReorder}
+            onClick={() => onOpenRankDialog(section, rank)}
+            title={
+              canReorder
+                ? "Move to another rank"
+                : "Clear search or filters to edit ranks"
+            }
+            type="button"
+          >
+            {String(rank).padStart(2, "0")}
+          </button>
+          <span className="nx-rank-arrows">
+            <button
+              aria-label={`Move ${entry.game.name} up`}
+              className="nx-rank-arrow"
+              disabled={!canReorder || rank <= 1}
+              onClick={() => onReorder(section, rank - 1)}
+              title="Move up"
+              type="button"
+            >
+              <ChevronIcon direction="up" />
+            </button>
+            <button
+              aria-label={`Move ${entry.game.name} down`}
+              className="nx-rank-arrow"
+              disabled={!canReorder || rank >= rankTotal}
+              onClick={() => onReorder(section, rank + 1)}
+              title="Move down"
+              type="button"
+            >
+              <ChevronIcon direction="down" />
+            </button>
+          </span>
+        </div>
       ) : (
         <span aria-hidden="true" className="nx-rank-static">
           <span className="nx-status-dots">
@@ -327,7 +437,7 @@ function facetHint(
 ): string {
   const games = `${count} ${count === 1 ? "game" : "games"}`;
   if ((facet === "backlog" || facet === "completed") && sort === "rank") {
-    return `Ranked 1 to ${count} · click a rank to move`;
+    return `Ranked 1 to ${count} · drag or use arrows to reorder`;
   }
   if (facet === "in_progress" && sort === "started") {
     return `${games} · most recently started first`;
@@ -401,12 +511,14 @@ export function LibraryView({
   onStartPlaythrough,
   onRemoveBacklog,
   onMoveToRank,
-  onRenameGame,
-  onUpdateRating,
-  onUpdateBacklogNote,
 }: LibraryViewProps) {
-  const [openBands, setOpenBands] = useState<Set<string>>(new Set());
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
+  const dragSessionRef = useRef<PointerDragSession | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickRef = useRef(false);
+  const reorderRectsRef = useRef<Map<string, DOMRect> | null>(null);
+  const droppedNameRef = useRef<string | null>(null);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
   const sortOptions = sortOptionsFor(facet);
   const activeSort = sortOptions.some((option) => option.value === sort)
     ? sort
@@ -454,7 +566,8 @@ export function LibraryView({
   );
   const activeFilters = filtersActive(filters);
   const section = facet === "backlog" || facet === "completed" ? facet : null;
-  const showBands = section !== null && !activeFilters && activeSort === "rank";
+  const rankedList = section !== null && activeSort === "rank";
+  const canReorder = rankedList && !activeFilters;
   const facetLabel =
     LIBRARY_FACETS.find((entry) => entry.facet === facet)?.label ?? "Library";
   const selectedActivityGame =
@@ -485,16 +598,6 @@ export function LibraryView({
       } · newest first`;
 
   useEffect(() => {
-    if (facet === "backlog") {
-      setOpenBands(new Set(["next-up", "shortlist"]));
-    } else if (facet === "completed") {
-      setOpenBands(new Set(["top-ten"]));
-    } else {
-      setOpenBands(new Set());
-    }
-  }, [facet]);
-
-  useEffect(() => {
     if (!detailIsOpen) {
       return;
     }
@@ -508,28 +611,95 @@ export function LibraryView({
     };
   }, [detailIsOpen]);
 
-  function toggleBand(key: string) {
-    setOpenBands((current) => {
-      const next = new Set(current);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  }
-
-  function handleMove(sectionName: "backlog" | "completed", rank: number) {
-    if (!selectedEntry) {
+  useEffect(() => {
+    if (facet === "all") {
       return;
     }
-    setMoveTarget({
-      name: selectedEntry.game.name,
-      section: sectionName,
-      rank,
-    });
-  }
+    const container = listScrollRef.current;
+    if (!container) {
+      return;
+    }
+    const selectedRow = container.querySelector<HTMLElement>(
+      ".nx-row.is-selected",
+    );
+    if (selectedRow) {
+      selectedRow.scrollIntoView({ block: "nearest" });
+    }
+  }, [
+    facet,
+    activeSort,
+    query,
+    platformFilter,
+    acquisitionFilter,
+    selectedEntry?.game.name,
+  ]);
+
+  useLayoutEffect(() => {
+    const previousRects = reorderRectsRef.current;
+    if (!previousRects) {
+      return;
+    }
+    reorderRectsRef.current = null;
+    const droppedName = droppedNameRef.current;
+    droppedNameRef.current = null;
+    const container = listScrollRef.current;
+    if (!container) {
+      return;
+    }
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (reduceMotion) {
+      return;
+    }
+    const rows = container.querySelectorAll<HTMLElement>(".nx-row.is-ranked");
+    for (const row of rows) {
+      const name = row.dataset.gameName;
+      if (!name) {
+        continue;
+      }
+      const previous = previousRects.get(name);
+      if (!previous) {
+        continue;
+      }
+      const next = row.getBoundingClientRect();
+      const deltaY = previous.top - next.top;
+      const isDropped = name === droppedName;
+      if (Math.abs(deltaY) > 0.5) {
+        if (isDropped) {
+          row.style.zIndex = "2";
+        }
+        const animation = row.animate(
+          [
+            { transform: `translateY(${deltaY}px)` },
+            { transform: "translateY(0)" },
+          ],
+          {
+            duration: 240,
+            easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+          },
+        );
+        if (isDropped) {
+          const clearLayer = () => {
+            row.style.zIndex = "";
+          };
+          animation.addEventListener("finish", clearLayer);
+          animation.addEventListener("cancel", clearLayer);
+        }
+      }
+      if (isDropped) {
+        row.classList.remove("is-drop-settling");
+        void row.offsetWidth;
+        row.classList.add("is-drop-settling");
+        row.addEventListener(
+          "animationend",
+          () => row.classList.remove("is-drop-settling"),
+          { once: true },
+        );
+        window.setTimeout(() => row.classList.remove("is-drop-settling"), 600);
+      }
+    }
+  }, [entries]);
 
   function handleRowMove(
     entry: LibraryEntry,
@@ -542,6 +712,226 @@ export function LibraryView({
       rank,
     });
   }
+
+  function clearDropTarget(session: PointerDragSession) {
+    if (session.dropRow) {
+      session.dropRow.classList.remove("is-drop-before", "is-drop-after");
+    }
+    session.dropRow = null;
+    session.dropTarget = null;
+  }
+
+  function updateDropTarget(session: PointerDragSession, x: number, y: number) {
+    const element = document.elementFromPoint(x, y);
+    const row =
+      element instanceof Element
+        ? element.closest<HTMLElement>(".nx-row.is-ranked")
+        : null;
+    const name = row?.dataset.gameName;
+    const rowSection = row?.dataset.rankSection;
+    const rank = Number(row?.dataset.rank);
+    if (
+      !row ||
+      !name ||
+      (rowSection !== "backlog" && rowSection !== "completed") ||
+      !Number.isFinite(rank) ||
+      rowSection !== session.payload.section ||
+      name === session.payload.name
+    ) {
+      clearDropTarget(session);
+      return;
+    }
+    const bounds = row.getBoundingClientRect();
+    const position: DropPosition =
+      y < bounds.top + bounds.height / 2 ? "before" : "after";
+    if (session.dropRow && session.dropRow !== row) {
+      session.dropRow.classList.remove("is-drop-before", "is-drop-after");
+    }
+    session.dropRow = row;
+    session.dropTarget = { name, rank, section: rowSection, position };
+    row.classList.toggle("is-drop-before", position === "before");
+    row.classList.toggle("is-drop-after", position === "after");
+  }
+
+  function handleRowPointerDown(
+    entry: LibraryEntry,
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) {
+    if (
+      !canReorder ||
+      entry.rank === undefined ||
+      entry.rankSection === undefined ||
+      event.button !== 0 ||
+      event.pointerType === "touch" ||
+      dragSessionRef.current
+    ) {
+      return;
+    }
+    suppressClickRef.current = false;
+    const payload: RankDragPayload = {
+      name: entry.game.name,
+      section: entry.rankSection,
+      rank: entry.rank,
+    };
+    const session: PointerDragSession = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      payload,
+      row: event.currentTarget,
+      dragging: false,
+      ghost: null,
+      dropRow: null,
+      dropTarget: null,
+      raf: null,
+    };
+    dragSessionRef.current = session;
+
+    function autoScrollStep() {
+      if (!session.dragging) {
+        return;
+      }
+      let delta = 0;
+      if (session.clientY < DRAG_SCROLL_EDGE_PX) {
+        delta = -Math.ceil((DRAG_SCROLL_EDGE_PX - session.clientY) / 4);
+      } else if (session.clientY > window.innerHeight - DRAG_SCROLL_EDGE_PX) {
+        delta = Math.ceil(
+          (session.clientY - (window.innerHeight - DRAG_SCROLL_EDGE_PX)) / 4,
+        );
+      }
+      if (delta !== 0) {
+        window.scrollBy(0, delta);
+        updateDropTarget(session, session.clientX, session.clientY);
+      }
+      session.raf = requestAnimationFrame(autoScrollStep);
+    }
+
+    function handlePointerMove(moveEvent: PointerEvent) {
+      if (moveEvent.pointerId !== session.pointerId) {
+        return;
+      }
+      session.clientX = moveEvent.clientX;
+      session.clientY = moveEvent.clientY;
+      if (!session.dragging) {
+        const distance = Math.hypot(
+          moveEvent.clientX - session.startX,
+          moveEvent.clientY - session.startY,
+        );
+        if (distance < DRAG_THRESHOLD_PX) {
+          return;
+        }
+        session.dragging = true;
+        suppressClickRef.current = true;
+        moveEvent.preventDefault();
+        window.getSelection()?.removeAllRanges();
+        session.row.classList.add("is-dragging");
+        document.body.classList.add("nx-row-dragging");
+        session.ghost = createDragGhost(session.payload.name);
+        session.raf = requestAnimationFrame(autoScrollStep);
+      }
+      moveEvent.preventDefault();
+      if (session.ghost) {
+        positionDragGhost(session.ghost, moveEvent.clientX, moveEvent.clientY);
+      }
+      updateDropTarget(session, moveEvent.clientX, moveEvent.clientY);
+    }
+
+    function endSession(cancelled: boolean) {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
+      if (session.raf !== null) {
+        cancelAnimationFrame(session.raf);
+      }
+      session.ghost?.remove();
+      session.row.classList.remove("is-dragging");
+      document.body.classList.remove("nx-row-dragging");
+      const dropTarget = session.dropTarget;
+      clearDropTarget(session);
+      dragSessionRef.current = null;
+      dragCleanupRef.current = null;
+      if (!session.dragging) {
+        return;
+      }
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+      if (
+        !cancelled &&
+        dropTarget &&
+        dropTarget.section === session.payload.section &&
+        dropTarget.name !== session.payload.name
+      ) {
+        const targetRank = moveTargetRank(
+          session.payload.rank,
+          dropTarget.rank,
+          dropTarget.position,
+        );
+        if (targetRank !== session.payload.rank) {
+          const container = listScrollRef.current;
+          if (container) {
+            const rects = new Map<string, DOMRect>();
+            for (const row of container.querySelectorAll<HTMLElement>(
+              ".nx-row.is-ranked",
+            )) {
+              const name = row.dataset.gameName;
+              if (name) {
+                rects.set(name, row.getBoundingClientRect());
+              }
+            }
+            reorderRectsRef.current = rects;
+            droppedNameRef.current = payload.name;
+          }
+          const moveError = onMoveToRank(
+            payload.name,
+            payload.section,
+            targetRank,
+          );
+          if (moveError) {
+            reorderRectsRef.current = null;
+            droppedNameRef.current = null;
+          }
+        }
+      }
+    }
+
+    function handlePointerUp(upEvent: PointerEvent) {
+      if (upEvent.pointerId !== session.pointerId) {
+        return;
+      }
+      endSession(false);
+    }
+
+    function handlePointerCancel(cancelEvent: PointerEvent) {
+      if (cancelEvent.pointerId !== session.pointerId) {
+        return;
+      }
+      endSession(true);
+    }
+
+    dragCleanupRef.current = () => endSession(true);
+    window.addEventListener("pointermove", handlePointerMove, {
+      passive: false,
+    });
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerCancel);
+  }
+
+  function handleRowClickCapture(event: ReactMouseEvent<HTMLDivElement>) {
+    if (suppressClickRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClickRef.current = false;
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
 
   function moveTotal(sectionName: "backlog" | "completed"): number {
     return sectionName === "backlog" ? counts.backlog : counts.completed;
@@ -811,7 +1201,7 @@ export function LibraryView({
                 </select>
               </label>
             </div>
-            <div className="nx-index-scroll">
+            <div className="nx-index-scroll" ref={listScrollRef}>
               {entries.length === 0 ? (
                 <div className="nx-empty">
                   <h3>{activeFilters ? "No games match" : emptyCopy.title}</h3>
@@ -821,82 +1211,36 @@ export function LibraryView({
                       : emptyCopy.body}
                   </p>
                 </div>
-              ) : showBands && section ? (
-                bandsForSection(section).map((band) => {
-                  const bandEntries = entries.filter(
-                    (entry) =>
-                      entry.rank !== undefined &&
-                      bandForRank(section, entry.rank)?.key === band.key,
-                  );
-                  if (bandEntries.length === 0) {
-                    return null;
-                  }
-                  const open = openBands.has(band.key);
-                  return (
-                    <div className="nx-band" key={band.key}>
-                      <button
-                        aria-expanded={open}
-                        className="nx-band-head"
-                        onClick={() => toggleBand(band.key)}
-                        type="button"
-                      >
-                        <span
-                          className={`nx-band-dot ${statusClass(section)}`}
-                        />
-                        <span className="nx-band-title">
-                          <strong>{band.label}</strong>
-                          <small>{bandRangeLabel(band, entries.length)}</small>
-                        </span>
-                        <span className="nx-band-count">
-                          {bandEntries.length}
-                        </span>
-                        <span aria-hidden="true" className="nx-band-chev">
-                          {open ? "−" : "+"}
-                        </span>
-                      </button>
-                      {open && (
-                        <div className="nx-band-body">
-                          {bandEntries.map((entry) => (
-                            <LibraryRow
-                              entry={entry}
-                              facet={facet}
-                              key={entry.game.name}
-                              onMove={(sectionName, rank) =>
-                                handleRowMove(entry, sectionName, rank)
-                              }
-                              onOpenStatus={(status) =>
-                                onOpenStatus(entry.game.name, status)
-                              }
-                              onSelect={() => onSelectGame(entry.game.name)}
-                              options={options}
-                              selected={
-                                selectedEntry?.game.name === entry.game.name
-                              }
-                              showRank
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
               ) : (
                 <div className="nx-list">
                   {entries.map((entry) => (
                     <LibraryRow
+                      canReorder={canReorder}
                       entry={entry}
                       facet={facet}
                       key={entry.game.name}
-                      onMove={(sectionName, rank) =>
+                      onClickCapture={
+                        canReorder ? handleRowClickCapture : undefined
+                      }
+                      onOpenRankDialog={(sectionName, rank) =>
                         handleRowMove(entry, sectionName, rank)
                       }
                       onOpenStatus={(status) =>
                         onOpenStatus(entry.game.name, status)
                       }
+                      onPointerDown={
+                        canReorder
+                          ? (event) => handleRowPointerDown(entry, event)
+                          : undefined
+                      }
+                      onReorder={(sectionName, rank) => {
+                        onMoveToRank(entry.game.name, sectionName, rank);
+                      }}
                       onSelect={() => onSelectGame(entry.game.name)}
                       options={options}
+                      rankTotal={entries.length}
                       selected={selectedEntry?.game.name === entry.game.name}
-                      showRank={false}
+                      showRank={rankedList}
                     />
                   ))}
                 </div>
@@ -928,18 +1272,10 @@ export function LibraryView({
               onDeletePlaythrough={onDeletePlaythrough}
               onEditPlaythrough={onEditPlaythrough}
               onEditTitle={onEditTitle}
-              onNote={(notes) =>
-                onUpdateBacklogNote(selectedEntry.game.name, notes)
-              }
               onOpenStatus={(status) =>
                 onOpenStatus(selectedEntry.game.name, status)
               }
-              onRate={(rating) =>
-                onUpdateRating(selectedEntry.game.name, rating)
-              }
               onRemoveBacklog={onRemoveBacklog}
-              onRename={onRenameGame}
-              onRequestMove={handleMove}
               onStartPlaythrough={onStartPlaythrough}
               options={options}
             />
@@ -972,7 +1308,6 @@ export function LibraryView({
           onMove={(rank) =>
             onMoveToRank(moveTarget.name, moveTarget.section, rank)
           }
-          section={moveTarget.section}
           total={moveTotal(moveTarget.section)}
         />
       )}

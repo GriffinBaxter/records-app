@@ -9,7 +9,7 @@ import { MergeReviewDialog } from "./MergeReviewDialog";
 import { NowView } from "./NowView";
 import { TitleDialog } from "./TitleDialog";
 import { useLibraryController } from "./useLibraryController";
-import type { LibraryFacet } from "./library-bands";
+import type { LibraryFacet } from "./library-facets";
 import type { AppView } from "./routing";
 
 const StatsView = lazy(() =>
@@ -160,9 +160,6 @@ function App() {
     selectGame,
     closeDetail,
     moveGameToRank,
-    renameGame,
-    updateGameRating,
-    updateBacklogNote,
     saveTitle,
     reviewMerge,
     confirmMerge,
@@ -468,11 +465,8 @@ function App() {
             onPlatformFilterChange={setPlatformFilter}
             onQueryChange={setQuery}
             onRemoveBacklog={removeBacklogTitle}
-            onRenameGame={renameGame}
             onSelectGame={selectGame}
             onStartPlaythrough={startPlaythrough}
-            onUpdateBacklogNote={updateBacklogNote}
-            onUpdateRating={updateGameRating}
             options={options}
             platformFilter={platformFilter}
             query={query}
@@ -488,17 +482,21 @@ function App() {
       {view === "stats" && (
         <>
           {statusBanners}
-          <section className="page-intro">
-            <div>
-              <h1>Statistics</h1>
-              <p className="page-subtitle">What the library adds up to.</p>
-            </div>
-          </section>
-          <Suspense
-            fallback={<p className="stats-loading">Opening the statistics…</p>}
-          >
-            <StatsView options={options} records={draftRecords} />
-          </Suspense>
+          <div className="nx-page nx-stats-page">
+            <header className="nx-page-head">
+              <div>
+                <h1>Statistics</h1>
+                <p className="nx-page-sub">What the library adds up to.</p>
+              </div>
+            </header>
+            <Suspense
+              fallback={
+                <p className="nx-stats-loading">Opening the statistics…</p>
+              }
+            >
+              <StatsView options={options} records={draftRecords} />
+            </Suspense>
+          </div>
         </>
       )}
 

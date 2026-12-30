@@ -9,7 +9,9 @@ import {
   initialMergeBacklogNote,
   initialMergeRating,
   mergeGames,
+  moveTargetRank,
   rankGameAtEnd,
+  runsNewestFirst,
   rankGameAtPosition,
   rankGameAtStart,
   removeBacklogEntry,
@@ -256,4 +258,49 @@ test("editing playthroughs leaves independent backlog details and rating unchang
   assert.deepEqual(updated.playthroughs, [editedRun]);
   assert.deepEqual(updated.backlog, backlog);
   assert.equal(updated.rating, 9);
+});
+
+test("dropping before a higher row keeps the dragged row in front of it", () => {
+  assert.equal(moveTargetRank(5, 2, "before"), 2);
+});
+
+test("dropping after a lower row places the dragged row after it", () => {
+  assert.equal(moveTargetRank(1, 3, "after"), 3);
+});
+
+test("dropping after a higher row places the dragged row directly after it", () => {
+  assert.equal(moveTargetRank(4, 2, "after"), 3);
+});
+
+test("dropping before a lower row places the dragged row directly before it", () => {
+  assert.equal(moveTargetRank(2, 4, "before"), 3);
+});
+
+test("dropping a row onto its own edge keeps its rank", () => {
+  assert.equal(moveTargetRank(3, 3, "before"), 3);
+  assert.equal(moveTargetRank(3, 2, "after"), 3);
+});
+
+test("playthroughs are ordered newest first with undated runs last", () => {
+  const { started: ignoredStart, ...undated } = completedRun;
+  void ignoredStart;
+  const runs = [
+    {
+      index: 0,
+      playthrough: { ...completedRun, started: { value: "2018-01-01" } },
+    },
+    {
+      index: 1,
+      playthrough: { ...completedRun, started: { value: "2022-06-01" } },
+    },
+    { index: 2, playthrough: undated },
+    {
+      index: 3,
+      playthrough: { ...completedRun, started: { value: "2020-03-01" } },
+    },
+  ];
+  assert.deepEqual(
+    runsNewestFirst(runs).map((entry) => entry.index),
+    [1, 3, 0, 2],
+  );
 });

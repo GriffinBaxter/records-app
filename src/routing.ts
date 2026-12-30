@@ -1,4 +1,4 @@
-import type { LibraryFacet } from "./library-bands";
+import type { LibraryFacet } from "./library-facets";
 import {
   defaultSortFor,
   sortAvailableFor,

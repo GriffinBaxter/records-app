@@ -4,7 +4,7 @@
   InProgressPlaythrough,
   OptionsCatalog,
 } from "../shared/types";
-import type { LibraryFacet } from "./library-bands";
+import type { LibraryFacet } from "./library-facets";
 import { compactDateLabel, dateOrder, ratingStyle } from "./library-utils";
 
 interface NowViewProps {
@@ -82,7 +82,7 @@ export function NowView({
   const abandonedCount = records.titles.filter((game) =>
     game.playthroughs.some((run) => run.status === "abandoned"),
   ).length;
-  const upNext = backlogTitles.slice(0, 5);
+  const upNext = backlogTitles.slice(0, 10);
   const completedRanks = new Map(
     completedTitles.map((game, index) => [game.name, index + 1]),
   );
@@ -112,7 +112,7 @@ export function NowView({
         (dateOrder(right.completed, "end") ?? -Infinity) -
         (dateOrder(left.completed, "end") ?? -Infinity),
     )
-    .slice(0, 5);
+    .slice(0, 10);
 
   return (
     <div className="nx-page nx-now-page">
@@ -121,8 +121,8 @@ export function NowView({
           <h1>Now</h1>
           <p className="nx-page-sub">
             {playing.length > 0
-              ? `${playing.length} ${playing.length === 1 ? "game" : "games"} on the go. The next five are lined up.`
-              : "Nothing in progress. The next five are lined up."}
+              ? `${playing.length} ${playing.length === 1 ? "game" : "games"} on the go. The next ten are lined up.`
+              : "Nothing in progress. The next ten are lined up."}
           </p>
         </div>
         <div aria-label="Library totals" className="nx-counts">
@@ -188,14 +188,22 @@ export function NowView({
                     <span className="nx-muted">
                       {started ? `Started ${started}` : "No start date"}
                     </span>
-                    <button
-                      className="nx-button is-primary"
-                      onClick={() => onOpenGame(game.name, "in_progress")}
-                      type="button"
+                    <svg
+                      aria-hidden="true"
+                      className="nx-now-card-arrow"
+                      focusable="false"
+                      viewBox="0 0 12 12"
                     >
-                      Open
-                    </button>
+                      <path d="M2.5 6h6M6.5 3.5 9 6 6.5 8.5" />
+                    </svg>
                   </div>
+                  <button
+                    className="nx-now-card-link"
+                    onClick={() => onOpenGame(game.name, "in_progress")}
+                    type="button"
+                  >
+                    <span className="visually-hidden">Open {game.name}</span>
+                  </button>
                 </article>
               );
             })}
@@ -283,7 +291,7 @@ export function NowView({
                               ?.label ?? "Unknown platform",
                         )
                         .join(", ") || "Completed"}
-                      {rank !== undefined ? ` · Rank ${rank}` : ""}
+                      {rank !== undefined ? ` · Completed #${rank}` : ""}
                       {completed
                         ? ` · Finished ${compactDateLabel(completed, { includeYear: true })}`
                         : ""}

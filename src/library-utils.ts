@@ -156,6 +156,36 @@ function rankList(
   return records.rankings[section];
 }
 
+export type DropPosition = "before" | "after";
+
+export function moveTargetRank(
+  sourceRank: number,
+  targetRank: number,
+  position: DropPosition,
+): number {
+  let nextRank = targetRank + (position === "after" ? 1 : 0);
+  if (sourceRank < nextRank) {
+    nextRank -= 1;
+  }
+  return nextRank;
+}
+
+export function runsNewestFirst<
+  T extends { playthrough: Playthrough; index: number },
+>(runs: T[]): T[] {
+  return [...runs].sort((left, right) => {
+    const leftDate = dateOrder(left.playthrough.started);
+    const rightDate = dateOrder(right.playthrough.started);
+    if (leftDate === null) {
+      return rightDate === null ? left.index - right.index : 1;
+    }
+    if (rightDate === null) {
+      return -1;
+    }
+    return rightDate - leftDate || left.index - right.index;
+  });
+}
+
 export function rankGameAtPosition(
   records: GameData,
   titleId: string,
