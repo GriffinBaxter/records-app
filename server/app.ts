@@ -41,6 +41,8 @@ import {
 } from "./storage.js";
 import { validateGameData } from "./validation.js";
 
+const TRUSTED_PROXIES = ["loopback", "linklocal", "uniquelocal"];
+
 export interface AppOptions {
   host: string;
   distPath?: string;
@@ -73,6 +75,7 @@ export function createApp({
   distPath = resolve(appRoot, "dist"),
 }: AppOptions) {
   const app = express();
+  app.set("trust proxy", TRUSTED_PROXIES);
   const indexPath = resolve(distPath, "index.html");
 
   app.use((request, response, next) => {

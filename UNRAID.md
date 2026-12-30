@@ -184,8 +184,10 @@ unchanged for normal Records code updates.
 ## Security
 
 Keep the mapped port reachable only from your LAN. Do not forward it from your
-router to the internet. Sign-in uses a cookie session over plain HTTP, so
-credentials are not encrypted in transit.
+router to the internet. Direct access uses plain HTTP, so credentials are not
+encrypted in transit. To serve Records over HTTPS, put it behind a reverse proxy
+that forwards to the mapped port and sets `X-Forwarded-Proto`. Records trusts
+loopback, link-local, and private-network proxies.
 
 Masking `RECORDS_PASSWORD_HASH` in Unraid hides the value in the WebGUI. It is a
 password verifier, not the original password, but someone who obtains it could

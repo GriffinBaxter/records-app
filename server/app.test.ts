@@ -122,6 +122,22 @@ test("rejects cross-origin writes", async () => {
   });
 });
 
+test("accepts same-origin writes forwarded by an HTTPS reverse proxy", async () => {
+  const response = await fetch(`${baseUrl}/api/records`, {
+    method: "PUT",
+    headers: headers({
+      Origin: `https://${new URL(baseUrl).host}`,
+      "X-Forwarded-Proto": "https",
+    }),
+    body: JSON.stringify(seed.records),
+  });
+  assert.equal(response.status, 428);
+  assert.equal(
+    ((await response.json()) as { code: string }).code,
+    "revision-required",
+  );
+});
+
 test("requires a revision for game data writes", async () => {
   const response = await fetch(`${baseUrl}/api/records`, {
     method: "PUT",
@@ -493,6 +509,26 @@ test("requires a signed-in session when credentials are configured", async () =>
   });
   assert.equal(logout.status, 200);
   assert.match(logout.headers.get("set-cookie") ?? "", /Max-Age=0/);
+});
+
+test("allows sign-in through an HTTPS reverse proxy", async () => {
+  const username = "records-user";
+  const password = "secret";
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 64);
+  process.env.RECORDS_USERNAME = username;
+  process.env.RECORDS_PASSWORD_HASH = `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
+
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: headers({
+      Origin: `https://${new URL(baseUrl).host}`,
+      "X-Forwarded-Proto": "https",
+    }),
+    body: JSON.stringify({ username, password }),
+  });
+  assert.equal(login.status, 200);
+  assert.match(login.headers.get("set-cookie") ?? "", /records_session=/);
 });
 
 test("rate limits repeated sign-in failures", async () => {
